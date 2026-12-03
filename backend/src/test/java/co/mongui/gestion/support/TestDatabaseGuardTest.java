@@ -40,6 +40,25 @@ class TestDatabaseGuardTest {
     }
 
     @Test
+    @DisplayName("P6 rechaza nombres que solo parecen terminar en _test, URL nula y otro host con la misma base")
+    void rejectsTrickyUrls() {
+        String[] urls = {
+                "jdbc:postgresql://localhost:5432/mongui_TEST",
+                "jdbc:postgresql://localhost:5432/mongui_test/",
+                "jdbc:postgresql://localhost:5432/mongui?x=/a_test" };
+        for (String url : urls) {
+            assertThatThrownBy(() -> TestDatabaseGuard.requireTestDatabase(url, url))
+                    .as(url).isInstanceOf(IllegalStateException.class);
+        }
+        assertThatThrownBy(() -> TestDatabaseGuard.requireTestDatabase(null, TEST_URL))
+                .isInstanceOf(IllegalStateException.class);
+        // Se compara la URL completa: otro host con el mismo nombre de base no pasa.
+        assertThatThrownBy(() -> TestDatabaseGuard.requireTestDatabase(
+                "jdbc:postgresql://produccion.example:5432/mongui_test", TEST_URL))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_TEST_URL");
+    }
+
+    @Test
     @DisplayName("Extrae el nombre de la base ignorando parámetros")
     void parsesDatabaseName() {
         assertThat(TestDatabaseGuard.databaseName(TEST_URL + "?sslmode=disable")).isEqualTo("mongui_test");

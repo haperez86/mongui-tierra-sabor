@@ -49,6 +49,9 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 
 | Ruta nueva | Ruta de origen | SHA-256 del origen (LF) | Estado |
 |---|---|---|---|
+| `backend/.mvn/wrapper/maven-wrapper.properties` | `backend/.mvn/wrapper/maven-wrapper.properties` | `8f4e03de0662b3efd1586f2c4f24d9acaf7af87b5a349871f91b91758a4be602` | idéntico |
+| `backend/mvnw` | `backend/mvnw` | `cae96cef89ebea3531221f4ae17c23cf8edf67d00eae8306d4186ae1bbed4d02` | idéntico |
+| `backend/mvnw.cmd` | `backend/mvnw.cmd` | `4a361e1374a3e5ad6d03e18e9adc0cf181ac5058ac6203b76f0ba3b456b56481` | idéntico |
 | `backend/pom.xml` | `backend/pom.xml` | `e65eca9acb1d85f63a05165e21afc40ca5636c6b224b263e5cd1b2c0756b0c76` | modificado |
 | `backend/src/main/java/co/mongui/gestion/GestionApplication.java` | `backend/src/main/java/co/lacava/gestion/GestionApplication.java` | `15a0ede34f9b90c843e38553908230cdb74e1810909b302eb3989c13d94fdbd3` | solo cambio de paquete |
 | `backend/src/main/java/co/mongui/gestion/auth/api/AuthController.java` | `backend/src/main/java/co/lacava/gestion/auth/api/AuthController.java` | `b59c368328600896cef3637ee6708d91fa350d6aab5a2a5d477f7eb94073db24` | modificado |
@@ -91,11 +94,13 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/test/java/co/mongui/gestion/auth/api/AuthIntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/auth/api/AuthIntegrationTest.java` | `f935cb74ef18655549967fbd401e6b6c8b3e532542e01d0ec0d0b1790dc56f08` | modificado |
 | `backend/src/test/java/co/mongui/gestion/auth/application/ActiveUserAuthenticationConverterTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/auth/application/AuthServiceLoginAttemptsTest.java` | `backend/src/test/java/co/lacava/gestion/auth/application/AuthServiceLoginAttemptsTest.java` | `fc236a2abb725bc274be2e9592e4173cf04957b9200c3e3259f2f918ae1ea856` | modificado |
+| `backend/src/test/java/co/mongui/gestion/auth/application/AuthServiceTimingTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/auth/application/LoginAttemptServiceTest.java` | `backend/src/test/java/co/lacava/gestion/auth/application/LoginAttemptServiceTest.java` | `a2bc4766597314e9eb39b43ed6aa3d2db72252d461c18d6cfbcf6c47165f3563` | modificado |
 | `backend/src/test/java/co/mongui/gestion/auth/application/TokenServiceTest.java` | `backend/src/test/java/co/lacava/gestion/auth/application/TokenServiceTest.java` | `408d15759c7467aac37cf8afb8ce78a24ded84976abde8b1e098548f8f250678` | modificado |
 | `backend/src/test/java/co/mongui/gestion/shared/config/ProdProfileTest.java` | `backend/src/test/java/co/lacava/gestion/shared/config/ProdProfileTest.java` | `2b99f0c94307d94795d7a164e9d312d2866dfdd0dec0c6437db8a0d36857d5b7` | modificado |
 | `backend/src/test/java/co/mongui/gestion/shared/csv/CsvWriterTest.java` | `backend/src/test/java/co/lacava/gestion/shared/csv/CsvWriterTest.java` | `823b2e60e8fda54ee7611427c5344fe865f9616463045c46d800e18750916681` | modificado |
 | `backend/src/test/java/co/mongui/gestion/shared/idempotency/IdempotencyServiceIntegrationTest.java` | — | — | nuevo |
+| `backend/src/test/java/co/mongui/gestion/shared/security/UsersApiSecuritySliceTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/support/IntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/support/IntegrationTest.java` | `b212729359f5da5df56f4431a15e541481536132eaee3d36564564c030a566cf` | modificado |
 | `backend/src/test/java/co/mongui/gestion/support/MutableTestClock.java` | `backend/src/test/java/co/lacava/gestion/support/MutableTestClock.java` | `cd74de586aeadd4bb8309b46e5d949f2c687291074852134a7c85f28b28e6abd` | solo cambio de paquete |
 | `backend/src/test/java/co/mongui/gestion/support/RequiresTestDatabase.java` | — | — | nuevo |
@@ -106,6 +111,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/test/java/co/mongui/gestion/support/TestFlywayConfig.java` | `backend/src/test/java/co/lacava/gestion/support/TestFlywayConfig.java` | `567ffd9ef6dd5705c280bf77c7425fff0addc44750d895af24a77a85ae48f23b` | modificado |
 | `backend/src/test/java/co/mongui/gestion/users/api/UserManagementIntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/users/api/UserManagementIntegrationTest.java` | `5211815a4ebf7b0086de4fc588b9645c4d771e8a8a1cfd8c170318b6b7c420f8` | modificado |
 | `backend/src/test/java/co/mongui/gestion/users/application/FirstAdminInitializerIntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/users/application/FirstAdminInitializerIntegrationTest.java` | `0be93fe84bcfb1730683376676cebd5b881c47518fa650aa221332a45a686deb` | modificado |
+| `backend/src/test/java/co/mongui/gestion/users/application/UserServiceRulesTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/users/application/UserServiceTest.java` | — | — | nuevo |
 | `backend/src/test/resources/application-test.yml` | `backend/src/test/resources/application-test.yml` | `6d8f9411ae94e009e17aa179718cbf0e297acd4ed839a5bf0777aeb02bd9c255` | modificado |
 | `frontend/.gitignore` | `frontend/.gitignore` | `6faa24d286aa308f683225069e0cbabf9146bcb584e5ea06c812a5f7478b2abd` | modificado |
