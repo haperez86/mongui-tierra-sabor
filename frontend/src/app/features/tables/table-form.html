@@ -1,0 +1,40 @@
+<app-dialog [title]="table() ? 'Editar mesa ' + table()!.number : 'Nueva mesa'" [busy]="submitting()" (closed)="onClose()">
+  <form id="table-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="tf-number">Número de mesa *</label>
+      <input
+        id="tf-number"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [formField]="tableForm.number"
+        [attr.aria-invalid]="!!errorOf(tableForm.number)"
+      />
+      @if (errorOf(tableForm.number); as error) {
+        <p class="field-error" data-testid="error-number">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="tf-capacity">Capacidad (personas) *</label>
+      <input
+        id="tf-capacity"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [formField]="tableForm.capacity"
+        [attr.aria-invalid]="!!errorOf(tableForm.capacity)"
+      />
+      @if (errorOf(tableForm.capacity); as error) {
+        <p class="field-error" data-testid="error-capacity">{{ error }}</p>
+      }
+    </div>
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="table-form" class="btn primary" data-testid="save-table" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : table() ? 'Guardar cambios' : 'Crear mesa' }}
+    </button>
+  </div>
+</app-dialog>

@@ -1,0 +1,96 @@
+@use 'styles/breakpoints' as bp;
+
+.sheet-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+  }
+}
+
+// Screen: one column on phones, two from tablet width (the same grid the printed page uses).
+.sheet {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  break-inside: avoid;
+
+  h2 {
+    margin: 0;
+    font-size: 24px;
+  }
+
+  app-qr-code {
+    width: min(100%, 260px);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.card-pin {
+  font-size: 18px;
+
+  b {
+    letter-spacing: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.card-brand {
+  font-size: 12px;
+}
+
+// Print: A4, 2 columns x 3 rows per page; only the sheet is printed (shell chrome is hidden in styles.scss).
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  .sheet {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: 89mm;
+    gap: 6mm;
+  }
+
+  .qr-card {
+    height: 89mm;
+    padding: 5mm;
+    gap: 2mm;
+    border: 0.3mm solid #000;
+    border-radius: 0;
+    justify-content: center;
+
+    h2 {
+      font-size: 18pt;
+    }
+
+    app-qr-code {
+      width: 52mm;
+    }
+  }
+
+  .card-pin {
+    font-size: 12pt;
+  }
+}

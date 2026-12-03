@@ -262,3 +262,29 @@ svg {
     scroll-behavior: auto !important;
   }
 }
+
+// Print: only the page content, without the shell chrome (sidebar, top bar, drawer backdrop, toasts).
+// !important because the shell styles are component-scoped and would otherwise win on specificity.
+@media print {
+  .topbar,
+  .sidebar,
+  .backdrop,
+  .no-print,
+  app-toast-container {
+    display: none !important;
+  }
+
+  .app {
+    display: block !important;
+  }
+
+  .content {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
+  body {
+    background: #fff !important;
+  }
+}

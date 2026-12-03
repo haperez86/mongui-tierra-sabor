@@ -29,6 +29,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
       },
       {
+        path: 'mesas',
+        title: 'Mesas · Monguí',
+        data: { roles: ['ADMIN', 'WAITER', 'CASHIER'] },
+        loadComponent: () => import('./features/tables/tables-page').then((m) => m.TablesPage),
+      },
+      {
+        path: 'mesas/hoja-qr',
+        title: 'Hoja de QR · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/tables/qr-sheet-page').then((m) => m.QrSheetPage),
+      },
+      {
         path: 'usuarios',
         title: 'Usuarios · Monguí',
         data: { roles: ['ADMIN'] },

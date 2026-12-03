@@ -65,6 +65,34 @@ export const MENU_PRODUCTS: ApiProduct[] = [
   { id: 13, name: 'Postre viejo', description: null, categoryId: 3, categoryName: 'Temporada anterior', price: 9000, kind: 'DIRECT', active: true },
 ];
 
+export interface ApiTable {
+  id: number;
+  number: number;
+  capacity: number;
+  active: boolean;
+  status: 'FREE' | 'INACTIVE';
+}
+
+export const TABLES: ApiTable[] = [
+  { id: 1, number: 1, capacity: 2, active: true, status: 'FREE' },
+  { id: 2, number: 2, capacity: 4, active: true, status: 'FREE' },
+  { id: 3, number: 3, capacity: 6, active: true, status: 'FREE' },
+  { id: 4, number: 4, capacity: 4, active: true, status: 'FREE' },
+  { id: 5, number: 5, capacity: 8, active: true, status: 'FREE' },
+  { id: 6, number: 6, capacity: 10, active: true, status: 'FREE' },
+  { id: 7, number: 7, capacity: 4, active: true, status: 'FREE' },
+  { id: 8, number: 12, capacity: 4, active: false, status: 'INACTIVE' },
+];
+
+/** Fake access data only (the token and PIN are made up, not derived from any secret). */
+const accessOf = (t: ApiTable, version: number, pinVersion: number) => ({
+  ...t,
+  qr: `MONGUI:MESA:${t.number}:${'abcdefghijklmnopqrstuv'.slice(version)}${'ABCDEFGHIJKLMNOPQRSTUV'.slice(0, version)}`,
+  pin: String(1000 + ((t.number * 137 + pinVersion * 911) % 9000)),
+  pinLocked: false,
+  pinLockedUntil: null,
+});
+
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Administrador',
   CASHIER: 'Cajero',
@@ -92,6 +120,8 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 
 /** Mocks every /api/v1 call. No backend is needed. */
 export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
+  const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
+  const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -153,6 +183,58 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
     const move = path.match(/\/categories\/(\d+)\/move$/);
     if (move && method === 'POST') {
       return json(200, menu.categories);
+    }
+    // ---- tables (the order matters: /tables/qr-sheet and /tables/resolve before /tables/{id})
+    if (path.endsWith('/tables') && method === 'GET') {
+      return json(200, role === 'ADMIN' ? tables.list : tables.list.filter((t) => t.active));
+    }
+    if (path.endsWith('/tables') && method === 'POST') {
+      const body = request.postDataJSON();
+      if (tables.list.some((t) => t.active && t.number === body.number)) {
+        return json(409, { status: 409, detail: 'Ya existe una mesa activa con ese número.' });
+      }
+      const created: ApiTable = { id: tables.nextId++, number: body.number, capacity: body.capacity, active: true, status: 'FREE' };
+      tables.list.push(created);
+      return json(201, created);
+    }
+    if (path.endsWith('/tables/qr-sheet') && method === 'GET') {
+      return json(200, tables.list.filter((t) => t.active).map(access));
+    }
+    if (path.endsWith('/tables/resolve') && method === 'POST') {
+      const body = request.postDataJSON();
+      const found = body.qr
+        ? tables.list.find((t) => t.active && access(t).qr === body.qr)
+        : tables.list.find((t) => t.active && t.number === body.number && access(t).pin === body.pin);
+      if (!found) {
+        return json(422, { status: 422, detail: 'Número de mesa o PIN incorrectos.' });
+      }
+      return json(200, { table: found, pass: { token: 'MP1.fake.pass', expiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString() } });
+    }
+    const tableAction = path.match(/\/tables\/(\d+)(\/qr\/regenerate|\/pin\/regenerate|\/qr|\/active)?$/);
+    if (tableAction) {
+      const table = tables.list.find((t) => t.id === Number(tableAction[1]));
+      if (!table) return json(404, { status: 404, detail: 'No existe la mesa.' });
+      const action = tableAction[2];
+      if (!action && method === 'PATCH') {
+        table.capacity = request.postDataJSON().capacity;
+        return json(200, table);
+      }
+      if (action === '/active' && method === 'PATCH') {
+        table.active = request.postDataJSON().active;
+        table.status = table.active ? 'FREE' : 'INACTIVE';
+        return json(200, table);
+      }
+      if (action === '/qr/regenerate' && method === 'POST') {
+        tables.qrVersion.set(table.id, (tables.qrVersion.get(table.id) ?? 0) + 1);
+        return json(200, access(table));
+      }
+      if (action === '/pin/regenerate' && method === 'POST') {
+        tables.pinVersion.set(table.id, (tables.pinVersion.get(table.id) ?? 0) + 1);
+        return json(200, access(table));
+      }
+      if (action === '/qr' && method === 'GET') {
+        return json(200, access(table));
+      }
     }
     return json(404, { status: 404, detail: 'No mock for ' + path });
   });

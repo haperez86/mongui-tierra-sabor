@@ -1,0 +1,31 @@
+<div class="page-head no-print">
+  <div>
+    <div class="eyebrow">Mesas</div>
+    <h1>Hoja de QR</h1>
+    <p class="muted">Un QR por mesa activa, listo para imprimir en A4. Cada tarjeta lleva también el PIN de respaldo.</p>
+  </div>
+  <div class="sheet-actions">
+    <a class="btn" routerLink="/mesas" data-testid="back-to-tables">Volver a mesas</a>
+    <button type="button" class="btn primary" data-testid="print-sheet" [disabled]="cards().length === 0" (click)="print()">
+      Imprimir
+    </button>
+  </div>
+</div>
+
+@if (sheet.error()) {
+  <p class="form-error no-print" role="alert" data-testid="sheet-error">No se pudo cargar la hoja de QR.</p>
+}
+@if (cards().length === 0) {
+  <p class="muted no-print" data-testid="sheet-empty">{{ sheet.isLoading() ? 'Cargando…' : 'No hay mesas activas.' }}</p>
+} @else {
+  <div class="sheet" data-testid="qr-sheet">
+    @for (c of cards(); track c.id) {
+      <article class="qr-card" data-testid="qr-card">
+        <h2>Mesa {{ c.number }}</h2>
+        <app-qr-code [content]="c.qr" [label]="'QR de la mesa ' + c.number" />
+        <p class="card-pin">PIN <b data-testid="qr-card-pin">{{ c.pin }}</b></p>
+        <p class="muted card-brand">Monguí Tierra y Sabor</p>
+      </article>
+    }
+  </div>
+}

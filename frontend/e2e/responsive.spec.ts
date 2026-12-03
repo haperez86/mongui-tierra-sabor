@@ -11,8 +11,8 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/inicio', '/menu', '/usuarios'];
-const NAV_WAITER = ['/inicio', '/menu'];
+const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/usuarios'];
+const NAV_WAITER = ['/inicio', '/menu', '/mesas'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
   await mockApi(page, 'ADMIN');
