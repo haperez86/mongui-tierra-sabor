@@ -7,11 +7,15 @@
 </div>
 
 <div class="grid">
-  <section class="card" aria-labelledby="now-title">
+  <section class="card" aria-labelledby="now-title" data-testid="home-available">
     <h2 id="now-title" class="section-title">Disponible ahora</h2>
-    @if (isAdmin()) {
-      <p class="muted">Crea usuarios, actívalos o desactívalos y restablece contraseñas.</p>
-      <a class="btn primary" routerLink="/usuarios" data-testid="home-users-link">Ir a Usuarios</a>
+    @if (available().length) {
+      <p class="muted">Tu sesión está activa. Estos módulos ya puedes usarlos.</p>
+      <div class="actions">
+        @for (m of available(); track m.path) {
+          <a class="btn primary" [routerLink]="m.path" data-testid="home-users-link">Ir a {{ m.label }}</a>
+        }
+      </div>
     } @else {
       <p class="muted">Tu sesión está activa. Los módulos de tu perfil se habilitarán en las próximas etapas.</p>
     }
@@ -19,9 +23,9 @@
 
   <section class="card" aria-labelledby="soon-title">
     <h2 id="soon-title" class="section-title">Próximamente</h2>
-    <ul class="soon">
-      @for (item of home().upcoming; track item) {
-        <li>{{ item }}</li>
+    <ul class="soon" data-testid="home-soon">
+      @for (m of upcoming(); track m.label) {
+        <li>{{ m.label }}</li>
       }
     </ul>
   </section>
