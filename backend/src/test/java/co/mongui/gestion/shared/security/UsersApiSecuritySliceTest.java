@@ -150,18 +150,56 @@ class UsersApiSecuritySliceTest {
         verifyNoInteractions(userService);
     }
 
-    @Test
-    @DisplayName("P2 mesero con cuerpo inválido en POST /users: hoy responde 400 (la validación va antes que el 403) "
-            + "y el cuerpo solo trae mensajes de validación")
-    void invalidBodyAsWaiterPinsCurrentStatus() throws Exception {
-        String body = call(post(USERS), as("WAITER"), "{\"username\":\"ab\",\"name\":\" \",\"role\":null}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors").isArray())
+    private static final String INVALID_NEW_USER = "{\"username\":\"ab\",\"name\":\" \",\"role\":null}";
+
+    @ParameterizedTest
+    @MethodSource("nonAdminRoles")
+    @DisplayName("P2 sin permiso y con cuerpo inválido en POST /users: 403 antes de validar; nada de la validación se filtra")
+    void authorizationRunsBeforeBodyValidation(String role) throws Exception {
+        String body = call(post(USERS), as(role), INVALID_NEW_USER)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(body).doesNotContain("co.mongui").doesNotContain("Exception").doesNotContain("clave1234")
+        assertThat(body).doesNotContain("username").doesNotContain("co.mongui").doesNotContain("Exception")
                 .doesNotContain("SELECT").doesNotContain("at java");
         verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("P2 el administrador con cuerpo inválido sigue recibiendo 400 con los mensajes de validación")
+    void adminStillGetsValidationErrors() throws Exception {
+        call(post(USERS), as("ADMIN"), INVALID_NEW_USER)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors").isArray());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("P2 sin token y con cuerpo inválido: 401, no 400")
+    void anonymousWithInvalidBodyIsUnauthorized() throws Exception {
+        call(post(USERS), null, INVALID_NEW_USER).andExpect(status().isUnauthorized());
+        verifyNoInteractions(userService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonAdminRoles")
+    @DisplayName("P2 la regla por ruta cubre todo /users/**: barra final y subrutas inexistentes dan 403, no 404")
+    void routeRuleCoversEveryPathUnderUsers(String role) throws Exception {
+        call(get(USERS + "/"), as(role), null).andExpect(status().isForbidden());
+        call(get(USERS + "/7/inexistente"), as(role), null).andExpect(status().isForbidden());
+        call(post(USERS + "/waiters"), as(role), "{}").andExpect(status().isForbidden());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("P2 /users/waiters sigue abierto a ADMIN y CASHIER por la regla por ruta")
+    void waitersListStaysOpenToAdminAndCashier() throws Exception {
+        when(userService.activeWaiters()).thenReturn(List.of());
+        call(get(USERS + "/waiters"), as("ADMIN"), null).andExpect(status().isOk());
+        call(get(USERS + "/waiters"), as("CASHIER"), null).andExpect(status().isOk());
+        call(get(USERS + "/waiters"), as("WAITER"), null).andExpect(status().isForbidden());
+        call(get(USERS + "/waiters"), as("KITCHEN"), null).andExpect(status().isForbidden());
     }
 
     @Test

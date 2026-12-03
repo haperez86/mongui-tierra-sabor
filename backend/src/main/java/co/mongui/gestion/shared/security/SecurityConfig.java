@@ -34,6 +34,12 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Autorización por ruta: se decide en la cadena de filtros, ANTES de enlazar y validar el
+                        // cuerpo (con solo @PreAuthorize, un 400 de validación le ganaba al 403). Las reglas más
+                        // específicas van primero. @PreAuthorize en cada método queda como segunda capa; al agregar
+                        // un controlador, su regla por ruta va aquí.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/waiters").hasAnyRole("ADMIN", "CASHIER")
+                        .requestMatchers("/api/v1/users", "/api/v1/users/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.
