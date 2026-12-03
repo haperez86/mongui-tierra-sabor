@@ -2,7 +2,8 @@ spring:
   application:
     name: mongui
   config:
-    # backend/.env (no versionado) con DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET
+    # backend/.env (no versionado) con DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, TABLE_SECRET (desarrollo: mongui_dev)
+    # y, para las pruebas, DB_TEST_URL, DB_TEST_USER, DB_TEST_PASSWORD (mongui_test, que las pruebas limpian)
     import: optional:file:.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/mongui}

@@ -17,7 +17,7 @@ import co.mongui.gestion.auth.application.LoginAttemptService;
 
 /**
  * Base de las pruebas de integración: contexto completo contra la base PostgreSQL indicada SOLO por la variable de
- * entorno {@code DB_TEST_URL} (más {@code DB_USER} y {@code DB_PASSWORD}). Sin {@code DB_TEST_URL} las pruebas se
+ * entorno {@code DB_TEST_URL} (más {@code DB_TEST_USER} y {@code DB_TEST_PASSWORD}; {@code DB_USER} y {@code DB_PASSWORD} son de desarrollo). Sin {@code DB_TEST_URL} las pruebas se
  * omiten, no fallan. Antes de cada prueba se vacían las tablas de esa base ({@link TestDatabaseGuard} garantiza que
  * es la de {@code DB_TEST_URL}).
  */

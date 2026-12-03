@@ -2,6 +2,9 @@ spring:
   datasource:
     # Solo por variable de entorno (sin valor por defecto): nunca se limpia una base que no sea la de DB_TEST_URL.
     url: ${DB_TEST_URL}
+    # Credenciales propias de la base de pruebas: nunca las de desarrollo (DB_USER y DB_PASSWORD son de mongui_dev).
+    username: ${DB_TEST_USER}
+    password: ${DB_TEST_PASSWORD}
   flyway:
     # Solo en pruebas: TestFlywayConfig limpia el esquema al arrancar (tras verificar DB_TEST_URL)
     clean-disabled: false
