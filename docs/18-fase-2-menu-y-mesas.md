@@ -63,3 +63,17 @@ Constancia firmada de que un mesero identificó una mesa. **Todavía no lo consu
 
 ## `TABLE_SECRET`
 Obligatorio, mínimo 32 caracteres, sin valor por defecto: sin él la aplicación no arranca (en `prod`, "Could not resolve placeholder 'TABLE_SECRET'"; en cualquier perfil, `TableProperties` lo rechaza). Genérelo aleatorio por entorno y no lo versione. Rotarlo invalida todos los QR, PIN y pases emitidos: hay que reimprimir la hoja de QR.
+
+## Interfaz
+
+| Ruta | Perfiles | Qué hace |
+|---|---|---|
+| `/menu` | los cuatro | Lee la carta. El administrador además gestiona productos y categorías (pestañas). Cocina no recibe el precio: no hay columna ni importe. |
+| `/mesas` | ADMIN, WAITER, CASHIER | ADMIN: crear, capacidad, activar, QR y PIN. WAITER: identificar la mesa. CASHIER: solo lista las activas. |
+| `/mesas/hoja-qr` | ADMIN | Hoja de QR imprimible. |
+
+- **QR:** dependencia aprobada `qrcode-generator@2.0.4` (MIT, sin dependencias de runtime, con tipos). Se dibuja como un único `<path>` SVG en línea (nítido al imprimir, sin canvas). Impacto medido en `ng build`: un chunk diferido de unos 54 kB sin comprimir (~14 kB transferidos) que solo baja quien abre `/mesas`; el bundle inicial no lo incluye.
+- **Identificación del mesero:** número y PIN (campo de contraseña, se vacía tras un fallo) o contenido del QR pegado o leído por un lector. No hay lectura con cámara: requeriría otra dependencia sin aprobar. El pase y la mesa se guardan solo en memoria (`TablesService.current`); recargar la página pide identificar de nuevo.
+- **Regenerar** QR o PIN pide confirmación en el diálogo y dice qué cambia y qué no.
+- **Hoja A4:** en pantalla, 1 columna en teléfono y 2 desde tablet; al imprimir, `@page A4` con márgenes de 10 mm, tarjetas de 89 mm en 2 columnas × 3 filas (6 mesas por hoja) y sin barra lateral ni cabecera (`@media print` global en `styles.scss`). Cada tarjeta lleva el PIN de respaldo: la hoja es sensible, imprímala y guárdela como un documento interno.
+- **Pruebas:** `e2e/tables.spec.ts` y `e2e/menu.spec.ts` en 360, 390, 768 y 1280 px (sin desbordamiento horizontal, objetivos táctiles ≥44 px, capturas en `test-results/screens`). La hoja se prueba en vista móvil y con `emulateMedia('print')`, y se genera el PDF con Chromium para comprobar que 7 mesas ocupan 2 páginas A4. **No se probó con una impresora física**: antes de imprimir las hojas definitivas conviene una impresión de prueba y leer un QR con un teléfono.
