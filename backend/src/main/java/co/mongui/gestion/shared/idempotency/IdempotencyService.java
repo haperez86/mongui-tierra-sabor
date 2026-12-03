@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Supplier;
@@ -30,6 +31,10 @@ import tools.jackson.databind.ObjectMapper;
  * respuesta guardada con {@code Idempotency-Replayed: true}; hash distinto → 422.</li>
  * </ul>
  * El hash es SHA-256 de operación + alcance (p. ej. el id de mesa) + cuerpo canónico.
+ *
+ * <p><b>Ventana de idempotencia: {@value #RETENTION_HOURS} horas.</b> Una clave solo protege reintentos durante ese
+ * tiempo; pasado el plazo {@link #purgeExpired()} la borra (la fila guarda la respuesta completa, con datos del
+ * cliente, y no debe vivir indefinidamente) y la misma clave se ejecutaría como una solicitud nueva.
  */
 @Component
 public class IdempotencyService {
@@ -40,6 +45,13 @@ public class IdempotencyService {
     public static final String KEY_INVALID = "La clave de idempotencia debe tener entre 1 y " + KEY_MAX
             + " caracteres.";
     public static final String KEY_REUSED = "La clave de idempotencia ya se usó con otra solicitud.";
+    public static final int RETENTION_HOURS = 24;
+    /** Ventana de idempotencia: antigüedad máxima de una clave antes de poder purgarse. */
+    public static final Duration RETENTION = Duration.ofHours(RETENTION_HOURS);
+    /** Filas por sentencia de purga: transacciones cortas que no retienen bloqueos largos. */
+    public static final int PURGE_BATCH = 1000;
+    /** Tope de lotes por ejecución: acota el trabajo de una pasada; el resto cae en la siguiente. */
+    public static final int PURGE_MAX_BATCHES = 100;
     public static final String KEY_IN_PROGRESS = "La solicitud con esta clave de idempotencia sigue en curso.";
 
     /** Resultado serializado: estado HTTP, cuerpo JSON y si es una réplica de una respuesta guardada. */
@@ -96,6 +108,35 @@ public class IdempotencyService {
         jdbc.update("UPDATE idempotency_key SET status = ?, response_body = ? WHERE id = ?", successStatus.value(),
                 body, inserted.getFirst());
         return new Outcome(successStatus.value(), body, false);
+    }
+
+    /**
+     * Borra las claves con más de {@link #RETENTION} de antigüedad y devuelve cuántas borró.
+     *
+     * <p>Segura y repetible: es un borrado por antigüedad (idempotente; repetirlo no hace daño ni siquiera con varias
+     * instancias a la vez) y no abre transacción propia: cada lote confirma por separado. No molesta a las solicitudes
+     * concurrentes: una clave en curso es de ahora (nunca cumple el corte), su fila aún sin confirmar es invisible
+     * para este borrado, y {@code FOR UPDATE SKIP LOCKED} salta cualquier fila que otra transacción esté usando en
+     * lugar de esperarla.
+     */
+    public int purgeExpired() {
+        Timestamp cutoff = Timestamp.from(clock.instant().minus(RETENTION));
+        int total = 0;
+        for (int batch = 0; batch < PURGE_MAX_BATCHES; batch++) {
+            int deleted = jdbc.update("""
+                    DELETE FROM idempotency_key WHERE id IN (
+                        SELECT id FROM idempotency_key
+                        WHERE created_at < ?
+                        ORDER BY created_at
+                        LIMIT ?
+                        FOR UPDATE SKIP LOCKED)
+                    """, cutoff, PURGE_BATCH);
+            total += deleted;
+            if (deleted < PURGE_BATCH) {
+                break;
+            }
+        }
+        return total;
     }
 
     private Outcome replay(String key, long userId, String operation, String hash) {

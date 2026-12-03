@@ -7,6 +7,10 @@ spring:
     clean-disabled: false
 
 app:
+  idempotency:
+    # La purga programada no debe correr en medio de una prueba; las pruebas la invocan a mano.
+    purge-initial-delay: PT24H
+    purge-interval: PT24H
   jwt:
     # Solo pruebas: secreto fijo de 32+ caracteres
     secret: test-only-secret-for-mongui-jwt-0123456789
