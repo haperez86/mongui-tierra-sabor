@@ -24,6 +24,11 @@ public class BusinessException extends RuntimeException {
         this.properties = Map.copyOf(properties);
     }
 
+    /** Con un código estable para el cliente (propiedad {@code code} del {@code ProblemDetail}, p. ej. {@code IN_USE}). */
+    public static BusinessException coded(HttpStatus status, String code, String message) {
+        return new BusinessException(status, message, Map.of("code", code));
+    }
+
     /** 409: la petición choca con el estado actual (duplicados, caja abierta, venta anulada…). */
     public static BusinessException conflict(String message) {
         return new BusinessException(HttpStatus.CONFLICT, message);

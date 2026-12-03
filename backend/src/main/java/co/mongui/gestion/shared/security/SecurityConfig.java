@@ -40,6 +40,11 @@ class SecurityConfig {
                         // un controlador, su regla por ruta va aquí.
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/waiters").hasAnyRole("ADMIN", "CASHIER")
                         .requestMatchers("/api/v1/users", "/api/v1/users/**").hasRole("ADMIN")
+                        // Menú: lectura para los cuatro perfiles (el controlador filtra por rol); el resto, ADMIN.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/products")
+                                .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")
+                        .requestMatchers("/api/v1/categories", "/api/v1/categories/**",
+                                "/api/v1/products", "/api/v1/products/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.
