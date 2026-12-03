@@ -58,7 +58,7 @@ public class TableService {
 
     @Transactional
     public DiningTable updateCapacity(long id, Integer capacity) {
-        DiningTable table = find(id);
+        DiningTable table = findForUpdate(id);
         table.changeCapacity(checkCapacity(capacity));
         return table;
     }
@@ -69,7 +69,7 @@ public class TableService {
      */
     @Transactional
     public DiningTable setActive(long id, boolean active) {
-        DiningTable table = find(id);
+        DiningTable table = findForUpdate(id);
         if (table.isActive() == active) {
             return table;
         }
@@ -88,7 +88,7 @@ public class TableService {
     /** Invalida el QR anterior y libera el bloqueo del PIN; el PIN actual se mantiene. */
     @Transactional
     public Access regenerateQr(long id) {
-        DiningTable table = find(id);
+        DiningTable table = findForUpdate(id);
         table.regenerateQr();
         return accessOf(table);
     }
@@ -96,7 +96,7 @@ public class TableService {
     /** Cambia el PIN y libera su bloqueo; el QR actual se mantiene. */
     @Transactional
     public Access regeneratePin(long id) {
-        DiningTable table = find(id);
+        DiningTable table = findForUpdate(id);
         table.regeneratePin();
         return accessOf(table);
     }
@@ -110,6 +110,11 @@ public class TableService {
     @Transactional(readOnly = true)
     public DiningTable find(long id) {
         return tables.findById(id).orElseThrow(() -> BusinessException.notFound(NOT_FOUND));
+    }
+
+    /** Para modificar: bloquea la fila y se serializa con los intentos de PIN de esa mesa. */
+    private DiningTable findForUpdate(long id) {
+        return tables.lockById(id).orElseThrow(() -> BusinessException.notFound(NOT_FOUND));
     }
 
     private Access accessOf(DiningTable table) {

@@ -59,7 +59,7 @@ Constancia firmada de que un mesero identificó una mesa. **Todavía no lo consu
 - **Formato:** `MP1.<mesaId>.<usuarioId>.<expira>.<firma>`; `expira` en segundos desde la época.
 - **Firma:** `base64url(HMAC-SHA256(TABLE_SECRET, "mongui:pass:<mesaId>.<usuarioId>.<expira>"))`, sin relleno (43 caracteres).
 - **Expiración:** 4 horas desde la emisión (`app.tables.pass-ttl`); a las 4 horas exactas ya está vencido.
-- **Validación** (`TablePassService.verify(token, usuarioId)`), en este orden: formato, firma en tiempo constante y mesero (el pase es de quien lo obtuvo) → `422 PASS_INVALID`; vencimiento → `422 PASS_EXPIRED`; mesa desactivada → `409 TABLE_INACTIVE`. Regenerar el QR o el PIN no revoca un pase ya emitido; desactivar la mesa sí lo deja sin efecto.
+- **Validación** (`TablePassService.verify(token, usuarioId)`), en este orden: formato, firma en tiempo constante y mesero (el pase es de quien lo obtuvo) → `422 PASS_INVALID`; vencimiento → `422 PASS_EXPIRED`; mesa desactivada → `409 TABLE_INACTIVE`. Regenerar el QR o el PIN no revoca un pase ya emitido; desactivar la mesa sí lo deja sin efecto mientras esté desactivada. Limitación conocida: el pase no lleva la versión del QR, así que si la mesa se reactiva dentro de las 4 horas el pase vuelve a validar. Si un futuro consumidor necesita revocarlo, debe ligarse a una versión de la mesa.
 
 ## `TABLE_SECRET`
 Obligatorio, mínimo 32 caracteres, sin valor por defecto: sin él la aplicación no arranca (en `prod`, "Could not resolve placeholder 'TABLE_SECRET'"; en cualquier perfil, `TableProperties` lo rechaza). Genérelo aleatorio por entorno y no lo versione. Rotarlo invalida todos los QR, PIN y pases emitidos: hay que reimprimir la hoja de QR.

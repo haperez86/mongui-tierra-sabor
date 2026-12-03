@@ -29,6 +29,14 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
     List<DiningTable> findByNumber(int number);
 
     /**
+     * La mesa bloqueada por id (FOR UPDATE), para las acciones del administrador que la modifican: se serializan con
+     * los intentos de PIN en vez de fallar con un conflicto de versión cuando coinciden con una ráfaga de intentos.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from DiningTable t where t.id = :id")
+    Optional<DiningTable> lockById(@Param("id") Long id);
+
+    /**
      * La mesa activa con ese número, bloqueada (FOR UPDATE): los intentos de PIN sobre la misma mesa se serializan,
      * así el contador de fallos y el bloqueo son atómicos ante intentos concurrentes.
      */
