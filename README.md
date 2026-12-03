@@ -21,7 +21,7 @@ Variables de entorno del backend (solo nombres; los valores van en un `.env` loc
 
 | Ruta | Contenido |
 |---|---|
-| `docs/` | Diseño, decisiones, comparación con La Cava y auditoría de reutilización (`01` a `16`) |
+| `docs/` | Diseño, decisiones, comparación con La Cava y auditoría de reutilización (`01` a `17`; los límites y requisitos de despliegue están en `17`) |
 | `demo/restaurante-demo.html` | Demo de un solo archivo: **referencia funcional y visual**, no código de producción. `?selftest=1` ejecuta sus comprobaciones |
 | `backend/` | Spring Boot 4.1.3, Java 21: `shared`, `auth`, `users`, migraciones V1-V2 |
 | `frontend/` | Angular 22: shell responsive con drawer, login, inicio y usuarios; pruebas Vitest y Playwright |

@@ -5,7 +5,7 @@
 ## 1. Convenciones
 
 - Base: `/api/v1`. Autenticación: cookie de sesión `HttpOnly; Secure; SameSite=Lax` (permite `EventSource`, que **no** admite cabeceras personalizadas) o token Bearer para clientes REST (DP-17).
-- Idempotencia: cabecera `Idempotency-Key: <uuid>` **obligatoria** en `POST` de comandas y pagos. Misma clave + mismo cuerpo ⇒ misma respuesta con `Idempotent-Replayed: true`. Misma clave + cuerpo distinto ⇒ `422 IDEMPOTENCY_KEY_REUSED`.
+- Idempotencia: cabecera `Idempotency-Key: <uuid>` **obligatoria** en `POST` de comandas y pagos. Misma clave + mismo cuerpo ⇒ misma respuesta con `Idempotent-Replayed: true`. Misma clave + cuerpo distinto ⇒ `422 IDEMPOTENCY_KEY_REUSED`. **Ventana: 24 horas**; pasado ese plazo la clave se purga y se trata como nueva (ver `docs/17`).
 - Concurrencia optimista: `version` en cuenta; `expected_version` en el cobro.
 - Errores:
 

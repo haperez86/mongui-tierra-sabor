@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Limitador genérico de intentos seguidos sin éxito por clave: como máximo {@code maxFailedAttempts}
  * intentos; al agotarlos, la clave queda bloqueada durante {@code lockout}. Vive en memoria de una sola instancia
- * y toma el tiempo del {@link Clock} inyectado.
+ * y toma el tiempo del {@link Clock} inyectado. Límites conocidos y requisito de nginx: {@code docs/17}.
  *
  * <p>El intento se reserva de forma atómica ({@link #tryAcquire}) <em>antes</em> de comparar el secreto, para que una
  * ráfaga concurrente no obtenga más intentos que el máximo. Un éxito ({@link #recordSuccess}) reinicia el contador.

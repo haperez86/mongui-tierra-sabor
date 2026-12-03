@@ -63,6 +63,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/main/java/co/mongui/gestion/shared/api/HealthController.java` | `backend/src/main/java/co/lacava/gestion/shared/api/HealthController.java` | `719e0e4cf240c9f93b82b5f3713c753f251f283ebd610226a5908b9b315a9b03` | modificado |
 | `backend/src/main/java/co/mongui/gestion/shared/api/LikePattern.java` | `backend/src/main/java/co/lacava/gestion/shared/api/LikePattern.java` | `55bef1c6d129567a8765e599e4890712eeab7aacbf54cccbe4bf1bf9949d74fd` | solo cambio de paquete |
 | `backend/src/main/java/co/mongui/gestion/shared/api/PageResponse.java` | `backend/src/main/java/co/lacava/gestion/shared/api/PageResponse.java` | `f617aefa8446d38f9fa7a28de571afdbe2c68cc8725700cfa48a4d30098af352` | modificado |
+| `backend/src/main/java/co/mongui/gestion/shared/config/SchedulingConfig.java` | — | — | nuevo |
 | `backend/src/main/java/co/mongui/gestion/shared/config/TimeConfig.java` | `backend/src/main/java/co/lacava/gestion/shared/config/TimeConfig.java` | `5c5dd36dedead8cb13469ebcdce971e91f34ced067f9f65def86de0f44bd1717` | solo cambio de paquete |
 | `backend/src/main/java/co/mongui/gestion/shared/csv/CsvWriter.java` | `backend/src/main/java/co/lacava/gestion/shared/csv/CsvWriter.java` | `bcac79d66848fee0aa6c24001f68953b97ab7337186c6b2cd1f265f7ae70dfab` | modificado |
 | `backend/src/main/java/co/mongui/gestion/shared/error/BusinessException.java` | `backend/src/main/java/co/lacava/gestion/shared/error/BusinessException.java` | `6571c27bf7536f40d962704977bab945900628d33f2108dd43fb411d86c2a828` | solo cambio de paquete |
@@ -70,6 +71,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/main/java/co/mongui/gestion/shared/error/GlobalExceptionHandler.java` | `backend/src/main/java/co/lacava/gestion/shared/error/GlobalExceptionHandler.java` | `382fdf3d8328127ba792166bfa696efe55830d9df98712ada51cde3a6ae0de3c` | solo cambio de paquete |
 | `backend/src/main/java/co/mongui/gestion/shared/error/InvalidFieldsException.java` | `backend/src/main/java/co/lacava/gestion/shared/error/InvalidFieldsException.java` | `b9889738ba8c8df4def21bce24ef6f22f1e2a146ecc123e30d64c9538788295f` | solo cambio de paquete |
 | `backend/src/main/java/co/mongui/gestion/shared/error/Problems.java` | `backend/src/main/java/co/lacava/gestion/shared/error/Problems.java` | `6b86d16d2679a9c827dc9f0cebd0117f56d59550d2a25abb1d36ab797c302e0b` | solo cambio de paquete |
+| `backend/src/main/java/co/mongui/gestion/shared/idempotency/IdempotencyPurgeJob.java` | — | — | nuevo |
 | `backend/src/main/java/co/mongui/gestion/shared/idempotency/IdempotencyService.java` | `backend/src/main/java/co/lacava/gestion/shared/idempotency/IdempotencyService.java` | `4ba94211dfdfc6e42c7581fc44aa3440e4bcec75329872e4e64b1662315eaf10` | modificado |
 | `backend/src/main/java/co/mongui/gestion/shared/security/AttemptLimiter.java` | `backend/src/main/java/co/lacava/gestion/shared/security/AttemptLimiter.java` | `513e97b124a6692781834adb926d39400910a59f26861f5bae02d85aaf617fb9` | modificado |
 | `backend/src/main/java/co/mongui/gestion/shared/security/CurrentUser.java` | `backend/src/main/java/co/lacava/gestion/shared/security/CurrentUser.java` | `9d28856f4ecbf5e0b52683accd54268690539eeb79c0cd46191f21cc9536c760` | solo cambio de paquete |
@@ -99,6 +101,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/test/java/co/mongui/gestion/auth/application/TokenServiceTest.java` | `backend/src/test/java/co/lacava/gestion/auth/application/TokenServiceTest.java` | `408d15759c7467aac37cf8afb8ce78a24ded84976abde8b1e098548f8f250678` | modificado |
 | `backend/src/test/java/co/mongui/gestion/shared/config/ProdProfileTest.java` | `backend/src/test/java/co/lacava/gestion/shared/config/ProdProfileTest.java` | `2b99f0c94307d94795d7a164e9d312d2866dfdd0dec0c6437db8a0d36857d5b7` | modificado |
 | `backend/src/test/java/co/mongui/gestion/shared/csv/CsvWriterTest.java` | `backend/src/test/java/co/lacava/gestion/shared/csv/CsvWriterTest.java` | `823b2e60e8fda54ee7611427c5344fe865f9616463045c46d800e18750916681` | modificado |
+| `backend/src/test/java/co/mongui/gestion/shared/idempotency/IdempotencyPurgeTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/shared/idempotency/IdempotencyServiceIntegrationTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/shared/security/UsersApiSecuritySliceTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/support/IntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/support/IntegrationTest.java` | `b212729359f5da5df56f4431a15e541481536132eaee3d36564564c030a566cf` | modificado |
@@ -108,6 +111,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `backend/src/test/java/co/mongui/gestion/support/TestClockConfig.java` | `backend/src/test/java/co/lacava/gestion/support/TestClockConfig.java` | `174f2aeb1bd300afcbac658787eedadde1491dd685d1217aa9563a9640d0be31` | modificado |
 | `backend/src/test/java/co/mongui/gestion/support/TestDatabaseGuard.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/support/TestDatabaseGuardTest.java` | — | — | nuevo |
+| `backend/src/test/java/co/mongui/gestion/support/TestDatabaseIsolationIntegrationTest.java` | — | — | nuevo |
 | `backend/src/test/java/co/mongui/gestion/support/TestFlywayConfig.java` | `backend/src/test/java/co/lacava/gestion/support/TestFlywayConfig.java` | `567ffd9ef6dd5705c280bf77c7425fff0addc44750d895af24a77a85ae48f23b` | modificado |
 | `backend/src/test/java/co/mongui/gestion/users/api/UserManagementIntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/users/api/UserManagementIntegrationTest.java` | `5211815a4ebf7b0086de4fc588b9645c4d771e8a8a1cfd8c170318b6b7c420f8` | modificado |
 | `backend/src/test/java/co/mongui/gestion/users/application/FirstAdminInitializerIntegrationTest.java` | `backend/src/test/java/co/lacava/gestion/users/application/FirstAdminInitializerIntegrationTest.java` | `0be93fe84bcfb1730683376676cebd5b881c47518fa650aa221332a45a686deb` | modificado |
@@ -168,6 +172,7 @@ Estados: **idéntico** (mismo contenido), **solo cambio de paquete**, **modifica
 | `frontend/src/app/features/users/users-page.scss` | `frontend/src/app/features/users/users-page.scss` | `812bc9cd6085ae073f1525506539d727be16a0823bf051dbaf443acd4592de8a` | modificado |
 | `frontend/src/app/features/users/users-page.spec.ts` | `frontend/src/app/features/users/users-page.spec.ts` | `75f4b0acf71a6b89dc85a5d4d206384d07f62da9a7944014263b50bc3fe38346` | modificado |
 | `frontend/src/app/features/users/users-page.ts` | `frontend/src/app/features/users/users-page.ts` | `0f7eaedf189ecc4ecf03bf19d8d6b9c05fd4df89b902d78c0eea9ab5652d269a` | modificado |
+| `frontend/src/app/shared/brand/brand-logo.spec.ts` | — | — | nuevo |
 | `frontend/src/app/shared/brand/brand-logo.ts` | `frontend/src/app/shared/brand/brand-logo.ts` | `cd5f00f0d81ef36dde3c3bdb91e5baf975cab7e8e2a490055024cc41e106152a` | modificado |
 | `frontend/src/app/shared/dates/business-date.spec.ts` | `frontend/src/app/shared/dates/business-date.spec.ts` | `5f0dd728b8b8e3a96262a936eadee20f58f9815123b581317b348f19886870f4` | idéntico |
 | `frontend/src/app/shared/dates/business-date.ts` | `frontend/src/app/shared/dates/business-date.ts` | `87145f53645e7f9ea4a5c862b3376aa6027641329cfde5897842db9494bcebb9` | idéntico |
