@@ -1,0 +1,34 @@
+import { Routes } from '@angular/router';
+import { authGuard, guestGuard, homeRedirect, roleGuard } from './core/auth/auth.guards';
+import { Shell } from './core/layout/shell';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Iniciar sesión · Monguí',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login').then((m) => m.Login),
+  },
+  {
+    path: '',
+    component: Shell,
+    canActivate: [authGuard],
+    canActivateChild: [roleGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: homeRedirect },
+      {
+        path: 'inicio',
+        title: 'Inicio · Monguí',
+        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
+      },
+      {
+        path: 'usuarios',
+        title: 'Usuarios · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/users/users-page').then((m) => m.UsersPage),
+      },
+    ],
+  },
+  { path: '**', redirectTo: homeRedirect },
+];

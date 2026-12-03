@@ -1,0 +1,17 @@
+import { routes } from './app.routes';
+
+describe('routes', () => {
+  const shell = routes.find((r) => r.children);
+  const child = (path: string) => shell?.children?.find((r) => r.path === path);
+
+  it('every route title ends with "· Monguí"', () => {
+    expect(routes.find((r) => r.path === 'login')?.title).toBe('Iniciar sesión · Monguí');
+    expect(child('inicio')?.title).toBe('Inicio · Monguí');
+    expect(child('usuarios')?.title).toBe('Usuarios · Monguí');
+  });
+
+  it('/usuarios is restricted to ADMIN and /inicio is open to every role', () => {
+    expect(child('usuarios')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('inicio')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
+  });
+});

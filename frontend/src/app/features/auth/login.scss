@@ -1,0 +1,51 @@
+@use 'styles/breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+// Phones: the card fills the width (no side gutters wasted); tablet and up: a centered card.
+.login {
+  min-height: 100dvh;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: calc(20px + var(--safe-top)) calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  background: var(--bg);
+
+  @include bp.up(bp.$bp-tablet) {
+    align-items: center;
+    padding: 32px;
+  }
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 24px 18px;
+  box-shadow: var(--shadow);
+
+  @include bp.up(bp.$bp-tablet) {
+    padding: 32px 28px;
+  }
+}
+
+.brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+h1 {
+  font-size: 24px;
+  margin: 0 0 18px;
+  text-align: center;
+}
+
+.btn {
+  width: 100%;
+  margin-top: 4px;
+}

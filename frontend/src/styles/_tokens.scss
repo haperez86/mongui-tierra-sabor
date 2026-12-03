@@ -1,0 +1,92 @@
+// Monguí design tokens, taken from demo/restaurante-demo.html (cream, terracotta, coffee, olive, corn yellow).
+// Components always use var(--...); hex literals live only in this file.
+:root {
+  // Palette
+  --cream: #fbf6ed;
+  --paper: #fffdf9;
+  --paper-2: #f5ecdf;
+  --coffee: #352118;
+  --terra: #b94324;
+  --terra-dark: #96351e;
+  --corn: #e3a52c;
+  --corn-soft: #fff1cf;
+  --olive: #657747;
+  --olive-soft: #edf2e4;
+  --white: #fff;
+
+  // Semantic
+  --bg: var(--cream);
+  --surface: var(--paper);
+  --surface-alt: var(--paper-2);
+  --ink: var(--coffee);
+  --muted: #75665a;
+  --label: #5c4a3d;
+  --line: #e9dccb;
+  --primary: var(--terra);
+  --primary-hover: var(--terra-dark);
+  --on-primary: var(--white);
+  --accent: var(--corn);
+  --accent-soft: var(--corn-soft);
+  --accent-ink: #714912;
+  --focus-ring: #b9432440;
+
+  --ok: #45672c;
+  --ok-bg: var(--olive-soft);
+  --busy: #8a5a06;
+  --busy-bg: #fff0c9;
+  --danger: #a52f1c;
+  --danger-bg: #fae9e4;
+  --danger-line: #f0cfc6;
+  --info: #3d5c8a;
+  --info-bg: #e9eef8;
+
+  // Navigation
+  --sidebar-bg: #fffaf2;
+  --nav-text: #604d3e;
+  --nav-hover-bg: #f3e9dc;
+  --nav-active-bg: var(--terra);
+  --nav-active-text: var(--white);
+  --eyebrow: var(--terra);
+
+  // Surfaces and effects
+  --overlay: #2a1a1288;
+  --shadow: 0 8px 24px #4b2e1912;
+  --shadow-modal: 0 20px 60px #2a1a1255;
+  --toast-bg: var(--coffee);
+  --toast-error-bg: var(--danger);
+  --toast-ready-bg: var(--olive);
+
+  // Shape
+  --radius-card: 18px;
+  --radius-btn: 11px;
+  --radius-nav: 12px;
+  --radius-pill: 99px;
+  --radius-toast: 12px;
+
+  // Type
+  --font-body: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-title: Georgia, serif;
+
+  // Layout
+  --tap-min: 44px; // minimum touch target (S12)
+  --side-width: 252px;
+  --top-height: 60px;
+  --page-pad: 16px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+// Keep these two values in step with _breakpoints.scss ($bp-tablet, $bp-desktop).
+@media (min-width: 768px) {
+  :root {
+    --page-pad: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --page-pad: 32px;
+  }
+}

@@ -1,0 +1,28 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow" data-testid="home-role">{{ roleLabel() }}</div>
+    <h1 data-testid="home-title">{{ home().title }}</h1>
+    <p class="muted">Hola, {{ user()?.fullName }}. {{ home().lead }}</p>
+  </div>
+</div>
+
+<div class="grid">
+  <section class="card" aria-labelledby="now-title">
+    <h2 id="now-title" class="section-title">Disponible ahora</h2>
+    @if (isAdmin()) {
+      <p class="muted">Crea usuarios, actívalos o desactívalos y restablece contraseñas.</p>
+      <a class="btn primary" routerLink="/usuarios" data-testid="home-users-link">Ir a Usuarios</a>
+    } @else {
+      <p class="muted">Tu sesión está activa. Los módulos de tu perfil se habilitarán en las próximas etapas.</p>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="soon-title">
+    <h2 id="soon-title" class="section-title">Próximamente</h2>
+    <ul class="soon">
+      @for (item of home().upcoming; track item) {
+        <li>{{ item }}</li>
+      }
+    </ul>
+  </section>
+</div>

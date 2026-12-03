@@ -1,0 +1,63 @@
+// Form fields: the only global definition. Components do not redefine .field, .field-error or .form-error.
+// Inputs are 16px everywhere (iOS does not zoom on focus) and at least 44px tall (S12).
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  margin: 0 0 14px;
+  min-width: 0;
+
+  label {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--label);
+    overflow-wrap: anywhere;
+  }
+
+  input,
+  select,
+  textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--tap-min);
+    border: 1px solid var(--line);
+    background: var(--white);
+    border-radius: var(--radius-btn);
+    padding: 10px 12px;
+    color: var(--ink);
+    font-size: 16px;
+
+    &:focus,
+    &:focus-visible {
+      border-color: var(--primary);
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 0;
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--danger);
+    }
+  }
+
+  textarea {
+    min-height: 96px;
+    resize: vertical;
+  }
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.form-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: var(--radius-btn);
+  padding: 10px 12px;
+  font-size: 14px;
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+}

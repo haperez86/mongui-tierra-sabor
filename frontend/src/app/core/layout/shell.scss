@@ -1,0 +1,203 @@
+@use 'styles/breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+// Phones and tablets (< 1024px): top bar + off-canvas drawer.
+.app {
+  min-height: 100dvh;
+  display: block;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(var(--top-height) + var(--safe-top));
+  padding: var(--safe-top) calc(var(--page-pad) + var(--safe-right)) 0 calc(var(--page-pad) + var(--safe-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+
+  .crumb {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-title);
+    font-weight: 700;
+    font-size: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--overlay);
+}
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: min(320px, 86vw);
+  height: 100dvh;
+  padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+  // Closed drawer: off-canvas and out of the tab order / accessibility tree once the slide finishes.
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 0.2s ease,
+    visibility 0s linear 0.2s;
+
+  &.open {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nav {
+  display: grid;
+  gap: 6px;
+
+  a {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: var(--tap-min);
+    padding: 10px 14px;
+    border-radius: var(--radius-nav);
+    color: var(--nav-text);
+    font-weight: 650;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--nav-hover-bg);
+    }
+
+    &.active {
+      background: var(--nav-active-bg);
+      color: var(--nav-active-text);
+    }
+  }
+}
+
+.profile {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+
+  .logout {
+    grid-column: 1 / -1;
+  }
+}
+
+.user-info {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.content {
+  min-width: 0;
+  padding: 20px calc(var(--page-pad) + var(--safe-right)) calc(32px + var(--safe-bottom)) calc(var(--page-pad) + var(--safe-left));
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+// Desktop (>= 1024px): persistent sidebar, no hamburger, no drawer controls.
+@include bp.up(bp.$bp-desktop) {
+  .app {
+    display: grid;
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'side top'
+      'side main';
+  }
+
+  .topbar {
+    grid-area: top;
+    min-height: 68px;
+
+    .menu-btn,
+    .avatar {
+      display: none;
+    }
+  }
+
+  .sidebar {
+    grid-area: side;
+    position: sticky;
+    inset: auto;
+    top: 0;
+    z-index: auto;
+    width: auto;
+    height: 100vh;
+    padding: 22px 16px 18px;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
+
+    .close-btn {
+      display: none;
+    }
+  }
+
+  .backdrop {
+    display: none;
+  }
+
+  .content {
+    grid-area: main;
+    width: 100%;
+  }
+}

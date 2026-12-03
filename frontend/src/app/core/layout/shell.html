@@ -1,0 +1,74 @@
+<div class="app">
+  <header class="topbar">
+    <button
+      #menuBtn
+      type="button"
+      class="icon-btn menu-btn"
+      data-testid="menu-button"
+      aria-label="Abrir menú"
+      aria-controls="app-sidebar"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="toggleDrawer()"
+    >
+      <app-icon name="menu" [size]="22" />
+    </button>
+    <span class="crumb" data-testid="page-title">{{ title() }}</span>
+    <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+  </header>
+
+  @if (drawerOpen()) {
+    <div class="backdrop" data-testid="drawer-backdrop" (click)="closeDrawer(true)" aria-hidden="true"></div>
+  }
+
+  <aside
+    id="app-sidebar"
+    class="sidebar"
+    data-testid="sidebar"
+    [class.open]="drawerOpen()"
+    [cdkTrapFocus]="drawerOpen()"
+  >
+    <div class="side-head">
+      <app-brand-logo [size]="64" />
+      <button
+        #closeBtn
+        type="button"
+        class="icon-btn close-btn"
+        data-testid="drawer-close"
+        aria-label="Cerrar menú"
+        (click)="closeDrawer(true)"
+      >
+        <app-icon name="close" [size]="22" />
+      </button>
+    </div>
+
+    <nav class="nav" aria-label="Menú principal">
+      @for (item of items(); track item.path) {
+        <a
+          [routerLink]="item.path"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          data-testid="nav-link"
+        >
+          <app-icon [name]="item.icon" [size]="20" />
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="profile" data-testid="user">
+      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <div class="user-info">
+        <span class="user-name" data-testid="user-name">{{ user()?.fullName }}</span>
+        <small class="muted" data-testid="user-role">{{ roleLabel() }}</small>
+      </div>
+      <button type="button" class="btn small logout" data-testid="logout" (click)="logout()">
+        <app-icon name="logout" [size]="18" />
+        <span>Salir</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="content" id="main">
+    <router-outlet />
+  </main>
+</div>
