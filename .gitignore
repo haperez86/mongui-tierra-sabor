@@ -1,0 +1,38 @@
+# Java / Maven
+backend/target/
+*.class
+*.log
+
+# Node / Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/coverage/
+frontend/tmp/
+frontend/out-tsc/
+npm-debug.log
+yarn-error.log
+__screenshots__/
+
+# Entorno y secretos (nunca se versionan; solo los *.example)
+.env
+.env.*
+!.env.example
+*.env.local
+application-local.yml
+application-local.yaml
+deploy/out/
+
+# Herramientas locales del agente y del editor
+.claude/settings.local.json
+.atl/
+.codegraph/
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

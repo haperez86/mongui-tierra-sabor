@@ -1,0 +1,147 @@
+# 02 — Especificación funcional
+
+> Estado: BORRADOR PARA REVISIÓN. Las reglas con prefijo **RP-** son propuestas (ver `01` §3 y `08`). Las **RC-** son confirmadas.
+
+## 1. Objetivo
+
+Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedidos por mesa, la cocina los prepara plato por plato, el mesero recibe una alerta inmediata cuando un plato está listo, y el cajero cobra y cierra la cuenta. El Administrador configura menú, inventario, mesas, QR, usuarios y medios de pago.
+
+## 2. Alcance del MVP
+
+**Incluido:** roles y permisos; menú (categorías, productos); inventario por producto vendible con entradas/salidas/ajustes/historial y descuento automático para productos con control; mesas y QR; cuentas; comandas con estado por plato y observación; alerta cocina→mesero; pagos con medios independientes; caja (apertura, movimientos, arqueo, historial); reportes básicos.
+
+**Excluido (confirmado):** recetas y descuento de ingredientes, propina, división de cuentas, múltiples estaciones de cocina.
+
+**Excluido (propuesto, ver DP-14/DP-15):** Web Push con app cerrada, modo offline, facturación electrónica DIAN, impresión térmica (la observación debe poder imprimirse, pero la integración de impresora es fase posterior).
+
+## 3. Roles
+
+`ADMIN`, `WAITER` (Mesero), `KITCHEN` (Preparación/Cocina), `CASHIER` (Cajero). Un usuario tiene un rol (DP-16: ¿puede tener varios?).
+
+## 4. Matriz de permisos
+
+✔ = permitido · — = no · ◐ = condicionado (nota). Es la fuente única: `04`, la demo y `06` deben coincidir.
+
+| Capacidad | ADMIN | WAITER | KITCHEN | CASHIER |
+|---|:-:|:-:|:-:|:-:|
+| Gestionar usuarios y roles | ✔ | — | — | — |
+| Categorías y productos | ✔ | lectura | lectura (sin precios) | lectura |
+| Inventario: entradas/salidas/ajustes | ✔ | — | — | — |
+| Consultar movimientos de inventario | ✔ | — | — | — |
+| Crear/desactivar mesas | ✔ | — | — | — |
+| Generar/regenerar/consultar QR | ✔ | — | — | — |
+| Ver mapa de mesas libres/ocupadas | ✔ | ✔ | — | ◐ solo la mesa de cada cuenta |
+| Identificar mesa por QR | — | ✔ | — | — |
+| Abrir cuenta | — | ✔ | — | — |
+| Ver cuenta | ✔ | ◐ solo las propias (RP-01) | — | ✔ |
+| Agregar comandas a cuenta OPEN | — | ◐ responsable | — | — |
+| Observación por plato | — | ✔ | lectura | lectura |
+| Cancelar plato en `PENDING` | — | ◐ responsable | — | — |
+| Cancelar plato en `IN_PREPARATION`/`READY` | ◐ (DP-04) | — | — | — |
+| Ver tablero de cocina | ✔ | — | ✔ | — |
+| `PENDING→IN_PREPARATION`, `→READY` | — | — | ✔ | — |
+| Marcar `DELIVERED` | — | ◐ responsable | — | — |
+| Recibir alerta de plato listo | — | ◐ responsable | — | — |
+| Solicitar cierre de cuenta | — | ◐ responsable | — | — |
+| Registrar pago y cerrar cuenta | — | — | — | ✔ |
+| Configurar medios de pago | ✔ | — | — | — |
+| Abrir caja / movimientos / arqueo | ◐ consulta | — | — | ✔ |
+| Historial de caja | ✔ | — | — | ✔ |
+| Reportes | ✔ | — | — | ◐ solo caja del día |
+
+Regla transversal: la cocina **nunca ve precios ni datos de pago**.
+
+## 5. Módulos
+
+| Módulo | Contenido | Roles |
+|---|---|---|
+| M1 Usuarios y roles | Alta, baja lógica, asignación de rol | ADMIN |
+| M2 Menú | Categorías, productos; tipo de producto (`DISH` = plato de cocina, `DIRECT` = venta directa) | ADMIN |
+| M3 Inventario | Existencias, entradas, salidas, ajustes, historial; control opcional por producto | ADMIN |
+| M4 Mesas y QR | Mesas físicas, token QR, regenerar | ADMIN (consulta WAITER/CASHIER) |
+| M5 Cuentas | Abrir, consultar, solicitar cierre, cerrar | WAITER, CASHIER |
+| M6 Comandas | Crear, agregar, cancelar plato, estados por plato | WAITER, KITCHEN |
+| M7 Alertas | Eventos SSE, notificaciones, recuperación | WAITER (destino), KITCHEN (origen), CASHIER/ADMIN (cierre) |
+| M8 Pagos | Registro, medios, comprobante | CASHIER |
+| M9 Caja | Apertura, movimientos, arqueo, historial | CASHIER, ADMIN |
+| M10 Reportes | Ventas, productos, medios de pago, tiempos de cocina | ADMIN |
+
+## 6. Conceptos clave: cuenta, comanda, plato
+
+| Concepto | Qué es | Ciclo de vida |
+|---|---|---|
+| **Cuenta** (`account`) | El consumo total de una mesa desde que se sienta hasta que paga. Una por mesa a la vez. | `OPEN → PAYMENT_REQUESTED → CLOSED` |
+| **Comanda** (`command`) | Una tanda de pedido enviada a cocina en un momento. Una cuenta tiene 1..n comandas. | Inmutable una vez enviada; su "estado" se deriva de sus platos. |
+| **Plato / ítem** (`command_item`) | Una línea (producto + cantidad + observación). Tiene su propio estado. | `PENDING → IN_PREPARATION → READY → DELIVERED` (o `CANCELLED`) |
+
+Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Papas `READY`, Gaseosa `DELIVERED`}; comanda 2 (enviada después) = {Postre `PENDING`}.
+
+## 7. Reglas de negocio
+
+| ID | Regla | Estado |
+|---|---|---|
+| RN-01 | Una mesa tiene como máximo una cuenta no cerrada. | Derivada de RC-09 |
+| RN-02 | Número de mesa único entre mesas activas. | Propuesta menor |
+| RN-03 | Solo se agregan comandas a cuentas `OPEN` (RP-05). | RP-05 |
+| RN-04 | El estado de un plato solo avanza por las transiciones permitidas (RC-12, RP-03). | RC-12 / RP-03 |
+| RN-05 | Cada paso a `READY` genera **una** notificación por plato, nunca más (idempotencia por plato+evento). | RC-13 |
+| RN-06 | Cuando todos los platos activos de una comanda (≥2) están `READY`/`DELIVERED`, se genera un resumen "Comanda completa". | RC-13 |
+| RN-07 | El total de la cuenta = Σ(precio × cantidad) de platos no `CANCELLED`. Sin propina ni división (RC-07/08). | RC-07/08 |
+| RN-08 | El precio se congela en el plato al enviar la comanda; cambios posteriores del menú no alteran cuentas abiertas. | Propuesta menor |
+| RN-09 | Productos con control de existencias descuentan stock al enviar (RP-08); stock insuficiente rechaza la comanda completa. | RP-08 |
+| RN-10 | Cancelar un plato `PENDING` repone el stock. | RP-04/08 |
+| RN-11 | El pago exige caja abierta (RP-11) y que Σ pagos = total exacto. | RP-11 |
+| RN-12 | Un pago puede usar varios medios sobre la misma cuenta (RP-07). | RP-07 |
+| RN-13 | Cobrar con platos no entregados exige confirmación (RP-06). | RP-06 |
+| RN-14 | Cerrar cuenta libera la mesa en la misma transacción. | Derivada |
+| RN-15 | Observación: texto libre opcional, máx. 140 caracteres; se muestra en cocina y comanda impresa. | Longitud: propuesta |
+| RN-16 | Crear comanda y pagar son idempotentes por `Idempotency-Key`. | Hallazgo H2 |
+| RN-17 | Cobrar y agregar comanda a la vez: gana el primero; el segundo recibe `409`. | Hallazgo H1 |
+
+## 8. Flujos principales (resumen; diagramas en `04`)
+
+1. **Configuración** (ADMIN): productos → inventario → mesas → QR.
+2. **Atención** (WAITER): login → mesa (lista o QR) → abrir cuenta → agregar platos + observaciones → enviar comanda.
+3. **Cocina** (KITCHEN): recibe → `IN_PREPARATION` → `READY` (por plato).
+4. **Alerta**: `READY` → notificación al mesero responsable → "¡Pedido listo!" con mesa, plato, observación.
+5. **Entrega** (WAITER): `DELIVERED`; puede agregar más comandas.
+6. **Cobro** (CASHIER): consulta cuenta → registra pago(s) → comprobante → cierre → mesa libre.
+
+## 9. Flujos alternativos
+
+| ID | Escenario | Comportamiento diseñado | Decisión pendiente |
+|---|---|---|---|
+| FA-01 | Cancelación de un plato | `PENDING`: el mesero cancela, repone stock, cocina ve "CANCELADO". Posterior: rechazo `409 REQUIRES_APPROVAL`. | DP-04 |
+| FA-02 | Corrección de comanda | No se edita una comanda enviada: se cancela el plato (FA-01) y se agrega uno nuevo. | DP-04 |
+| FA-03 | Error al enviar comanda | El carrito se conserva en el dispositivo; el reintento reutiliza la misma `Idempotency-Key`. | — |
+| FA-04 | Pérdida de conexión | Cliente muestra "Sin conexión"; SSE reintenta con backoff; al reconectar recupera por `Last-Event-ID`. No se envían comandas sin conexión (no hay offline). | DP-15 |
+| FA-05 | Cocina marca READY y el mesero no recibe la alerta | La notificación queda `CREATED`; se recupera al reconectar; el plato aparece en "Listos" (derivado del estado). Si pasa N minutos, se escala al Administrador. | DP-12 |
+| FA-06 | Dos meseros operan la misma mesa | El segundo recibe `409 TABLE_OCCUPIED` con el nombre del responsable. | DP-01 |
+| FA-07 | Dos usuarios modifican la cuenta a la vez | Bloqueo de fila al escribir; las adiciones de comandas se serializan (ambas válidas); transiciones del mismo plato: gana la primera, la segunda recibe `409 STALE_STATE`. | — |
+| FA-08 | Cobro mientras se agrega pedido | El cajero cobra con `expected_version`; si la cuenta cambió, `409 STALE_ACCOUNT` y debe revisar; si se cerró, el envío recibe `409 ACCOUNT_NOT_OPEN`. | — |
+| FA-09 | Doble clic en "Enviar" | Misma `Idempotency-Key` → una sola comanda; la segunda respuesta devuelve la original (`200`, `Idempotent-Replayed: true`). | — |
+| FA-10 | Mesero sin sesión/recargado | Al reabrir, lista "Listos" y notificaciones pendientes se cargan por REST. | — |
+
+## 10. Criterios de aceptación (nivel MVP)
+
+Formato Given/When/Then abreviado. Cada CA tiene su verificación en la demo cuando aplica (ver `09`).
+
+| ID | Criterio | Demo |
+|---|---|---|
+| CA-01 | Dado un admin, cuando crea la mesa N, entonces aparece libre y se puede consultar su QR. | ✔ |
+| CA-02 | Dado un mesero, cuando abre cuenta en mesa libre, entonces la mesa pasa a ocupada y él es responsable. | ✔ |
+| CA-03 | Dado otro mesero, cuando intenta abrir cuenta en mesa ocupada, entonces recibe error con el nombre del responsable. | ✔ |
+| CA-04 | Dada una cuenta abierta, cuando el mesero envía una comanda con varios platos y observaciones, entonces cocina los recibe con sus observaciones. | ✔ |
+| CA-05 | Cuando el mesero hace doble clic en enviar, entonces se crea una sola comanda. | ✔ |
+| CA-06 | Cuando cocina cambia un plato, entonces los demás platos no cambian de estado. | ✔ |
+| CA-07 | Cuando cocina marca un plato `READY`, entonces el mesero responsable recibe alerta con mesa, plato y observación, con sonido y vibración si el dispositivo lo permite. | ✔ |
+| CA-08 | Cuando se intenta marcar `READY` un plato que ya está `READY`, entonces no se genera una segunda notificación. | ✔ |
+| CA-09 | Dado un mesero sin conexión, cuando cocina marca `READY` y el mesero reconecta, entonces recibe la alerta una sola vez. | ✔ |
+| CA-10 | Cuando el mesero marca `DELIVERED`, entonces la notificación pasa a `ATTENDED` y el plato sale de "Listos". | ✔ |
+| CA-11 | Dada una cuenta abierta, cuando se agrega una nueva comanda, entonces el total se actualiza. | ✔ |
+| CA-12 | Dado el cajero con la cuenta cargada, cuando otra comanda se agrega antes de cobrar, entonces el cobro falla con `STALE_ACCOUNT`. | ✔ |
+| CA-13 | Cuando el cajero registra pagos que suman el total y confirma, entonces la cuenta queda `CLOSED` y la mesa libre. | ✔ |
+| CA-14 | Cuando se reintenta el mismo pago, entonces no se registra dos veces. | ✔ |
+| CA-15 | Cocina nunca ve precios. | ✔ |
+| CA-16 | Producto con control de stock: enviar descuenta; cancelar repone; sin stock rechaza. | ✔ |
+| CA-17 | Arqueo: efectivo esperado = apertura + efectivo cobrado ± movimientos; muestra diferencia con lo contado. | ✔ |
