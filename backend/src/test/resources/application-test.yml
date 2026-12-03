@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    # Solo por variable de entorno (sin valor por defecto): nunca se limpia una base que no sea la de DB_TEST_URL.
+    url: ${DB_TEST_URL}
+  flyway:
+    # Solo en pruebas: TestFlywayConfig limpia el esquema al arrancar (tras verificar DB_TEST_URL)
+    clean-disabled: false
+
+app:
+  jwt:
+    # Solo pruebas: secreto fijo de 32+ caracteres
+    secret: test-only-secret-for-mongui-jwt-0123456789

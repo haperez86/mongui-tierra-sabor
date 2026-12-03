@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: mongui
+  config:
+    # backend/.env (no versionado) con DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/mongui}
+    username: ${DB_USER:mongui}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    deserialization:
+      # Un decimal (p. ej. 2.5) en un campo entero da 400 en ese campo en vez de redondearse
+      accept-float-as-int: false
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8082
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  business-zone: America/Bogota
+  auth:
+    # Tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria de una sola instancia)
+    max-failed-attempts: 5
+    lockout: PT15M
