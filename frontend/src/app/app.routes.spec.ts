@@ -7,11 +7,13 @@ describe('routes', () => {
   it('every route title ends with "· Monguí"', () => {
     expect(routes.find((r) => r.path === 'login')?.title).toBe('Iniciar sesión · Monguí');
     expect(child('inicio')?.title).toBe('Inicio · Monguí');
+    expect(child('menu')?.title).toBe('Menú · Monguí');
     expect(child('usuarios')?.title).toBe('Usuarios · Monguí');
   });
 
   it('/usuarios is restricted to ADMIN and /inicio is open to every role', () => {
     expect(child('usuarios')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('inicio')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
+    expect(child('menu')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
   });
 });

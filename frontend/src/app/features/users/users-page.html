@@ -37,7 +37,7 @@
                   <span class="muted">(tú)</span>
                 }
               </td>
-              <td data-label="Usuario" data-testid="user-username">{{ u.username }}</td>
+              <td class="break-anywhere" data-label="Usuario" data-testid="user-username">{{ u.username }}</td>
               <td data-label="Perfil" data-testid="user-role">{{ roleLabels[u.role] }}</td>
               <td data-label="Estado">
                 <span [class]="u.active ? 'pill' : 'pill danger'" data-testid="user-status">{{

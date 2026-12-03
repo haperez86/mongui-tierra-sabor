@@ -11,7 +11,8 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/inicio', '/usuarios'];
+const NAV_ADMIN = ['/inicio', '/menu', '/usuarios'];
+const NAV_WAITER = ['/inicio', '/menu'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
   await mockApi(page, 'ADMIN');
@@ -132,11 +133,11 @@ test.describe('shell and /inicio', () => {
     expect(await reachableDestinations(page)).toEqual(NAV_ADMIN);
   });
 
-  test('the same destination set is reachable at every size (WAITER sees only /inicio)', async ({ page }) => {
+  test('the same destination set is reachable at every size (WAITER sees no admin entries)', async ({ page }) => {
     await mockApi(page, 'WAITER');
     await signInAs(page, 'WAITER');
     await page.goto('/inicio');
-    expect(await reachableDestinations(page)).toEqual(['/inicio']);
+    expect(await reachableDestinations(page)).toEqual(NAV_WAITER);
     await expect(page.getByTestId('home-title')).toHaveText('Mesas y pedidos');
   });
 });

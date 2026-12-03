@@ -1,0 +1,48 @@
+@use 'styles/breakpoints' as bp;
+
+// Shared by the products and categories panels.
+.section-title {
+  margin-bottom: 0;
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+
+  .btn {
+    width: 100%;
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+
+    .btn {
+      width: auto;
+    }
+  }
+}
+
+.hint {
+  margin: -6px 0 14px;
+}
+
+// Filters: one column on phones, search wider than the selects from tablet width.
+.filters {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: minmax(0, 1fr);
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+}
+
+.desc {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+}

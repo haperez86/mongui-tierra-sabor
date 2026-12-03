@@ -3,10 +3,10 @@ import { NAV_ITEMS, navItemsFor, navLabel } from './nav-items';
 
 describe('navigation items', () => {
   it.each<[Role, string[]]>([
-    ['ADMIN', ['inicio', 'usuarios']],
-    ['CASHIER', ['inicio']],
-    ['WAITER', ['inicio']],
-    ['KITCHEN', ['inicio']],
+    ['ADMIN', ['inicio', 'menu', 'usuarios']],
+    ['CASHIER', ['inicio', 'menu']],
+    ['WAITER', ['inicio', 'menu']],
+    ['KITCHEN', ['inicio', 'menu']],
   ])('%s sees %j', (role, paths) => {
     expect(navItemsFor(role).map((i) => i.path)).toEqual(paths);
   });
@@ -16,7 +16,7 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'usuarios']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'usuarios']);
   });
 
   it('uses the per-role label when there is one, the default otherwise', () => {

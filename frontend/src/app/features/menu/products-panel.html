@@ -1,0 +1,133 @@
+<section class="card" aria-labelledby="products-title">
+  <div class="panel-head">
+    <h2 id="products-title" class="section-title">La carta</h2>
+    @if (canEdit()) {
+      <button type="button" class="btn primary" data-testid="new-product" (click)="creating.set(true)">
+        Nuevo producto
+      </button>
+    }
+  </div>
+
+  <div class="filters">
+    <div class="field">
+      <label for="pp-search">Buscar</label>
+      <input
+        id="pp-search"
+        type="search"
+        autocomplete="off"
+        placeholder="Nombre, descripción o categoría"
+        data-testid="product-search"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </div>
+    <div class="field">
+      <label for="pp-category">Categoría</label>
+      <select
+        id="pp-category"
+        data-testid="product-category-filter"
+        [value]="categoryFilter()"
+        (change)="categoryFilter.set($any($event.target).value)"
+      >
+        <option value="">Todas</option>
+        @for (c of categories(); track c.id) {
+          <option [value]="c.id">{{ c.name }}</option>
+        }
+      </select>
+    </div>
+    @if (canEdit()) {
+      <div class="field">
+        <label for="pp-status">Estado</label>
+        <select
+          id="pp-status"
+          data-testid="product-status-filter"
+          [value]="statusFilter()"
+          (change)="statusFilter.set($any($event.target).value)"
+        >
+          <option value="all">Todos</option>
+          <option value="listed">En la carta</option>
+          <option value="retired">Retirados</option>
+        </select>
+      </div>
+    }
+  </div>
+
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="products-error">No se pudo cargar la carta.</p>
+  }
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="products-empty">
+      {{ loading() ? 'Cargando la carta…' : products().length === 0 ? 'Todavía no hay productos.' : 'Ningún producto coincide con los filtros.' }}
+    </p>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Productos de la carta</caption>
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            <th scope="col">Categoría</th>
+            <th scope="col">Tipo</th>
+            @if (showPrice()) {
+              <th scope="col">Precio</th>
+            }
+            <th scope="col">Estado</th>
+            @if (canEdit()) {
+              <th scope="col"><span class="sr-only">Acciones</span></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of rows(); track p.id) {
+            <tr data-testid="product-row">
+              <td class="cell-name break-anywhere">
+                <b data-testid="product-name">{{ p.name }}</b>
+                @if (p.description) {
+                  <span class="muted desc">{{ p.description }}</span>
+                }
+              </td>
+              <td data-label="Categoría" data-testid="product-category">{{ p.categoryName }}</td>
+              <td data-label="Tipo" data-testid="product-kind">{{ kindLabels[p.kind] }}</td>
+              @if (showPrice()) {
+                <td data-label="Precio" data-testid="product-price">{{ p.price | cop }}</td>
+              }
+              <td data-label="Estado">
+                <span [class]="statusOf(p).css" data-testid="product-status">{{ statusOf(p).label }}</span>
+              </td>
+              @if (canEdit()) {
+                <td class="cell-actions">
+                  <button
+                    type="button"
+                    class="btn small"
+                    data-testid="edit-product"
+                    (click)="editing.set(p)"
+                    [attr.aria-label]="'Editar ' + p.name"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    class="btn small"
+                    data-testid="toggle-product"
+                    [disabled]="busyId() === p.id"
+                    (click)="toggleActive(p)"
+                    [attr.aria-label]="(p.active ? 'Retirar de la carta ' : 'Volver a poner en la carta ') + p.name"
+                  >
+                    {{ p.active ? 'Retirar de la carta' : 'Volver a la carta' }}
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (creating()) {
+  <app-product-form [categories]="categories()" (saved)="onSaved($event)" (closed)="creating.set(false)" />
+}
+@if (editing(); as p) {
+  <app-product-form [product]="p" [categories]="categories()" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+}

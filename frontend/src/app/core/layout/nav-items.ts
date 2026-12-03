@@ -12,13 +12,14 @@ export interface NavItem {
 }
 
 /**
- * Navigation policy (Phase 1): only destinations that exist are listed. Entries for modules of later phases
- * (menu, tables, orders, kitchen, cash...) are NOT shown, not even disabled, so no one meets a dead link;
+ * Navigation policy: only destinations that exist are listed. Entries for modules of later phases
+ * (orders, kitchen, cash...) are NOT shown, not even disabled, so no one meets a dead link;
  * each phase adds its entries here with the roles of docs/04-flujos-roles-permisos.md.
  * The same list feeds the desktop sidebar and the mobile drawer, so no destination is lost on small screens.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'inicio', label: 'Inicio', icon: 'home', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+  { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
 ];
 

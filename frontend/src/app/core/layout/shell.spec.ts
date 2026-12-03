@@ -46,10 +46,10 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Inicio', 'Usuarios']],
-    ['CASHIER', ['Inicio']],
-    ['WAITER', ['Inicio']],
-    ['KITCHEN', ['Inicio']],
+    ['ADMIN', ['Inicio', 'Menú', 'Usuarios']],
+    ['CASHIER', ['Inicio', 'Menú']],
+    ['WAITER', ['Inicio', 'Menú']],
+    ['KITCHEN', ['Inicio', 'Menú']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {
     await create(role);
     expect(navLabels()).toEqual(labels);

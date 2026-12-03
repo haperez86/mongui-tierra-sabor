@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout';
+export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -9,6 +9,11 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
   logout: ['M9 4H5v16h4', 'M16 8l4 4-4 4', 'M20 12H9'],
+  // Open menu card: a folded sheet with text lines.
+  carta: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z', 'M9 9h6', 'M9 13h6'],
+  // Table seen from the side: top and two legs.
+  mesa: ['M3 9h18', 'M5 9v10', 'M19 9v10', 'M9 9v5', 'M15 9v5'],
+  qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 
 /** Decorative SVG icon; inherits color via `currentColor` and takes its size from `size`. */

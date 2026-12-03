@@ -23,6 +23,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
       },
       {
+        path: 'menu',
+        title: 'Menú · Monguí',
+        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
+      },
+      {
         path: 'usuarios',
         title: 'Usuarios · Monguí',
         data: { roles: ['ADMIN'] },

@@ -23,6 +23,48 @@ export const USERS: ApiUser[] = [
   { id: 4, username: 'cocina.uno', fullName: 'Equipo de Cocina Principal', role: 'KITCHEN', active: false },
 ];
 
+export interface ApiCategory {
+  id: number;
+  name: string;
+  description: string | null;
+  position: number;
+  active: boolean;
+}
+
+export interface ApiProduct {
+  id: number;
+  name: string;
+  description: string | null;
+  categoryId: number;
+  categoryName: string;
+  price: number;
+  kind: 'DISH' | 'DIRECT';
+  active: boolean;
+}
+
+/** Fake menu; the long names and descriptions prove that text wraps instead of overflowing at 360 px. */
+export const MENU_CATEGORIES: ApiCategory[] = [
+  { id: 1, name: 'Platos fuertes de la casa y especiales', description: 'Para el almuerzo y la cena', position: 0, active: true },
+  { id: 2, name: 'Bebidas', description: null, position: 1, active: true },
+  { id: 3, name: 'Temporada anterior', description: null, position: 2, active: false },
+];
+
+export const MENU_PRODUCTS: ApiProduct[] = [
+  {
+    id: 10,
+    name: 'Sandwichdepollodesmechadoconaguacatetocinetacrocante y queso',
+    description: 'Pan artesanal, pollo desmechado, aguacate, tocineta crocante, queso doble crema y salsa de la casa.',
+    categoryId: 1,
+    categoryName: 'Platos fuertes de la casa y especiales',
+    price: 38500,
+    kind: 'DISH',
+    active: true,
+  },
+  { id: 11, name: 'Café de origen', description: null, categoryId: 2, categoryName: 'Bebidas', price: 6500, kind: 'DIRECT', active: true },
+  { id: 12, name: 'Sancocho de gallina', description: 'Sopa del día', categoryId: 1, categoryName: 'Platos fuertes de la casa y especiales', price: 27000, kind: 'DISH', active: false },
+  { id: 13, name: 'Postre viejo', description: null, categoryId: 3, categoryName: 'Temporada anterior', price: 9000, kind: 'DIRECT', active: true },
+];
+
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Administrador',
   CASHIER: 'Cajero',
@@ -50,6 +92,7 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 
 /** Mocks every /api/v1 call. No backend is needed. */
 export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
+  const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -67,6 +110,49 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
     if (path.endsWith('/users') && method === 'POST') {
       const body = request.postDataJSON();
       return json(201, { id: 99, username: String(body.username).toLowerCase(), fullName: body.name, role: body.role, active: true });
+    }
+    // ---- menu (stateful per page: creating or retiring is reflected by the next GET)
+    if (path.endsWith('/categories') && method === 'GET') {
+      return json(200, role === 'ADMIN' ? menu.categories : menu.categories.filter((c) => c.active));
+    }
+    if (path.endsWith('/products') && method === 'GET') {
+      const visible = menu.products.filter((p) => p.active && menu.categories.find((c) => c.id === p.categoryId)?.active);
+      const list = role === 'ADMIN' ? menu.products : visible;
+      // The backend never sends a price to the kitchen.
+      return json(200, role === 'KITCHEN' ? list.map(({ price: _price, ...rest }) => rest) : list);
+    }
+    if (path.endsWith('/categories') && method === 'POST') {
+      const body = request.postDataJSON();
+      const created = { id: menu.nextId++, name: String(body.name), description: body.description || null, position: menu.categories.length, active: true };
+      menu.categories.push(created);
+      return json(201, created);
+    }
+    if (path.endsWith('/products') && method === 'POST') {
+      const body = request.postDataJSON();
+      const category = menu.categories.find((c) => c.id === body.categoryId);
+      const created: ApiProduct = { id: menu.nextId++, name: String(body.name), description: body.description || null, categoryId: body.categoryId, categoryName: category?.name ?? '', price: body.price, kind: body.kind, active: true };
+      menu.products.push(created);
+      return json(201, created);
+    }
+    const toggle = path.match(/\/(categories|products)\/(\d+)\/active$/);
+    if (toggle && method === 'PATCH') {
+      const item = (toggle[1] === 'categories' ? menu.categories : menu.products).find((i) => i.id === Number(toggle[2]));
+      if (!item) return json(404, { status: 404, detail: 'No existe.' });
+      item.active = request.postDataJSON().active;
+      return json(200, item);
+    }
+    const removal = path.match(/\/categories\/(\d+)$/);
+    if (removal && method === 'DELETE') {
+      const id = Number(removal[1]);
+      if (menu.products.some((p) => p.categoryId === id)) {
+        return json(409, { status: 409, detail: 'No se puede borrar: la categoría tiene productos. Desactívala en su lugar.' });
+      }
+      menu.categories = menu.categories.filter((c) => c.id !== id);
+      return route.fulfill({ status: 204 });
+    }
+    const move = path.match(/\/categories\/(\d+)\/move$/);
+    if (move && method === 'POST') {
+      return json(200, menu.categories);
     }
     return json(404, { status: 404, detail: 'No mock for ' + path });
   });

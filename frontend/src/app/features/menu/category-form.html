@@ -1,0 +1,36 @@
+<app-dialog [title]="category() ? 'Editar categoría' : 'Nueva categoría'" [busy]="submitting()" (closed)="onClose()">
+  <form id="category-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="cf-name">Nombre *</label>
+      <input
+        id="cf-name"
+        autocomplete="off"
+        [formField]="categoryForm.name"
+        [attr.aria-invalid]="!!errorOf(categoryForm.name)"
+      />
+      @if (errorOf(categoryForm.name); as error) {
+        <p class="field-error" data-testid="error-name">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="cf-description">Descripción</label>
+      <textarea
+        id="cf-description"
+        rows="3"
+        [formField]="categoryForm.description"
+        [attr.aria-invalid]="!!errorOf(categoryForm.description)"
+      ></textarea>
+      @if (errorOf(categoryForm.description); as error) {
+        <p class="field-error" data-testid="error-description">{{ error }}</p>
+      }
+    </div>
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="category-form" class="btn primary" data-testid="save-category" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : category() ? 'Guardar cambios' : 'Crear categoría' }}
+    </button>
+  </div>
+</app-dialog>

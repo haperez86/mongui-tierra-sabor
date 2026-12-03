@@ -1,0 +1,68 @@
+<app-dialog [title]="product() ? 'Editar producto' : 'Nuevo producto'" [busy]="submitting()" (closed)="onClose()">
+  <form id="product-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="pf-name">Nombre *</label>
+      <input id="pf-name" autocomplete="off" [formField]="productForm.name" [attr.aria-invalid]="!!errorOf(productForm.name)" />
+      @if (errorOf(productForm.name); as error) {
+        <p class="field-error" data-testid="error-name">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-category">Categoría *</label>
+      <select id="pf-category" [formField]="productForm.categoryId" [attr.aria-invalid]="!!errorOf(productForm.categoryId)">
+        <option value="">Selecciona…</option>
+        @for (c of options(); track c.id) {
+          <option [value]="c.id">{{ c.name }}{{ c.active ? '' : ' (inactiva)' }}</option>
+        }
+      </select>
+      @if (errorOf(productForm.categoryId); as error) {
+        <p class="field-error" data-testid="error-category">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-kind">Tipo *</label>
+      <select id="pf-kind" [formField]="productForm.kind">
+        @for (k of kinds; track k[0]) {
+          <option [value]="k[0]">{{ k[1] }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="pf-price">Precio (COP) *</label>
+      <input
+        id="pf-price"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [formField]="productForm.price"
+        [attr.aria-invalid]="!!errorOf(productForm.price)"
+      />
+      @if (errorOf(productForm.price); as error) {
+        <p class="field-error" data-testid="error-price">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-description">Descripción</label>
+      <textarea
+        id="pf-description"
+        rows="3"
+        [formField]="productForm.description"
+        [attr.aria-invalid]="!!errorOf(productForm.description)"
+      ></textarea>
+      @if (errorOf(productForm.description); as error) {
+        <p class="field-error" data-testid="error-description">{{ error }}</p>
+      }
+    </div>
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="product-form" class="btn primary" data-testid="save-product" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : product() ? 'Guardar cambios' : 'Crear producto' }}
+    </button>
+  </div>
+</app-dialog>
