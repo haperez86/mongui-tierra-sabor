@@ -77,3 +77,24 @@ Obligatorio, mínimo 32 caracteres, sin valor por defecto: sin él la aplicació
 - **Regenerar** QR o PIN pide confirmación en el diálogo y dice qué cambia y qué no.
 - **Hoja A4:** en pantalla, 1 columna en teléfono y 2 desde tablet; al imprimir, `@page A4` con márgenes de 10 mm, tarjetas de 89 mm en 2 columnas × 3 filas (6 mesas por hoja) y sin barra lateral ni cabecera (`@media print` global en `styles.scss`). Cada tarjeta lleva el PIN de respaldo: la hoja es sensible, imprímala y guárdela como un documento interno.
 - **Pruebas:** `e2e/tables.spec.ts` y `e2e/menu.spec.ts` en 360, 390, 768 y 1280 px (sin desbordamiento horizontal, objetivos táctiles ≥44 px, capturas en `test-results/screens`). La hoja se prueba en vista móvil y con `emulateMedia('print')`, y se genera el PDF con Chromium para comprobar que 7 mesas ocupan 2 páginas A4. **No se probó con una impresora física**: antes de imprimir las hojas definitivas conviene una impresión de prueba y leer un QR con un teléfono.
+
+## Estado y cierre
+
+**Fase 2: cerrada en el código. Un pendiente abierto: la prueba física.**
+
+| Qué | Estado |
+|---|---|
+| Menú (categorías y productos DISH o DIRECT, permisos por rol, cocina sin precio) | Hecho |
+| Mesas (alta, capacidad, activar, QR, PIN con bloqueo atómico, regeneración, pase de mesa) | Hecho |
+| Interfaz responsive (360, 390, 768 y 1280 px), navegación por permisos, hoja de QR A4 | Hecho |
+| `./mvnw clean verify` contra `mongui_test` | 180 pruebas, 0 fallos, 0 omitidas |
+| Vitest | 138 pruebas, 0 fallos |
+| Playwright (4 viewports; incluye la hoja en móvil y con `emulateMedia('print')`) | 134 pasan, 2 omitidas por diseño |
+| Verificación manual en la base de desarrollo con datos de ejemplo (35 comprobaciones de API por rol, QR, PIN y regeneración; hoja real renderizada en 360 y 1280 px; PDF de impresión de 2 páginas A4) | Hecho; los datos de ejemplo no se versionan |
+| **Impresión en papel A4 y lectura del QR con un teléfono** | **PENDIENTE: sin evidencia registrada** |
+
+### Prueba física de impresión y escaneo (pendiente)
+Aún no se hizo. Cuando se haga, registrar aquí: fecha, impresora y navegador, tamaño de papel y escala usados, si cada tarjeta cabe (2 columnas × 3 filas, 6 por hoja), si el QR se lee con un teléfono y a qué distancia, y qué se corrigió si algo falló. Sin ese registro, la Fase 2 no se considera validada en papel; no se inventa el resultado.
+
+### Fuera de alcance (a propósito)
+Pedidos, cuentas, cocina operativa, inventario, cobros y pagos; lectura de QR con la cámara del navegador (requeriría otra dependencia sin aprobar); consumidores del pase de mesa.

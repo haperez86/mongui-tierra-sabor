@@ -220,4 +220,4 @@ Dependencia nueva respecto de La Cava: `@playwright/test` (devDependency, solo p
 
 ## Pendiente de extraer (fases siguientes)
 
-Fase 2: menú y categorías, mesas con QR/PIN/pase. Las fases 3 en adelante esperan decisiones del dueño (`docs/14` §5).
+Fase 2 (hecha, sin código de La Cava): menú y categorías, mesas con QR/PIN/pase. Las fases 3 en adelante esperan decisiones del dueño (`docs/14` §5).
