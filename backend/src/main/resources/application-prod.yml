@@ -1,5 +1,5 @@
 # Perfil de producción. Todo sale de variables de entorno (systemd: EnvironmentFile).
-# Los secretos no tienen valor por defecto: si falta DB_URL, DB_USER, DB_PASSWORD o JWT_SECRET,
+# Los secretos no tienen valor por defecto: si falta DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET o TABLE_SECRET,
 # la aplicación no arranca ("Could not resolve placeholder ...").
 spring:
   datasource:
@@ -25,6 +25,8 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET}
+  tables:
+    secret: ${TABLE_SECRET}
   # Solo se usa si la base no tiene usuarios (FirstAdminInitializer).
   first-admin:
     username: ${ADMIN_USERNAME:}

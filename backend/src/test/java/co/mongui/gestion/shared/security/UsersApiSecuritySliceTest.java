@@ -40,6 +40,8 @@ import co.mongui.gestion.auth.application.ActiveUserAuthenticationConverter;
 import co.mongui.gestion.auth.application.AuthService;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
+import co.mongui.gestion.tables.application.TableResolveService;
+import co.mongui.gestion.tables.application.TableService;
 import co.mongui.gestion.users.application.UserService;
 import co.mongui.gestion.users.domain.AppUser;
 import co.mongui.gestion.users.domain.Role;
@@ -70,6 +72,12 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private ProductService productService;
+
+    @MockitoBean
+    private TableService tableService;
+
+    @MockitoBean
+    private TableResolveService tableResolveService;
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;

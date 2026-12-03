@@ -37,6 +37,18 @@ class ProdProfileTest {
         assertThat(value("spring.datasource.username")).isEqualTo("${DB_USER}");
         assertThat(value("spring.datasource.password")).isEqualTo("${DB_PASSWORD}");
         assertThat(value("app.jwt.secret")).isEqualTo("${JWT_SECRET}");
+        assertThat(value("app.tables.secret")).isEqualTo("${TABLE_SECRET}");
+    }
+
+    @Test
+    @DisplayName("Sin TABLE_SECRET el perfil prod no resuelve el placeholder y la app no arranca")
+    void missingTableSecretFailsTheStartup() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(prod);
+        assertThatThrownBy(() -> env.getProperty("app.tables.secret"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("TABLE_SECRET");
+        env.getPropertySources().addFirst(new MapPropertySource("vars", Map.of("TABLE_SECRET", "t".repeat(32))));
+        assertThat(env.getProperty("app.tables.secret")).isEqualTo("t".repeat(32));
     }
 
     @Test
@@ -72,7 +84,8 @@ class ProdProfileTest {
     @Test
     @DisplayName("El perfil prod no contiene valores literales de secretos")
     void noLiteralSecrets() {
-        for (String key : new String[] { "spring.datasource.password", "app.jwt.secret", "app.first-admin.password" }) {
+        for (String key : new String[] { "spring.datasource.password", "app.jwt.secret", "app.tables.secret",
+                "app.first-admin.password" }) {
             assertThat(value(key)).startsWith("${");
         }
     }

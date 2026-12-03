@@ -45,6 +45,11 @@ class SecurityConfig {
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")
                         .requestMatchers("/api/v1/categories", "/api/v1/categories/**",
                                 "/api/v1/products", "/api/v1/products/**").hasRole("ADMIN")
+                        // Mesas: solo el mesero identifica una mesa; el administrador, el mesero y el cajero la
+                        // listan; todo lo demás (gestión, QR, PIN) es del administrador.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/tables/resolve").hasRole("WAITER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tables").hasAnyRole("ADMIN", "WAITER", "CASHIER")
+                        .requestMatchers("/api/v1/tables", "/api/v1/tables/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.

@@ -1,0 +1,65 @@
+# 18 · Fase 2: Menú y Mesas (contrato y comportamiento)
+
+Contrato implementado en la Fase 2. Donde difiere de `docs/06`, manda este documento: `docs/06` no define el menú, el PIN ni el pase de mesa. Errores en `ProblemDetail` con la propiedad `code`.
+
+## Menú
+
+| Endpoint | Perfiles | Notas |
+|---|---|---|
+| `GET /api/v1/categories` | ADMIN, CASHIER, WAITER, KITCHEN | Los no admin solo reciben las activas. El admin puede filtrar con `?active=true\|false`. |
+| `POST /categories`, `PATCH /categories/{id}` | ADMIN | `{name ≤40, description ≤120}`; nombre único sin distinguir mayúsculas (`409 DUPLICATE`). |
+| `PATCH /categories/{id}/active` | ADMIN | `{active}`. |
+| `POST /categories/{id}/move` | ADMIN | `{direction: UP\|DOWN}`; devuelve todas en el nuevo orden. |
+| `DELETE /categories/{id}` | ADMIN | `409 IN_USE` si tiene productos. |
+| `GET /api/v1/products` | ADMIN, CASHIER, WAITER, KITCHEN | Los no admin solo reciben productos activos de categorías activas. Admin: `?active=` y `?categoryId=`. |
+| `POST /products`, `PATCH /products/{id}` | ADMIN | `{name ≤60, description ≤120, categoryId, price (entero COP 1..100000000), kind: DISH\|DIRECT}`; categoría activa (`422`); nombre único (`409 DUPLICATE`). |
+| `PATCH /products/{id}/active` | ADMIN | Retirar de la carta o volver a ponerlo. Los productos no se borran. |
+
+**Cocina sin precio.** `KITCHEN` recibe `KitchenProductResponse`, un tipo sin campo `price`: el precio no existe en la respuesta, no se oculta en el frontend. Sin temporadas ni `track_stock` (este último llega con inventario).
+
+## Mesas
+
+| Endpoint | Perfiles | Notas |
+|---|---|---|
+| `GET /api/v1/tables` | ADMIN, WAITER, CASHIER | Admin: todas. Mesero y cajero: solo activas. Nunca incluye QR ni PIN. |
+| `POST /tables` | ADMIN | `{number 1..9999, capacity 1..99}`; `409 TABLE_NUMBER_TAKEN` si hay una activa con ese número. |
+| `PATCH /tables/{id}` | ADMIN | `{capacity}`. El número no cambia. |
+| `PATCH /tables/{id}/active` | ADMIN | `{active}`. Reactivar con el número tomado → `409 TABLE_NUMBER_TAKEN`. Cada cambio de estado invalida el QR anterior. |
+| `GET /tables/{id}/qr` | ADMIN | `{qr, pin, pinLocked, pinLockedUntil, …}`. |
+| `GET /tables/qr-sheet` | ADMIN | Lo mismo para todas las mesas activas, por número (hoja imprimible). |
+| `POST /tables/{id}/qr/regenerate` | ADMIN | Ver abajo. |
+| `POST /tables/{id}/pin/regenerate` | ADMIN | Ver abajo. |
+| `POST /tables/resolve` | WAITER | `{qr}` **o** `{number, pin}` (exactamente una forma). Devuelve `{table, pass:{token, expiresAt}}`. |
+
+`POST /tables/resolve` reemplaza a `GET /tables/by-qr/{token}` de `docs/06` para que el token no viaje en la URL (ni en los logs). El estado de mesa es `FREE` o `INACTIVE`; "ocupada" llega con las cuentas.
+
+### QR y token
+Contenido: `MONGUI:MESA:<número>:<token>`. El token son 128 bits: los primeros 16 bytes de `HMAC-SHA256(TABLE_SECRET, "mongui:qr:<mesaId>:<qrVersion>")` en base64url sin relleno (22 caracteres). **No se guarda**: se deriva, y por eso el admin puede volver a verlo e imprimirlo. `docs/03` y `docs/06` hablan de una URL `/m/<token>`: no se usa.
+
+### Qué cambia cada acción
+
+| Acción | QR | PIN | Bloqueo del PIN |
+|---|---|---|---|
+| Regenerar QR | **nuevo** (el anterior da `404 QR_INVALID`) | se mantiene | se libera |
+| Regenerar PIN (acción separada) | se mantiene | **nuevo** | se libera |
+| Desactivar o reactivar la mesa | **nuevo** | se mantiene | se mantiene |
+
+Consecuencia: el QR impreso antes de una desactivación nunca vuelve a ser válido, ni siquiera tras reactivar la mesa. Un QR viejo de una mesa desactivada responde `QR_INVALID` (no `TABLE_INACTIVE`); `TABLE_INACTIVE` aparece con el token vigente o por número y PIN. Pedir el estado que la mesa ya tiene no cambia nada.
+
+### PIN
+- 4 dígitos (1000 a 9999): `1000 + (primeros 4 bytes de HMAC-SHA256(TABLE_SECRET, "mongui:pin:<mesaId>:<pinVersion>") mod 9000)`. Tampoco se guarda.
+- Máximo 5 intentos fallidos seguidos y bloqueo de 15 minutos **por mesa**. El 5.º fallo ya responde `429 PIN_LOCKED`. Con la mesa bloqueada ni el PIN correcto pasa, y los intentos no extienden el bloqueo. Un acierto reinicia el contador.
+- **Atómico:** el intento se decide con la fila de la mesa bloqueada (`SELECT … FOR UPDATE`), y el fallo se confirma aunque la respuesta sea un error. Prueba: 24 intentos fallidos simultáneos dan exactamente 4 `422 PIN_INVALID` y 20 `429 PIN_LOCKED`.
+- **Sin enumeración:** un número inexistente y un PIN equivocado responden idéntico (`422 PIN_INVALID`, mismo título y detalle, sin contador de intentos). Una mesa desactivada responde `409 TABLE_INACTIVE` sin comparar el PIN.
+- Limitación conocida: el contador no caduca por ventana; solo se reinicia con un acierto, un bloqueo o una regeneración. Un mesero con sesión puede bloquear una mesa a propósito (denegación de servicio acotada a ese perfil); el admin la libera regenerando el QR o el PIN.
+
+### Pase de mesa
+Constancia firmada de que un mesero identificó una mesa. **Todavía no lo consume ningún pedido.**
+
+- **Formato:** `MP1.<mesaId>.<usuarioId>.<expira>.<firma>`; `expira` en segundos desde la época.
+- **Firma:** `base64url(HMAC-SHA256(TABLE_SECRET, "mongui:pass:<mesaId>.<usuarioId>.<expira>"))`, sin relleno (43 caracteres).
+- **Expiración:** 4 horas desde la emisión (`app.tables.pass-ttl`); a las 4 horas exactas ya está vencido.
+- **Validación** (`TablePassService.verify(token, usuarioId)`), en este orden: formato, firma en tiempo constante y mesero (el pase es de quien lo obtuvo) → `422 PASS_INVALID`; vencimiento → `422 PASS_EXPIRED`; mesa desactivada → `409 TABLE_INACTIVE`. Regenerar el QR o el PIN no revoca un pase ya emitido; desactivar la mesa sí lo deja sin efecto.
+
+## `TABLE_SECRET`
+Obligatorio, mínimo 32 caracteres, sin valor por defecto: sin él la aplicación no arranca (en `prod`, "Could not resolve placeholder 'TABLE_SECRET'"; en cualquier perfil, `TableProperties` lo rechaza). Genérelo aleatorio por entorno y no lo versione. Rotarlo invalida todos los QR, PIN y pases emitidos: hay que reimprimir la hoja de QR.

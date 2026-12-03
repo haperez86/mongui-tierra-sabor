@@ -15,7 +15,7 @@ Sistema de gestión para restaurante: mesas con QR, pedidos y estados por plato,
 
 Las pruebas de integración del backend necesitan PostgreSQL local y se omiten si falta `DB_TEST_URL`. Su base debe llamarse `*_test`: el código se niega a limpiar cualquier otra.
 
-Variables de entorno del backend (solo nombres; los valores van en un `.env` local ignorado por git): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `DB_TEST_URL`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD`, `PORT` (8082 por defecto). Desarrollo: backend en 8082 y frontend en 4202.
+Variables de entorno del backend (solo nombres; los valores van en un `.env` local ignorado por git): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `DB_TEST_URL`, `JWT_SECRET`, `TABLE_SECRET` (obligatorio, 32+ caracteres; firma QR, PIN y pase de mesa, ver `docs/18`), `ADMIN_USERNAME`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD`, `PORT` (8082 por defecto). Desarrollo: backend en 8082 y frontend en 4202.
 
 ## Qué hay
 

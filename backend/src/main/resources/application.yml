@@ -39,6 +39,9 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET:}
+  tables:
+    # Obligatorio (32+ caracteres, sin valor por defecto): firma el token del QR, el PIN y el pase de mesa.
+    secret: ${TABLE_SECRET:}
   business-zone: America/Bogota
   auth:
     # Tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria de una sola instancia)

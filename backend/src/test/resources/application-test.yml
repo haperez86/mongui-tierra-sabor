@@ -14,3 +14,6 @@ app:
   jwt:
     # Solo pruebas: secreto fijo de 32+ caracteres
     secret: test-only-secret-for-mongui-jwt-0123456789
+  tables:
+    # Solo pruebas: secreto fijo de 32+ caracteres
+    secret: test-only-secret-for-mongui-tables-0123456789

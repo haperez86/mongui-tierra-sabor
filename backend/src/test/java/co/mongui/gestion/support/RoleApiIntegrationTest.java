@@ -50,6 +50,16 @@ public abstract class RoleApiIntegrationTest extends IntegrationTest {
         return mockMvc.perform(request);
     }
 
+    /** Llamada con un token ya obtenido (útil cuando la prueba fija el reloj después de iniciar sesión). */
+    protected ResultActions withToken(String token, MockHttpServletRequestBuilder request, Object body)
+            throws Exception {
+        request.header("Authorization", "Bearer " + token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mockMvc.perform(request);
+    }
+
     /** Llamada sin sesión. */
     protected ResultActions anonymous(MockHttpServletRequestBuilder request, Object body) throws Exception {
         if (body != null) {
