@@ -50,6 +50,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/tables/resolve").hasRole("WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables").hasAnyRole("ADMIN", "WAITER", "CASHIER")
                         .requestMatchers("/api/v1/tables", "/api/v1/tables/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/inventory", "/api/v1/inventory/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.

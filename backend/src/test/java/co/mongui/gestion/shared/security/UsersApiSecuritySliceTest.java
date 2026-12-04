@@ -38,8 +38,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import co.mongui.gestion.auth.application.ActiveUserAuthenticationConverter;
 import co.mongui.gestion.auth.application.AuthService;
+import co.mongui.gestion.inventory.application.InventoryService;
+import co.mongui.gestion.inventory.application.ProductLinkService;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
+import co.mongui.gestion.shared.idempotency.IdempotencyService;
 import co.mongui.gestion.tables.application.TableResolveService;
 import co.mongui.gestion.tables.application.TableService;
 import co.mongui.gestion.users.application.UserService;
@@ -78,6 +81,15 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private TableResolveService tableResolveService;
+
+    @MockitoBean
+    private InventoryService inventoryService;
+
+    @MockitoBean
+    private ProductLinkService productLinkService;
+
+    @MockitoBean
+    private IdempotencyService idempotencyService;
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;

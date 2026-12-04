@@ -3,16 +3,33 @@ package co.mongui.gestion.menu.infrastructure;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import co.mongui.gestion.menu.domain.Product;
+import jakarta.persistence.LockModeType;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
     /** Producto con su categoría ya cargada: las respuestas la leen fuera de la transacción. */
     @Query("select p from Product p join fetch p.category where p.id = :id")
     java.util.Optional<Product> findDetailed(@Param("id") Long id);
+
+    /** Bloquea la fila del producto (el inventario serializa así los cambios de su vinculación). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p join fetch p.category where p.id = :id")
+    java.util.Optional<Product> lockById(@Param("id") Long id);
+
+    /** Productos vinculados a un artículo de inventario, por nombre. */
+    @Query("select p from Product p where p.inventoryItemId is not null order by lower(p.name), p.id")
+    List<Product> findLinked();
+
+    long countByInventoryItemId(Long inventoryItemId);
+
+    /** Cuántos productos del menú usan cada artículo: pares (id del artículo, cantidad). */
+    @Query("select p.inventoryItemId, count(p) from Product p where p.inventoryItemId is not null group by p.inventoryItemId")
+    List<Object[]> countLinkedByItem();
 
     boolean existsByNameIgnoreCase(String name);
 
