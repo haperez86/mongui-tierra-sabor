@@ -85,6 +85,9 @@
                 @if (p.description) {
                   <span class="muted desc">{{ p.description }}</span>
                 }
+                @if (canEdit()) {
+                  <span class="desc"><span [class]="controlOf(p).css" data-testid="product-link">{{ controlOf(p).label }}</span></span>
+                }
               </td>
               <td data-label="Categoría" data-testid="product-category">{{ p.categoryName }}</td>
               <td data-label="Tipo" data-testid="product-kind">{{ kindLabels[p.kind] }}</td>
@@ -126,8 +129,8 @@
 </section>
 
 @if (creating()) {
-  <app-product-form [categories]="categories()" (saved)="onSaved($event)" (closed)="creating.set(false)" />
+  <app-product-form [categories]="categories()" [articles]="articles()" (saved)="onSaved($event)" (closed)="creating.set(false)" />
 }
 @if (editing(); as p) {
-  <app-product-form [product]="p" [categories]="categories()" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+  <app-product-form [product]="p" [categories]="categories()" [articles]="articles()" [link]="linkOf(p)" (saved)="onSaved($event)" (closed)="editing.set(null)" />
 }

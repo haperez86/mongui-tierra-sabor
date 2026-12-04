@@ -46,7 +46,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Usuarios']],
+    ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Inventario', 'Usuarios']],
     ['CASHIER', ['Inicio', 'Menú', 'Mesas']],
     ['WAITER', ['Inicio', 'Menú', 'Mesas']],
     ['KITCHEN', ['Inicio', 'Menú']],

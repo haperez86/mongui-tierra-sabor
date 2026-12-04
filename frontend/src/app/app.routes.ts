@@ -41,6 +41,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/tables/qr-sheet-page').then((m) => m.QrSheetPage),
       },
       {
+        path: 'inventario',
+        title: 'Inventario · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
+      },
+      {
         path: 'usuarios',
         title: 'Usuarios · Monguí',
         data: { roles: ['ADMIN'] },

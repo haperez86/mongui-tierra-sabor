@@ -1,0 +1,16 @@
+.link-group {
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+
+  legend {
+    padding: 0 6px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0 0 10px;
+  }
+}

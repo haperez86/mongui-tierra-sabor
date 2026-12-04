@@ -4,6 +4,8 @@ import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Dialog } from '../../shared/dialog/dialog';
 import { serverFieldErrors } from '../../shared/forms/server-errors';
+import { Article, MAX_MOVEMENT, ProductLink, unitLabel } from '../inventory/inventory.model';
+import { InventoryService } from '../inventory/inventory.service';
 import {
   Category,
   KIND_LABELS,
@@ -17,9 +19,11 @@ import { MenuService } from './menu.service';
 
 export const PRODUCT_NAME_REQUIRED = 'El nombre del producto es obligatorio.';
 export const CATEGORY_REQUIRED = 'Selecciona la categoría.';
+export const UNITS_PER_SALE_INVALID = `Las unidades por venta deben ser un entero entre 1 y ${MAX_MOVEMENT}.`;
 export const PRICE_INVALID = 'El precio debe ser un número entero mayor que 0, en pesos y sin puntos.';
 
 const PRICE_PATTERN = /^[1-9]\d{0,8}$/;
+const UNITS_PATTERN = /^[1-9]\d{0,6}$/;
 
 interface ProductModel {
   name: string;
@@ -27,24 +31,34 @@ interface ProductModel {
   categoryId: string;
   price: string;
   kind: ProductKind;
+  /** Linked article id as text; empty means "Sin vincular". */
+  inventoryItemId: string;
+  unitsPerSale: string;
 }
 
 /**
  * "Nuevo producto" / "Editar producto" dialog: unique name (max 60), description (max 120), an active category,
- * an integer price in COP (> 0) and the kind (DISH goes through the kitchen, DIRECT does not).
+ * an integer price in COP (> 0) and the kind (DISH goes through the kitchen, DIRECT does not). It also holds the
+ * optional inventory link: after the product is saved, the link is created, changed or removed.
  */
 @Component({
   selector: 'app-product-form',
   imports: [FormField, Dialog],
   templateUrl: './product-form.html',
+  styleUrl: './product-form.scss',
 })
 export class ProductForm implements OnInit {
   readonly #service = inject(MenuService);
+  readonly #inventory = inject(InventoryService);
   readonly #toast = inject(ToastService);
 
   /** The product to edit; `null` creates a new one. */
   readonly product = input<Product | null>(null);
   readonly categories = input.required<readonly Category[]>();
+  /** Articles of the inventory, to pick the optional link from. */
+  readonly articles = input<readonly Article[]>([]);
+  /** Current link of the product being edited, if any. */
+  readonly link = input<ProductLink | null>(null);
   readonly saved = output<Product>();
   readonly closed = output<void>();
 
@@ -54,6 +68,11 @@ export class ProductForm implements OnInit {
     const own = this.product()?.categoryId;
     return this.categories().filter((c) => c.active || c.id === own);
   });
+  /** Active articles; the currently linked one stays selectable even if it was deactivated since. */
+  protected readonly articleOptions = computed(() => {
+    const own = this.link()?.inventoryItemId;
+    return this.articles().filter((a) => a.active || a.id === own);
+  });
   protected readonly submitting = signal(false);
   protected readonly model = signal<ProductModel>({
     name: '',
@@ -61,6 +80,15 @@ export class ProductForm implements OnInit {
     categoryId: '',
     price: '',
     kind: 'DISH',
+    inventoryItemId: '',
+    unitsPerSale: '1',
+  });
+  protected readonly selectedArticle = computed(() =>
+    this.articles().find((a) => String(a.id) === this.model().inventoryItemId),
+  );
+  protected readonly selectedUnit = computed(() => {
+    const article = this.selectedArticle();
+    return article ? unitLabel(article) : '';
   });
   protected readonly productForm = form(this.model, (p) => {
     validate(p.name, ({ value }) => (value().trim() ? undefined : { kind: 'name', message: PRODUCT_NAME_REQUIRED }));
@@ -72,17 +100,25 @@ export class ProductForm implements OnInit {
         ? undefined
         : { kind: 'price', message: PRICE_INVALID },
     );
+    validate(p.unitsPerSale, ({ value, valueOf }) =>
+      !valueOf(p.inventoryItemId) || (UNITS_PATTERN.test(value().trim()) && Number(value().trim()) <= MAX_MOVEMENT)
+        ? undefined
+        : { kind: 'unitsPerSale', message: UNITS_PER_SALE_INVALID },
+    );
   });
 
   ngOnInit(): void {
     const product = this.product();
     if (product) {
+      const link = this.link();
       this.model.set({
         name: product.name,
         description: product.description ?? '',
         categoryId: String(product.categoryId),
         price: product.price === undefined ? '' : String(product.price),
         kind: product.kind,
+        inventoryItemId: link ? String(link.inventoryItemId) : '',
+        unitsPerSale: link ? String(link.unitsPerSale) : '1',
       });
     }
   }
@@ -109,9 +145,11 @@ export class ProductForm implements OnInit {
           kind: m.kind,
         };
         const current = this.product();
-        this.saved.emit(
-          current ? await this.#service.updateProduct(current.id, body) : await this.#service.createProduct(body),
-        );
+        const product = current
+          ? await this.#service.updateProduct(current.id, body)
+          : await this.#service.createProduct(body);
+        await this.#syncLink(product.id);
+        this.saved.emit(product);
         return undefined;
       } catch (e) {
         const mapped = serverFieldErrors(
@@ -122,6 +160,7 @@ export class ProductForm implements OnInit {
             categoryId: this.productForm.categoryId,
             price: this.productForm.price,
             kind: this.productForm.kind,
+            unitsPerSale: this.productForm.unitsPerSale,
           },
           this.productForm.name,
         );
@@ -133,5 +172,29 @@ export class ProductForm implements OnInit {
         this.submitting.set(false);
       }
     });
+  }
+
+  /**
+   * Creates, changes or removes the inventory link once the product exists. A failure here does not undo the saved
+   * product: it is reported and the administrator can edit the link again.
+   */
+  async #syncLink(productId: number): Promise<void> {
+    const m = this.model();
+    const current = this.link();
+    try {
+      if (!m.inventoryItemId) {
+        if (current) {
+          await this.#inventory.unlink(productId);
+        }
+        return;
+      }
+      const inventoryItemId = Number(m.inventoryItemId);
+      const unitsPerSale = Number(m.unitsPerSale.trim());
+      if (current?.inventoryItemId !== inventoryItemId || current.unitsPerSale !== unitsPerSale) {
+        await this.#inventory.link(productId, inventoryItemId, unitsPerSale);
+      }
+    } catch (e) {
+      this.#toast.error(`El producto se guardó, pero no su vinculación con el inventario. ${problemMessage(e, '')}`.trim());
+    }
   }
 }

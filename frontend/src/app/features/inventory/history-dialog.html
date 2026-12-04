@@ -1,0 +1,50 @@
+<app-dialog [title]="'Historial · ' + article().name" (closed)="closed.emit()">
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="history-error">No se pudo cargar el historial.</p>
+  } @else if (data(); as d) {
+    @if (d.content.length === 0) {
+      <p class="muted" data-testid="history-empty">Todavía no hay movimientos de este artículo.</p>
+    } @else {
+      <ul class="moves" data-testid="history-list">
+        @for (m of d.content; track m.id) {
+          <li class="move" data-testid="history-item">
+            <div class="move-head">
+              <b data-testid="move-type">{{ labels[m.type] }}</b>
+              <span class="delta" [class.neg]="m.quantityChange < 0" data-testid="move-change">
+                {{ m.quantityChange > 0 ? '+' : '' }}{{ m.quantityChange }} {{ unit() }}
+              </span>
+            </div>
+            <div class="muted meta">
+              <span data-testid="move-after">Quedó en {{ m.quantityAfter }} {{ unit() }}</span>
+              <span>{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' }} · {{ m.userName }}</span>
+            </div>
+            @if (m.reason) {
+              <p class="reason" data-testid="move-reason">{{ m.reason }}</p>
+            }
+          </li>
+        }
+      </ul>
+      <div class="pager">
+        <button type="button" class="btn small" data-testid="history-prev" [disabled]="loading() || d.page === 0" (click)="load(d.page - 1)">
+          Más recientes
+        </button>
+        <span class="muted" data-testid="history-page">{{ d.page + 1 }} de {{ d.totalPages }}</span>
+        <button
+          type="button"
+          class="btn small"
+          data-testid="history-next"
+          [disabled]="loading() || d.page + 1 >= d.totalPages"
+          (click)="load(d.page + 1)"
+        >
+          Anteriores
+        </button>
+      </div>
+    }
+  } @else {
+    <p class="muted">Cargando…</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn primary" (click)="closed.emit()">Cerrar</button>
+  </div>
+</app-dialog>

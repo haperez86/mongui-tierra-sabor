@@ -84,6 +84,61 @@ export const TABLES: ApiTable[] = [
   { id: 8, number: 12, capacity: 4, active: false, status: 'INACTIVE' },
 ];
 
+export type ApiItemType = 'BEVERAGE' | 'INGREDIENT' | 'SUPPLY' | 'OTHER';
+export type ApiUnitType = 'UNIT' | 'GRAM' | 'MILLILITER';
+
+export interface ApiArticle {
+  id: number;
+  name: string;
+  itemType: ApiItemType;
+  unitType: ApiUnitType;
+  unit: string;
+  active: boolean;
+  quantityOnHand: number;
+  linkedProductCount: number;
+}
+
+export interface ApiMovement {
+  id: number;
+  itemId: number;
+  itemName: string;
+  type: 'ENTRY' | 'EXIT' | 'ADJUSTMENT';
+  quantityChange: number;
+  quantityAfter: number;
+  reason: string | null;
+  userId: number;
+  userName: string;
+  createdAt: string;
+}
+
+export interface ApiProductLink {
+  productId: number;
+  productName: string;
+  inventoryItemId: number;
+  inventoryItemName: string;
+  unitsPerSale: number;
+}
+
+/** Fake catalog: one article per status (available, out of stock, inactive), a GRAM and a MILLILITER ingredient, a long name. */
+export const INVENTORY: ApiArticle[] = [
+  { id: 1, name: 'Café de origen', itemType: 'INGREDIENT', unitType: 'UNIT', unit: 'bolsa de 500 g', active: true, quantityOnHand: 14, linkedProductCount: 1 },
+  { id: 2, name: 'Harina de trigo para panadería', itemType: 'INGREDIENT', unitType: 'GRAM', unit: 'g', active: true, quantityOnHand: 2500, linkedProductCount: 0 },
+  { id: 3, name: 'Agua con gas', itemType: 'BEVERAGE', unitType: 'UNIT', unit: 'botella', active: true, quantityOnHand: 0, linkedProductCount: 0 },
+  { id: 4, name: 'Vasos desechables de papel biodegradable con tapa', itemType: 'SUPPLY', unitType: 'UNIT', unit: 'paquete', active: false, quantityOnHand: 3, linkedProductCount: 0 },
+  { id: 5, name: 'Leche entera', itemType: 'INGREDIENT', unitType: 'MILLILITER', unit: 'ml', active: true, quantityOnHand: 8000, linkedProductCount: 0 },
+];
+
+export const INVENTORY_MOVES: ApiMovement[] = [
+  { id: 1, itemId: 1, itemName: 'Café de origen', type: 'ENTRY', quantityChange: 20, quantityAfter: 20, reason: 'Compra inicial al proveedor de la finca', userId: 1, userName: 'Administrador demo', createdAt: '2026-12-01T14:00:00Z' },
+  { id: 2, itemId: 1, itemName: 'Café de origen', type: 'EXIT', quantityChange: -4, quantityAfter: 16, reason: null, userId: 1, userName: 'Administrador demo', createdAt: '2026-12-02T15:30:00Z' },
+  { id: 3, itemId: 1, itemName: 'Café de origen', type: 'ADJUSTMENT', quantityChange: -2, quantityAfter: 14, reason: 'Conteo físico: dos bolsas dañadas', userId: 1, userName: 'Administrador demo', createdAt: '2026-12-03T13:10:00Z' },
+];
+
+/** Only the "Café de origen" product (id 11) starts linked, to article 1. */
+export const PRODUCT_LINKS: ApiProductLink[] = [
+  { productId: 11, productName: 'Café de origen', inventoryItemId: 1, inventoryItemName: 'Café de origen', unitsPerSale: 1 },
+];
+
 /** Fake access data only (the token and PIN are made up, not derived from any secret). */
 const accessOf = (t: ApiTable, version: number, pinVersion: number) => ({
   ...t,
@@ -123,6 +178,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
+  const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -163,6 +219,21 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
       const created: ApiProduct = { id: menu.nextId++, name: String(body.name), description: body.description || null, categoryId: body.categoryId, categoryName: category?.name ?? '', price: body.price, kind: body.kind, active: true };
       menu.products.push(created);
       return json(201, created);
+    }
+    const productEdit = path.match(/\/products\/(\d+)$/);
+    if (productEdit && method === 'PATCH') {
+      const product = menu.products.find((p) => p.id === Number(productEdit[1]));
+      if (!product) return json(404, { status: 404, detail: 'No existe.' });
+      const body = request.postDataJSON();
+      Object.assign(product, {
+        name: String(body.name),
+        description: body.description || null,
+        categoryId: body.categoryId,
+        categoryName: menu.categories.find((c) => c.id === body.categoryId)?.name ?? product.categoryName,
+        price: body.price,
+        kind: body.kind,
+      });
+      return json(200, product);
     }
     const toggle = path.match(/\/(categories|products)\/(\d+)\/active$/);
     if (toggle && method === 'PATCH') {
@@ -234,6 +305,100 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
       }
       if (action === '/qr' && method === 'GET') {
         return json(200, access(table));
+      }
+    }
+    // ---- inventory (ADMIN only, like the backend; the order matters: more specific routes first)
+    if (/\/inventory(\/|$)/.test(path)) {
+      if (role !== 'ADMIN') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      const itemOf = (id: number) => inventory.items.find((a) => a.id === id);
+      const withCount = (a: ApiArticle): ApiArticle => ({ ...a, linkedProductCount: inventory.links.filter((l) => l.inventoryItemId === a.id).length });
+      const duplicated = (name: string, exceptId = 0) => inventory.items.some((a) => a.id !== exceptId && a.name.toLowerCase() === String(name).trim().toLowerCase());
+      const duplicate = () => json(409, { status: 409, code: 'DUPLICATE', detail: 'Ya existe un artículo con ese nombre.' });
+
+      if (path.endsWith('/inventory/items') && method === 'GET') {
+        return json(200, inventory.items.map(withCount));
+      }
+      if (path.endsWith('/inventory/items') && method === 'POST') {
+        const body = request.postDataJSON();
+        if (duplicated(body.name)) return duplicate();
+        const created: ApiArticle = { id: inventory.nextItemId++, name: String(body.name), itemType: body.itemType, unitType: body.unitType, unit: String(body.unit), active: true, quantityOnHand: 0, linkedProductCount: 0 };
+        inventory.items.push(created);
+        return json(201, created);
+      }
+      if (path.endsWith('/inventory/movements') && method === 'GET') {
+        const itemId = Number(url.searchParams.get('itemId'));
+        const page = Number(url.searchParams.get('page') ?? 0);
+        const size = Number(url.searchParams.get('size') ?? 10);
+        const all = inventory.moves.filter((m) => !itemId || m.itemId === itemId).sort((a, b) => b.id - a.id);
+        return json(200, { content: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) });
+      }
+      const itemActive = path.match(/\/inventory\/items\/(\d+)\/active$/);
+      if (itemActive && method === 'PATCH') {
+        const item = itemOf(Number(itemActive[1]));
+        if (!item) return json(404, { status: 404, detail: 'No existe el artículo.' });
+        item.active = request.postDataJSON().active;
+        return json(200, withCount(item));
+      }
+      const itemMovement = path.match(/\/inventory\/items\/(\d+)\/movements$/);
+      if (itemMovement && method === 'POST') {
+        const item = itemOf(Number(itemMovement[1]));
+        if (!item) return json(404, { status: 404, detail: 'No existe el artículo.' });
+        const body = request.postDataJSON();
+        if (!item.active && body.type !== 'ADJUSTMENT') {
+          return json(409, { status: 409, code: 'ITEM_INACTIVE', detail: 'El artículo está inactivo: solo admite ajustes.' });
+        }
+        const current = item.quantityOnHand;
+        const after = body.type === 'ENTRY' ? current + body.quantity : body.type === 'EXIT' ? current - body.quantity : body.quantity;
+        if (after < 0) {
+          return json(409, { status: 409, code: 'INSUFFICIENT_STOCK', detail: `Existencia insuficiente. Hay ${current} y se piden ${body.quantity}.` });
+        }
+        item.quantityOnHand = after;
+        const created: ApiMovement = {
+          id: inventory.nextMoveId++,
+          itemId: item.id,
+          itemName: item.name,
+          type: body.type,
+          quantityChange: after - current,
+          quantityAfter: after,
+          reason: body.reason || null,
+          userId: 1,
+          userName: 'Administrador demo',
+          createdAt: new Date().toISOString(),
+        };
+        inventory.moves.push(created);
+        return json(201, created);
+      }
+      const itemEdit = path.match(/\/inventory\/items\/(\d+)$/);
+      if (itemEdit && method === 'PATCH') {
+        const item = itemOf(Number(itemEdit[1]));
+        if (!item) return json(404, { status: 404, detail: 'No existe el artículo.' });
+        const body = request.postDataJSON();
+        if (duplicated(body.name, item.id)) return duplicate();
+        if (body.unitType !== item.unitType && inventory.moves.some((m) => m.itemId === item.id)) {
+          return json(409, { status: 409, code: 'UNIT_TYPE_LOCKED', detail: 'El artículo ya tiene movimientos: no se puede cambiar su unidad base.' });
+        }
+        Object.assign(item, { name: String(body.name), itemType: body.itemType, unitType: body.unitType, unit: String(body.unit) });
+        return json(200, withCount(item));
+      }
+      if (path.endsWith('/inventory/product-links') && method === 'GET') {
+        return json(200, inventory.links);
+      }
+      const linkRoute = path.match(/\/inventory\/product-links\/(\d+)$/);
+      if (linkRoute && method === 'PUT') {
+        const productId = Number(linkRoute[1]);
+        const body = request.postDataJSON();
+        const item = itemOf(body.inventoryItemId);
+        const product = menu.products.find((p) => p.id === productId);
+        if (!item || !product) return json(404, { status: 404, detail: 'No existe el producto o el artículo.' });
+        if (!item.active) return json(409, { status: 409, code: 'ITEM_INACTIVE', detail: 'El artículo está inactivo.' });
+        inventory.links = inventory.links.filter((l) => l.productId !== productId);
+        const link: ApiProductLink = { productId, productName: product.name, inventoryItemId: item.id, inventoryItemName: item.name, unitsPerSale: body.unitsPerSale };
+        inventory.links.push(link);
+        return json(200, link);
+      }
+      if (linkRoute && method === 'DELETE') {
+        inventory.links = inventory.links.filter((l) => l.productId !== Number(linkRoute[1]));
+        return route.fulfill({ status: 204 });
       }
     }
     return json(404, { status: 404, detail: 'No mock for ' + path });

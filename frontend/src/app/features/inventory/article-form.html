@@ -1,0 +1,71 @@
+<app-dialog [title]="article() ? 'Editar artículo' : 'Nuevo artículo'" [busy]="submitting()" (closed)="onClose()">
+  <form id="article-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="af-name">Nombre *</label>
+      <input
+        id="af-name"
+        autocomplete="off"
+        data-testid="article-name"
+        [formField]="articleForm.name"
+        [attr.aria-invalid]="!!errorOf(articleForm.name)"
+      />
+      @if (errorOf(articleForm.name); as error) {
+        <p class="field-error" data-testid="error-name">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="af-type">Tipo *</label>
+      <select id="af-type" data-testid="article-type" [formField]="articleForm.itemType">
+        @for (t of itemTypes; track t[0]) {
+          <option [value]="t[0]">{{ t[1] }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="af-unit-type">Unidad base *</label>
+      <select
+        id="af-unit-type"
+        data-testid="article-unit-type"
+        [formField]="articleForm.unitType"
+        [attr.aria-invalid]="!!errorOf(articleForm.unitType)"
+      >
+        @for (u of unitTypes; track u[0]) {
+          <option [value]="u[0]">{{ u[1] }}</option>
+        }
+      </select>
+      @if (errorOf(articleForm.unitType); as error) {
+        <p class="field-error" data-testid="error-unit-type">{{ error }}</p>
+      }
+    </div>
+
+    @if (model().unitType === 'UNIT') {
+      <div class="field">
+        <label for="af-unit">Etiqueta de la unidad *</label>
+        <input
+          id="af-unit"
+          autocomplete="off"
+          placeholder="botella, bolsa, porción…"
+          data-testid="article-unit"
+          [formField]="articleForm.unit"
+          [attr.aria-invalid]="!!errorOf(articleForm.unit)"
+        />
+        @if (errorOf(articleForm.unit); as error) {
+          <p class="field-error" data-testid="error-unit">{{ error }}</p>
+        }
+      </div>
+    } @else {
+      <p class="muted" data-testid="article-unit-fixed">
+        Las cantidades se cuentan en números enteros de {{ fixedLabel() }}.
+      </p>
+    }
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="article-form" class="btn primary" data-testid="save-article" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : article() ? 'Guardar cambios' : 'Crear artículo' }}
+    </button>
+  </div>
+</app-dialog>

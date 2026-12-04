@@ -48,6 +48,8 @@
     <app-products-panel
       [products]="productRows()"
       [categories]="categoryRows()"
+      [articles]="articleRows()"
+      [links]="linkRows()"
       [canEdit]="isAdmin()"
       [showPrice]="showPrice()"
       [loading]="products.isLoading()"

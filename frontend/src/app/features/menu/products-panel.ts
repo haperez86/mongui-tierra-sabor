@@ -2,6 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
+import { Article, ProductLink } from '../inventory/inventory.model';
 import { Category, KIND_LABELS, Product } from './menu.model';
 import { MenuService } from './menu.service';
 import { ProductForm } from './product-form';
@@ -29,6 +30,9 @@ export class ProductsPanel {
 
   readonly products = input.required<readonly Product[]>();
   readonly categories = input.required<readonly Category[]>();
+  /** Inventory articles and links; only the administrator receives them. */
+  readonly articles = input<readonly Article[]>([]);
+  readonly links = input<readonly ProductLink[]>([]);
   readonly canEdit = input(false);
   readonly showPrice = input(true);
   readonly loading = input(false);
@@ -43,6 +47,8 @@ export class ProductsPanel {
   protected readonly creating = signal(false);
   protected readonly editing = signal<Product | null>(null);
   protected readonly busyId = signal<number | null>(null);
+
+  readonly #linkOf = computed(() => new Map(this.links().map((l) => [l.productId, l])));
 
   readonly #inactiveCategories = computed(
     () => new Set(this.categories().filter((c) => !c.active).map((c) => c.id)),
@@ -76,6 +82,18 @@ export class ProductsPanel {
       return { label: 'Retirado', css: 'pill danger' };
     }
     return this.isListed(p) ? { label: 'En la carta', css: 'pill' } : { label: 'Categoría inactiva', css: 'pill busy' };
+  }
+
+  protected linkOf(p: Product): ProductLink | null {
+    return this.#linkOf().get(p.id) ?? null;
+  }
+
+  /** "Controlado: Agua (×1)" for a linked product, "No controlado" otherwise. */
+  protected controlOf(p: Product): { label: string; css: string } {
+    const link = this.linkOf(p);
+    return link
+      ? { label: `Controlado: ${link.inventoryItemName} (×${link.unitsPerSale})`, css: 'pill info' }
+      : { label: 'No controlado', css: 'pill busy' };
   }
 
   protected onSaved(product: Product): void {

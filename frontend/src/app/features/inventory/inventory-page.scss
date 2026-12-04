@@ -1,0 +1,79 @@
+@use 'styles/breakpoints' as bp;
+
+.section-title {
+  margin-bottom: 0;
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+
+  .btn {
+    width: 100%;
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+
+    .btn {
+      width: auto;
+    }
+  }
+}
+
+// Three counters side by side, also at 360 px (numbers are short).
+.stats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+
+  @include bp.up(bp.$bp-tablet) {
+    gap: 12px;
+  }
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+}
+
+.stat-value {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: minmax(0, 1fr);
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+}
+
+.desc {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+}

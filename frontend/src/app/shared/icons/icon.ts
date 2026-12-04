@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr';
+export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -13,6 +13,8 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   carta: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z', 'M9 9h6', 'M9 13h6'],
   // Table seen from the side: top and two legs.
   mesa: ['M3 9h18', 'M5 9v10', 'M19 9v10', 'M9 9v5', 'M15 9v5'],
+  // Open box: lid line, body and a front slot.
+  inventario: ['M3 8l9-4 9 4-9 4-9-4z', 'M3 8v9l9 4 9-4V8', 'M12 12v9'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 

@@ -1,0 +1,63 @@
+<app-dialog [title]="'Movimiento · ' + article().name" [busy]="submitting()" (closed)="onClose()">
+  <form id="movement-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <p class="stock" data-testid="movement-stock">
+      Existencia actual: <b>{{ article().quantityOnHand }}</b> {{ unit() }}
+    </p>
+    @if (!article().active) {
+      <p class="muted" data-testid="inactive-note">El artículo está inactivo: solo se admite un ajuste.</p>
+    }
+
+    <div class="field">
+      <label for="mf-type">Tipo *</label>
+      <select id="mf-type" data-testid="movement-type" [value]="model().type" (change)="setType($any($event.target).value)">
+        @for (t of types(); track t) {
+          <option [value]="t">{{ labels[t] }}{{ t === 'ADJUSTMENT' ? ' (conteo físico)' : '' }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="mf-quantity">{{ model().type === 'ADJUSTMENT' ? 'Conteo físico *' : 'Cantidad *' }} ({{ unit() }})</label>
+      <input
+        id="mf-quantity"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        data-testid="movement-quantity"
+        [formField]="movementForm.quantity"
+        [attr.aria-invalid]="!!errorOf(movementForm.quantity)"
+      />
+      @if (errorOf(movementForm.quantity); as error) {
+        <p class="field-error" data-testid="error-quantity">{{ error }}</p>
+      }
+    </div>
+
+    @if (preview(); as p) {
+      <p class="muted preview" data-testid="movement-preview">
+        {{ p.change > 0 ? '+' : '' }}{{ p.change }} · quedará en {{ p.after }}
+      </p>
+    }
+
+    <div class="field">
+      <label for="mf-reason">{{ model().type === 'ADJUSTMENT' ? 'Motivo *' : 'Motivo' }}</label>
+      <input
+        id="mf-reason"
+        type="text"
+        autocomplete="off"
+        data-testid="movement-reason"
+        [formField]="movementForm.reason"
+        [attr.aria-invalid]="!!errorOf(movementForm.reason)"
+      />
+      @if (errorOf(movementForm.reason); as error) {
+        <p class="field-error" data-testid="error-reason">{{ error }}</p>
+      }
+    </div>
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="movement-form" class="btn primary" data-testid="save-movement" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : 'Registrar' }}
+    </button>
+  </div>
+</app-dialog>

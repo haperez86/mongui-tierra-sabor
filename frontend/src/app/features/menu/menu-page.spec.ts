@@ -5,10 +5,12 @@ import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CATEGORY_NAME_REQUIRED } from './category-form';
+import { Article, ProductLink } from '../inventory/inventory.model';
+import { ITEMS_URL, LINKS_URL } from '../inventory/inventory.service';
 import { Category, Product } from './menu.model';
 import { CATEGORIES_URL, PRODUCTS_URL } from './menu.service';
 import { MenuPage } from './menu-page';
-import { CATEGORY_REQUIRED, PRICE_INVALID, PRODUCT_NAME_REQUIRED } from './product-form';
+import { CATEGORY_REQUIRED, PRICE_INVALID, PRODUCT_NAME_REQUIRED, UNITS_PER_SALE_INVALID } from './product-form';
 import { normalize } from './products-panel';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -32,6 +34,12 @@ const CAFE: Product = { ...BANDEJA, id: 11, name: 'Café de origen', description
 const RETIRADO: Product = { ...BANDEJA, id: 12, name: 'Sancocho', description: null, price: 25000, active: false };
 const HUERFANO: Product = { ...BANDEJA, id: 13, name: 'Postre viejo', description: null, categoryId: 3, categoryName: 'Temporada vieja', price: 9000, kind: 'DIRECT' };
 const PRODUCTS = [BANDEJA, CAFE, RETIRADO, HUERFANO];
+const AGUA: Article = { id: 1, name: 'Agua', itemType: 'BEVERAGE', unitType: 'UNIT', unit: 'botella', active: true, quantityOnHand: 12, linkedProductCount: 1 };
+const HARINA: Article = { ...AGUA, id: 2, name: 'Harina', itemType: 'INGREDIENT', unitType: 'GRAM', unit: 'g', quantityOnHand: 2500 };
+const VASOS: Article = { ...AGUA, id: 3, name: 'Vasos', itemType: 'SUPPLY', unit: 'paquete', active: false };
+const ARTICLES = [AGUA, HARINA, VASOS];
+const CAFE_LINK: ProductLink = { productId: 11, productName: 'Café de origen', inventoryItemId: 1, inventoryItemName: 'Agua', unitsPerSale: 2 };
+const LINKS = [CAFE_LINK];
 const withoutPrice = (p: Product): Product => {
   const { price: _price, ...rest } = p;
   return rest;
@@ -43,20 +51,40 @@ describe('MenuPage', () => {
   let root: HTMLElement;
   let toast: ToastService;
 
-  async function create(role: Role, categories: Category[] = CATEGORIES, products: Product[] = PRODUCTS): Promise<void> {
+  async function create(
+    role: Role,
+    categories: Category[] = CATEGORIES,
+    products: Product[] = PRODUCTS,
+    articles: Article[] = ARTICLES,
+    links: ProductLink[] = LINKS,
+  ): Promise<void> {
     storeTestSession(role);
     fixture = TestBed.createComponent(MenuPage);
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne((r) => r.method === 'GET' && r.url === CATEGORIES_URL).flush(categories);
     http.expectOne((r) => r.method === 'GET' && r.url === PRODUCTS_URL).flush(products);
+    if (role === 'ADMIN') {
+      http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(articles);
+      http.expectOne((r) => r.method === 'GET' && r.url === LINKS_URL).flush(links);
+    } else {
+      // Only the administrator reads the inventory.
+      http.expectNone((r) => r.url.includes('/inventory'));
+    }
     await settle();
     await fixture.whenStable();
   }
 
-  async function reloaded(categories: Category[] = CATEGORIES, products: Product[] = PRODUCTS): Promise<void> {
+  async function reloaded(
+    categories: Category[] = CATEGORIES,
+    products: Product[] = PRODUCTS,
+    articles: Article[] = ARTICLES,
+    links: ProductLink[] = LINKS,
+  ): Promise<void> {
     http.expectOne((r) => r.method === 'GET' && r.url === CATEGORIES_URL).flush(categories);
     http.expectOne((r) => r.method === 'GET' && r.url === PRODUCTS_URL).flush(products);
+    http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(articles);
+    http.expectOne((r) => r.method === 'GET' && r.url === LINKS_URL).flush(links);
     await settle();
     await fixture.whenStable();
   }
@@ -134,6 +162,7 @@ describe('MenuPage', () => {
       expect($('[data-testid="toggle-product"]')).toBeNull();
       expect($('[data-testid="tab-categories"]')).toBeNull();
       expect($('[data-testid="product-status-filter"]')).toBeNull();
+      expect($('[data-testid="product-link"]')).toBeNull();
     });
 
     it('the kitchen gets no price: there is no price column and no amount anywhere in the table', async () => {
@@ -145,6 +174,7 @@ describe('MenuPage', () => {
       expect(root.textContent).not.toContain('$');
       expect(root.textContent).not.toContain('NaN');
       expect(all('[data-testid="product-kind"]')).toHaveLength(2);
+      expect($('[data-testid="product-link"]')).toBeNull();
     });
   });
 
@@ -317,6 +347,153 @@ describe('MenuPage', () => {
       await settle();
 
       expect(error).toHaveBeenCalledWith('El producto no existe.');
+    });
+  });
+
+  describe('inventory link (administrator)', () => {
+    const optionsOf = () => Array.from(document.querySelectorAll('#pf-article option')).map((o) => o.textContent?.trim());
+    const flush = async (r: ReturnType<HttpTestingController['expectOne']>, body: object | null, status = 200) => {
+      r.flush(body, { status, statusText: status === 204 ? 'No Content' : 'OK' });
+      await settle();
+      fixture.detectChanges();
+    };
+    const editSecond = async () => {
+      (all('[data-testid="edit-product"]')[1] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+    };
+
+    async function fill(name: string): Promise<void> {
+      await click('[data-testid="new-product"]');
+      await type('#pf-name', name);
+      await choose('#pf-category', '1');
+      await type('#pf-price', '28000');
+    }
+
+    it('shows "Controlado: <artículo> (×N)" for a linked product and "No controlado" for the rest', async () => {
+      await create('ADMIN');
+      expect(all('[data-testid="product-link"]').map((e) => e.textContent?.trim())).toEqual([
+        'No controlado',
+        'Controlado: Agua (×2)',
+        'No controlado',
+        'No controlado',
+      ]);
+    });
+
+    it('offers "Sin vincular" and the active articles only, and asks for units per sale once one is chosen', async () => {
+      await create('ADMIN');
+      await click('[data-testid="new-product"]');
+      expect(optionsOf()).toEqual(['Sin vincular', 'Agua', 'Harina']);
+      expect((document.querySelector('#pf-article') as HTMLSelectElement).value).toBe('');
+      expect(document.querySelector('#pf-units')).toBeNull();
+
+      await choose('#pf-article', '2');
+      expect(document.querySelector('label[for="pf-units"]')?.textContent?.trim()).toBe('Unidades por venta (g) *');
+      expect((document.querySelector('#pf-units') as HTMLInputElement).value).toBe('1');
+      await choose('#pf-article', '1');
+      expect(document.querySelector('label[for="pf-units"]')?.textContent?.trim()).toBe('Unidades por venta (botella) *');
+    });
+
+    it('creating without a link makes no link request', async () => {
+      await create('ADMIN');
+      await fill('Ajiaco');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 20, name: 'Ajiaco' }, 201);
+      http.expectNone((r) => r.method !== 'GET' && r.url.includes('/product-links'));
+      await reloaded();
+    });
+
+    it('creating with a link PUTs it with the id returned by the create, after the product is saved', async () => {
+      await create('ADMIN');
+      await fill('Ajiaco');
+      await choose('#pf-article', '2');
+      await type('#pf-units', '250');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 20, name: 'Ajiaco' }, 201);
+
+      const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${LINKS_URL}/20`);
+      expect(put.request.body).toEqual({ inventoryItemId: 2, unitsPerSale: 250 });
+      expect($('app-product-form')).not.toBeNull(); // still open until the link is saved
+      await flush(put, { productId: 20, productName: 'Ajiaco', inventoryItemId: 2, inventoryItemName: 'Harina', unitsPerSale: 250 });
+      expect($('app-product-form')).toBeNull();
+      await reloaded();
+    });
+
+    it('validates units per sale (integer >= 1) only when an article is chosen, before sending anything', async () => {
+      await create('ADMIN');
+      await fill('Ajiaco');
+      await choose('#pf-article', '1');
+      for (const bad of ['0', '2.5', '', '-1', 'x', '1000001']) {
+        await type('#pf-units', bad);
+        await click('[data-testid="save-product"]');
+        expect(text('[data-testid="error-units"]'), `unidades ${bad}`).toBe(UNITS_PER_SALE_INVALID);
+      }
+      http.expectNone((r) => r.method === 'POST');
+
+      await choose('#pf-article', '');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST'), { ...BANDEJA, id: 21 }, 201);
+      await reloaded();
+    });
+
+    it('editing a linked product loads its link and sends nothing for it when unchanged', async () => {
+      await create('ADMIN');
+      await editSecond();
+      expect((document.querySelector('#pf-article') as HTMLSelectElement).value).toBe('1');
+      expect((document.querySelector('#pf-units') as HTMLInputElement).value).toBe('2');
+
+      await type('#pf-price', '7000');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'PATCH' && r.url === `${PRODUCTS_URL}/11`), { ...CAFE, price: 7000 });
+      http.expectNone((r) => r.method !== 'GET' && r.url.includes('/product-links'));
+      await reloaded();
+    });
+
+    it('changing the units PUTs the new link', async () => {
+      await create('ADMIN');
+      await editSecond();
+      await type('#pf-units', '3');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'PATCH'), CAFE);
+      const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${LINKS_URL}/11`);
+      expect(put.request.body).toEqual({ inventoryItemId: 1, unitsPerSale: 3 });
+      await flush(put, { ...CAFE_LINK, unitsPerSale: 3 });
+      await reloaded();
+    });
+
+    it('choosing "Sin vincular" on a linked product DELETEs the link', async () => {
+      await create('ADMIN');
+      await editSecond();
+      await choose('#pf-article', '');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'PATCH'), CAFE);
+      await flush(http.expectOne((r) => r.method === 'DELETE' && r.url === `${LINKS_URL}/11`), null, 204);
+      await reloaded();
+    });
+
+    it('a failed link keeps the saved product, tells the administrator and closes the form', async () => {
+      await create('ADMIN');
+      const error = vi.spyOn(toast, 'error');
+      await fill('Ajiaco');
+      await choose('#pf-article', '1');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 22 }, 201);
+      http
+        .expectOne((r) => r.method === 'PUT')
+        .flush({ status: 409, code: 'ITEM_INACTIVE', detail: 'El artículo está inactivo.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+
+      expect(error).toHaveBeenCalledWith('El producto se guardó, pero no su vinculación con el inventario. El artículo está inactivo.');
+      expect($('app-product-form')).toBeNull();
+      await reloaded();
+    });
+
+    it('an article deactivated after linking stays selectable when editing, so the link is not lost silently', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, [{ ...CAFE_LINK, inventoryItemId: 3, inventoryItemName: 'Vasos' }]);
+      await editSecond();
+      expect(optionsOf()).toEqual(['Sin vincular', 'Agua', 'Harina', 'Vasos (inactivo)']);
+      expect((document.querySelector('#pf-article') as HTMLSelectElement).value).toBe('3');
     });
   });
 

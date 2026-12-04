@@ -9,6 +9,7 @@ describe('routes', () => {
     expect(child('inicio')?.title).toBe('Inicio · Monguí');
     expect(child('menu')?.title).toBe('Menú · Monguí');
     expect(child('mesas')?.title).toBe('Mesas · Monguí');
+    expect(child('inventario')?.title).toBe('Inventario · Monguí');
     expect(child('mesas/hoja-qr')?.title).toBe('Hoja de QR · Monguí');
     expect(child('usuarios')?.title).toBe('Usuarios · Monguí');
   });
@@ -18,6 +19,7 @@ describe('routes', () => {
     expect(child('inicio')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
     expect(child('menu')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
     expect(child('mesas')?.data?.['roles']).toEqual(['ADMIN', 'WAITER', 'CASHIER']);
+    expect(child('inventario')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('mesas/hoja-qr')?.data?.['roles']).toEqual(['ADMIN']);
   });
 });

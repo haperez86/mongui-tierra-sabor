@@ -90,6 +90,64 @@ test.describe('/menu products (ADMIN)', () => {
     await page.getByTestId('toggle-product').first().click();
     await expect(page.getByTestId('product-status').first()).toHaveText('Retirado');
   });
+
+  test('every product says whether the inventory controls it, without breaking the layout', async ({ page }, testInfo) => {
+    await openMenu(page, 'ADMIN');
+    await expect(page.getByTestId('product-link')).toHaveText([
+      'No controlado',
+      'Controlado: Café de origen (×1)',
+      'No controlado',
+      'No controlado',
+    ]);
+    await expectNoHorizontalOverflow(page, 'menu control pills');
+    await expectTouchTargets(page, 'menu control pills');
+    await snap(page, testInfo, 'menu-products-linked');
+  });
+
+  test('the product dialog links an article with units per sale, and unlinking leaves it "No controlado"', async ({ page }, testInfo) => {
+    await openMenu(page, 'ADMIN');
+    await page.getByTestId('new-product').click();
+    const dialog = page.getByRole('dialog', { name: 'Nuevo producto' });
+    const article = dialog.getByTestId('link-article');
+    // Only active articles are offered, plus "Sin vincular".
+    await expect(article.locator('option')).toHaveText([
+      'Sin vincular',
+      'Café de origen',
+      'Harina de trigo para panadería',
+      'Agua con gas',
+      'Leche entera',
+    ]);
+    await expect(dialog.getByTestId('link-units')).toHaveCount(0);
+
+    await article.selectOption({ label: 'Harina de trigo para panadería' });
+    await expect(dialog.getByLabel('Unidades por venta (g) *')).toHaveValue('1');
+    await expectNoHorizontalOverflow(page, 'product dialog with link');
+    await expectTouchTargets(page, 'product dialog with link');
+    await snap(page, testInfo, 'menu-product-dialog-link', false);
+
+    await dialog.getByLabel('Nombre *').fill('Pan de la casa');
+    await dialog.getByLabel('Categoría *').selectOption({ label: 'Bebidas' });
+    await dialog.getByLabel('Precio (COP) *').fill('3500');
+    await dialog.getByTestId('link-units').fill('0');
+    await dialog.getByTestId('save-product').click();
+    await expect(dialog.getByTestId('error-units')).toBeVisible();
+    await dialog.getByTestId('link-units').fill('250');
+    await dialog.getByTestId('save-product').click();
+    await expect(dialog).toBeHidden();
+    const created = page.getByTestId('product-row').filter({ hasText: 'Pan de la casa' });
+    await expect(created.getByTestId('product-link')).toHaveText('Controlado: Harina de trigo para panadería (×250)');
+
+    // Unlink the pre-linked product: it becomes "No controlado".
+    const cafe = page.getByTestId('product-row').filter({ hasText: 'Café de origen' });
+    await cafe.getByTestId('edit-product').click();
+    const edit = page.getByRole('dialog', { name: 'Editar producto' });
+    await expect(edit.getByTestId('link-article').locator('option:checked')).toHaveText('Café de origen');
+    await expect(edit.getByTestId('link-units')).toHaveValue('1');
+    await edit.getByTestId('link-article').selectOption({ label: 'Sin vincular' });
+    await edit.getByTestId('save-product').click();
+    await expect(edit).toBeHidden();
+    await expect(cafe.getByTestId('product-link')).toHaveText('No controlado');
+  });
 });
 
 test.describe('/menu categories (ADMIN)', () => {
@@ -144,8 +202,21 @@ test.describe('/menu by profile', () => {
     await snap(page, testInfo, 'menu-waiter');
   });
 
+  test('non-administrators never request inventory data nor see the control pills', async ({ page }) => {
+    const inventoryCalls: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/inventory')) inventoryCalls.push(request.url());
+    });
+    await openMenu(page, 'WAITER');
+    await expect(page.getByTestId('product-link')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('product-row').first()).toBeVisible();
+    expect(inventoryCalls).toEqual([]);
+  });
+
   test('KITCHEN gets no prices: no amount and no price column on screen', async ({ page }, testInfo) => {
     await openMenu(page, 'KITCHEN');
+    await expect(page.getByTestId('product-link')).toHaveCount(0);
     await expect(page.getByTestId('product-row')).toHaveCount(2);
     await expect(page.getByTestId('product-price')).toHaveCount(0);
     await expect(page.getByRole('columnheader', { name: 'Precio' })).toHaveCount(0);

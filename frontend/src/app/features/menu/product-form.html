@@ -57,6 +57,37 @@
         <p class="field-error" data-testid="error-description">{{ error }}</p>
       }
     </div>
+
+    <fieldset class="link-group" data-testid="inventory-section">
+      <legend>Inventario (opcional)</legend>
+      <p class="muted">Vincula el producto a un artículo para saber cuántas unidades se descuentan por venta.</p>
+      <div class="field">
+        <label for="pf-article">Artículo</label>
+        <select id="pf-article" data-testid="link-article" [formField]="productForm.inventoryItemId">
+          <option value="">Sin vincular</option>
+          @for (a of articleOptions(); track a.id) {
+            <option [value]="a.id">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+          }
+        </select>
+      </div>
+      @if (model().inventoryItemId) {
+        <div class="field">
+          <label for="pf-units">Unidades por venta ({{ selectedUnit() }}) *</label>
+          <input
+            id="pf-units"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            data-testid="link-units"
+            [formField]="productForm.unitsPerSale"
+            [attr.aria-invalid]="!!errorOf(productForm.unitsPerSale)"
+          />
+          @if (errorOf(productForm.unitsPerSale); as error) {
+            <p class="field-error" data-testid="error-units">{{ error }}</p>
+          }
+        </div>
+      }
+    </fieldset>
   </form>
 
   <div dialogActions>
