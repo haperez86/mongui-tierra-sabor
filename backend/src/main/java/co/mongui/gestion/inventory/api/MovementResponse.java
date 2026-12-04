@@ -1,17 +1,28 @@
 package co.mongui.gestion.inventory.api;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import co.mongui.gestion.inventory.application.InventoryService;
+import co.mongui.gestion.inventory.domain.MovementType;
 
-/** Movimiento del historial: cantidad con signo, existencia resultante, motivo, quién y cuándo. */
+/**
+ * Movimiento del historial: cantidad con signo, existencia resultante, motivo (catálogo y texto), lo que el usuario
+ * tecleó y quién y cuándo. En un conteo físico (ADJUSTMENT) agrega {@code expectedBefore}, {@code counted} y
+ * {@code difference}; en los demás tipos esos tres son nulos.
+ */
 public record MovementResponse(Long id, Long itemId, String itemName, String type, long quantityChange,
-        long quantityAfter, String reason, Long userId, String userName, Instant createdAt) {
+        long quantityAfter, String reasonCode, String reason, BigDecimal inputQuantity, String inputLabel,
+        Long expectedBefore, Long counted, Long difference, Long userId, String userName, Instant createdAt) {
 
     public static MovementResponse from(InventoryService.MovementView view) {
         var m = view.movement();
+        boolean count = m.getType() == MovementType.ADJUSTMENT;
         return new MovementResponse(m.getId(), m.getItem().getId(), m.getItem().getName(), m.getType().name(),
-                m.getQuantityChange(), m.getQuantityAfter(), m.getReason(), m.getUserId(), view.userName(),
-                m.getCreatedAt());
+                m.getQuantityChange(), m.getQuantityAfter(), m.getReasonCode().name(), m.getReason(),
+                m.getInputQuantity(), m.getInputLabel(),
+                count ? m.getQuantityAfter() - m.getQuantityChange() : null,
+                count ? m.getQuantityAfter() : null, count ? m.getQuantityChange() : null, m.getUserId(),
+                view.userName(), m.getCreatedAt());
     }
 }

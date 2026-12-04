@@ -24,6 +24,16 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, Lo
     @Query("select i from InventoryItem i order by lower(i.name), i.id")
     List<InventoryItem> findAllOrdered();
 
+    /**
+     * Artículos activos con mínimo definido y existencia en o bajo ese mínimo: primero los agotados, luego por nombre.
+     */
+    @Query("""
+            select i from InventoryItem i
+            where i.active = true and i.minStock is not null and i.quantityOnHand <= i.minStock
+            order by case when i.quantityOnHand = 0 then 0 else 1 end, lower(i.name), i.id
+            """)
+    List<InventoryItem> findAlerts();
+
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);

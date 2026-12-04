@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { FieldTree, FormField, form, maxLength, submit, validate } from '@angular/forms/signals';
+import { FieldTree, FormField, disabled, form, maxLength, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Dialog } from '../../shared/dialog/dialog';
@@ -14,12 +14,19 @@ import {
   MAX_PRODUCT_NAME,
   Product,
   ProductKind,
+  STOCK_MODE_LABELS,
+  StockMode,
 } from './menu.model';
 import { MenuService } from './menu.service';
 
 export const PRODUCT_NAME_REQUIRED = 'El nombre del producto es obligatorio.';
 export const CATEGORY_REQUIRED = 'Selecciona la categoría.';
 export const UNITS_PER_SALE_INVALID = `Las unidades por venta deben ser un entero entre 1 y ${MAX_MOVEMENT}.`;
+export const ARTICLE_REQUIRED = 'Selecciona el artículo que controla este producto.';
+export const RECIPE_FIRST =
+  'Este producto tiene receta: quítala primero (elige "Sin control" y guarda) para vincular un artículo.';
+export const LINK_FIRST =
+  'Este producto está vinculado a un artículo: quita primero el vínculo (elige "Sin control" y guarda) para usar una receta.';
 export const PRICE_INVALID = 'El precio debe ser un número entero mayor que 0, en pesos y sin puntos.';
 
 const PRICE_PATTERN = /^[1-9]\d{0,8}$/;
@@ -31,6 +38,8 @@ interface ProductModel {
   categoryId: string;
   price: string;
   kind: ProductKind;
+  /** How the inventory controls the product. */
+  mode: StockMode;
   /** Linked article id as text; empty means "Sin vincular". */
   inventoryItemId: string;
   unitsPerSale: string;
@@ -59,9 +68,14 @@ export class ProductForm implements OnInit {
   readonly articles = input<readonly Article[]>([]);
   /** Current link of the product being edited, if any. */
   readonly link = input<ProductLink | null>(null);
+  /** Real stock mode of the product being edited (`null` = not known yet or not readable). */
+  readonly stockMode = input<StockMode | null>(null);
   readonly saved = output<Product>();
+  /** The administrator chose "Receta" for a product that had none: the panel opens the recipe editor next. */
+  readonly recipeRequested = output<Product>();
   readonly closed = output<void>();
 
+  protected readonly modes = Object.entries(STOCK_MODE_LABELS) as [StockMode, string][];
   protected readonly kinds = Object.entries(KIND_LABELS) as [ProductKind, string][];
   /** Active categories; when editing, the product's own category stays selectable even if it is inactive. */
   protected readonly options = computed(() => {
@@ -80,9 +94,14 @@ export class ProductForm implements OnInit {
     categoryId: '',
     price: '',
     kind: 'DISH',
+    mode: 'NONE',
     inventoryItemId: '',
     unitsPerSale: '1',
   });
+  /** Mode the product has now: a switch between ITEM and RECIPE must go through "Sin control" first (409 MODE_CONFLICT). */
+  readonly #initialMode = computed<StockMode>(() => this.stockMode() ?? 'NONE');
+  /** Editing a product whose real mode is unknown: the selector is disabled and the mode is never touched. */
+  protected readonly modeUnknown = computed(() => this.product() !== null && this.stockMode() === null);
   protected readonly selectedArticle = computed(() =>
     this.articles().find((a) => String(a.id) === this.model().inventoryItemId),
   );
@@ -100,8 +119,19 @@ export class ProductForm implements OnInit {
         ? undefined
         : { kind: 'price', message: PRICE_INVALID },
     );
+    disabled(p.mode, () => this.modeUnknown());
+    validate(p.mode, ({ value }) => {
+      const initial = this.#initialMode();
+      if (initial === 'RECIPE' && value() === 'ITEM') {
+        return { kind: 'mode', message: RECIPE_FIRST };
+      }
+      return initial === 'ITEM' && value() === 'RECIPE' ? { kind: 'mode', message: LINK_FIRST } : undefined;
+    });
+    validate(p.inventoryItemId, ({ value, valueOf }) =>
+      valueOf(p.mode) === 'ITEM' && !value() ? { kind: 'article', message: ARTICLE_REQUIRED } : undefined,
+    );
     validate(p.unitsPerSale, ({ value, valueOf }) =>
-      !valueOf(p.inventoryItemId) || (UNITS_PATTERN.test(value().trim()) && Number(value().trim()) <= MAX_MOVEMENT)
+      valueOf(p.mode) !== 'ITEM' || (UNITS_PATTERN.test(value().trim()) && Number(value().trim()) <= MAX_MOVEMENT)
         ? undefined
         : { kind: 'unitsPerSale', message: UNITS_PER_SALE_INVALID },
     );
@@ -117,6 +147,7 @@ export class ProductForm implements OnInit {
         categoryId: String(product.categoryId),
         price: product.price === undefined ? '' : String(product.price),
         kind: product.kind,
+        mode: this.#initialMode(),
         inventoryItemId: link ? String(link.inventoryItemId) : '',
         unitsPerSale: link ? String(link.unitsPerSale) : '1',
       });
@@ -148,8 +179,11 @@ export class ProductForm implements OnInit {
         const product = current
           ? await this.#service.updateProduct(current.id, body)
           : await this.#service.createProduct(body);
-        await this.#syncLink(product.id);
+        await this.#syncMode(product.id);
         this.saved.emit(product);
+        if (m.mode === 'RECIPE' && this.#initialMode() !== 'RECIPE') {
+          this.recipeRequested.emit(product);
+        }
         return undefined;
       } catch (e) {
         const mapped = serverFieldErrors(
@@ -175,15 +209,24 @@ export class ProductForm implements OnInit {
   }
 
   /**
-   * Creates, changes or removes the inventory link once the product exists. A failure here does not undo the saved
-   * product: it is reported and the administrator can edit the link again.
+   * Applies the chosen stock mode once the product exists: links, changes or removes the article link, or removes
+   * the recipe ("Receta" itself is defined in the recipe editor). A failure here does not undo the saved product:
+   * it is reported and the administrator can edit it again.
    */
-  async #syncLink(productId: number): Promise<void> {
+  async #syncMode(productId: number): Promise<void> {
+    if (this.modeUnknown()) {
+      return;
+    }
     const m = this.model();
     const current = this.link();
     try {
-      if (!m.inventoryItemId) {
-        if (current) {
+      if (m.mode === 'RECIPE') {
+        return;
+      }
+      if (m.mode === 'NONE') {
+        if (this.#initialMode() === 'RECIPE') {
+          await this.#inventory.deleteRecipe(productId);
+        } else if (current) {
           await this.#inventory.unlink(productId);
         }
         return;

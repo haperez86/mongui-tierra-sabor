@@ -5,16 +5,18 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { normalize } from '../menu/products-panel';
 import { ArticleForm } from './article-form';
 import { HistoryDialog } from './history-dialog';
+import { PresentationsDialog } from './presentations-dialog';
 import {
   Article,
   ITEM_TYPE_LABELS,
   ItemType,
   STATUS_LABELS,
+  StockAlert,
   StockStatus,
+  formatQuantity,
   stockStatus,
-  unitLabel,
 } from './inventory.model';
-import { ITEMS_URL, InventoryService } from './inventory.service';
+import { ALERTS_URL, ITEMS_URL, InventoryService } from './inventory.service';
 import { MovementForm } from './movement-form';
 
 export type StateFilter = 'all' | 'active' | 'inactive' | 'out';
@@ -31,7 +33,7 @@ const STATUS_CSS: Record<StockStatus, string> = {
  */
 @Component({
   selector: 'app-inventory-page',
-  imports: [MovementForm, ArticleForm, HistoryDialog],
+  imports: [MovementForm, ArticleForm, HistoryDialog, PresentationsDialog],
   templateUrl: './inventory-page.html',
   styleUrl: './inventory-page.scss',
 })
@@ -41,6 +43,8 @@ export class InventoryPage {
 
   protected readonly items = httpResource<Article[]>(() => ITEMS_URL);
   protected readonly all = computed(() => (this.items.hasValue() ? this.items.value() : []));
+  protected readonly alertsResource = httpResource<StockAlert[]>(() => ALERTS_URL);
+  protected readonly alerts = computed(() => (this.alertsResource.hasValue() ? this.alertsResource.value() : []));
 
   protected readonly itemTypes = Object.entries(ITEM_TYPE_LABELS) as [ItemType, string][];
   protected readonly typeLabels = ITEM_TYPE_LABELS;
@@ -51,6 +55,7 @@ export class InventoryPage {
   protected readonly editing = signal<Article | null>(null);
   protected readonly moving = signal<Article | null>(null);
   protected readonly viewing = signal<Article | null>(null);
+  protected readonly packaging = signal<Article | null>(null);
   protected readonly busyId = signal<number | null>(null);
 
   protected readonly stats = computed(() => {
@@ -80,8 +85,17 @@ export class InventoryPage {
     return { label: STATUS_LABELS[status], css: STATUS_CSS[status] };
   }
 
-  protected unitOf(article: Article): string {
-    return unitLabel(article);
+  protected format(article: Pick<Article, 'unitType' | 'unit'>, base: number): string {
+    return formatQuantity(base, article);
+  }
+
+  protected levelLabel(level: StockAlert['level']): string {
+    return level === 'OUT' ? 'Agotado' : 'Stock bajo';
+  }
+
+  protected reloadAll(): void {
+    this.items.reload();
+    this.alertsResource.reload();
   }
 
   protected usageOf(article: Article): string {
@@ -92,19 +106,19 @@ export class InventoryPage {
   protected onCreated(article: Article): void {
     this.creating.set(false);
     this.#toast.success(`Artículo ${article.name} creado.`);
-    this.items.reload();
+    this.reloadAll();
   }
 
   protected onEdited(article: Article): void {
     this.editing.set(null);
     this.#toast.success(`Artículo ${article.name} actualizado.`);
-    this.items.reload();
+    this.reloadAll();
   }
 
   protected onMoved(article: Article): void {
     this.moving.set(null);
     this.#toast.success(`Movimiento de ${article.name} registrado.`);
-    this.items.reload();
+    this.reloadAll();
   }
 
   protected async toggleActive(article: Article): Promise<void> {
@@ -114,7 +128,7 @@ export class InventoryPage {
       this.#toast.success(
         `${updated.name} ${updated.active ? 'está activo de nuevo' : 'quedó inactivo: solo admite ajustes'}.`,
       );
-      this.items.reload();
+      this.reloadAll();
     } catch (e) {
       this.#toast.error(problemMessage(e, 'No se pudo cambiar el estado del artículo.'));
     } finally {

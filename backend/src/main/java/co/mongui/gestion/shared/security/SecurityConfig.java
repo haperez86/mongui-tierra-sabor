@@ -50,6 +50,9 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/tables/resolve").hasRole("WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables").hasAnyRole("ADMIN", "WAITER", "CASHIER")
                         .requestMatchers("/api/v1/tables", "/api/v1/tables/**").hasRole("ADMIN")
+                        // Disponibilidad del menú (sin cantidades): los cuatro perfiles. El inventario es del ADMIN.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/menu/availability")
+                                .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")
                         .requestMatchers("/api/v1/inventory", "/api/v1/inventory/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth

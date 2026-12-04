@@ -5,12 +5,12 @@ import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CATEGORY_NAME_REQUIRED } from './category-form';
-import { Article, ProductLink } from '../inventory/inventory.model';
-import { ITEMS_URL, LINKS_URL } from '../inventory/inventory.service';
-import { Category, Product } from './menu.model';
-import { CATEGORIES_URL, PRODUCTS_URL } from './menu.service';
+import { Article, DEFAULT_UNITS, ProductLink, Recipe } from '../inventory/inventory.model';
+import { AVAILABILITY_URL, ITEMS_URL, LINKS_URL, PRODUCT_MODES_URL, RECIPES_URL, UNITS_URL } from '../inventory/inventory.service';
+import { Category, Product, ProductAvailability } from './menu.model';
+import { CATEGORIES_URL, MENU_AVAILABILITY_URL, PRODUCTS_URL } from './menu.service';
 import { MenuPage } from './menu-page';
-import { CATEGORY_REQUIRED, PRICE_INVALID, PRODUCT_NAME_REQUIRED, UNITS_PER_SALE_INVALID } from './product-form';
+import { ARTICLE_REQUIRED, CATEGORY_REQUIRED, LINK_FIRST, PRICE_INVALID, PRODUCT_NAME_REQUIRED, RECIPE_FIRST, UNITS_PER_SALE_INVALID } from './product-form';
 import { normalize } from './products-panel';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -50,6 +50,15 @@ describe('MenuPage', () => {
   let fixture: ComponentFixture<MenuPage>;
   let root: HTMLElement;
   let toast: ToastService;
+  let availabilityAfter: ProductAvailability[] = [];
+
+  /** Real mode per product as the server reports it: the availability entry, else the link, else NONE. */
+  function modesFrom(products: Product[], availability: ProductAvailability[], links: ProductLink[]) {
+    return products.map((p) => ({
+      productId: p.id,
+      stockMode: availability.find((a) => a.productId === p.id)?.stockMode ?? (links.some((l) => l.productId === p.id) ? 'ITEM' : 'NONE'),
+    }));
+  }
 
   async function create(
     role: Role,
@@ -57,6 +66,8 @@ describe('MenuPage', () => {
     products: Product[] = PRODUCTS,
     articles: Article[] = ARTICLES,
     links: ProductLink[] = LINKS,
+    availability: ProductAvailability[] = [],
+    modes: object[] = modesFrom(products, availability, links),
   ): Promise<void> {
     storeTestSession(role);
     fixture = TestBed.createComponent(MenuPage);
@@ -67,9 +78,12 @@ describe('MenuPage', () => {
     if (role === 'ADMIN') {
       http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(articles);
       http.expectOne((r) => r.method === 'GET' && r.url === LINKS_URL).flush(links);
+      http.expectOne((r) => r.method === 'GET' && r.url === AVAILABILITY_URL).flush(availability);
+      http.expectOne((r) => r.method === 'GET' && r.url === PRODUCT_MODES_URL).flush(modes);
     } else {
-      // Only the administrator reads the inventory.
+      // Only the administrator reads the inventory; the staff reads availability without quantities.
       http.expectNone((r) => r.url.includes('/inventory'));
+      http.expectOne((r) => r.method === 'GET' && r.url === MENU_AVAILABILITY_URL).flush(availability);
     }
     await settle();
     await fixture.whenStable();
@@ -85,6 +99,9 @@ describe('MenuPage', () => {
     http.expectOne((r) => r.method === 'GET' && r.url === PRODUCTS_URL).flush(products);
     http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(articles);
     http.expectOne((r) => r.method === 'GET' && r.url === LINKS_URL).flush(links);
+    // The products panel reloads its availability too (it is not on screen while the categories tab is).
+    http.match((r) => r.method === 'GET' && r.url === AVAILABILITY_URL).forEach((r) => r.flush(availabilityAfter));
+    http.match((r) => r.method === 'GET' && r.url === PRODUCT_MODES_URL).forEach((r) => r.flush(modesFrom(products, availabilityAfter, links)));
     await settle();
     await fixture.whenStable();
   }
@@ -126,6 +143,7 @@ describe('MenuPage', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
+    availabilityAfter = [];
   });
 
   afterEach(() => {
@@ -380,12 +398,15 @@ describe('MenuPage', () => {
       ]);
     });
 
-    it('offers "Sin vincular" and the active articles only, and asks for units per sale once one is chosen', async () => {
+    it('offers the three modes, the active articles only in "Un artículo", and asks for units per sale', async () => {
       await create('ADMIN');
       await click('[data-testid="new-product"]');
-      expect(optionsOf()).toEqual(['Sin vincular', 'Agua', 'Harina']);
+      expect(document.querySelector('#pf-article')).toBeNull();
+      expect((document.querySelector('#pf-mode') as HTMLSelectElement).value).toBe('NONE');
+      expect(Array.from(document.querySelectorAll('#pf-mode option')).map((o) => o.textContent?.trim())).toEqual(['Sin control', 'Un artículo', 'Receta']);
+      await choose('#pf-mode', 'ITEM');
+      expect(optionsOf()).toEqual(['Selecciona…', 'Agua', 'Harina']);
       expect((document.querySelector('#pf-article') as HTMLSelectElement).value).toBe('');
-      expect(document.querySelector('#pf-units')).toBeNull();
 
       await choose('#pf-article', '2');
       expect(document.querySelector('label[for="pf-units"]')?.textContent?.trim()).toBe('Unidades por venta (g) *');
@@ -406,6 +427,7 @@ describe('MenuPage', () => {
     it('creating with a link PUTs it with the id returned by the create, after the product is saved', async () => {
       await create('ADMIN');
       await fill('Ajiaco');
+      await choose('#pf-mode', 'ITEM');
       await choose('#pf-article', '2');
       await type('#pf-units', '250');
       await click('[data-testid="save-product"]');
@@ -422,6 +444,9 @@ describe('MenuPage', () => {
     it('validates units per sale (integer >= 1) only when an article is chosen, before sending anything', async () => {
       await create('ADMIN');
       await fill('Ajiaco');
+      await choose('#pf-mode', 'ITEM');
+      await click('[data-testid="save-product"]');
+      expect(text('[data-testid="error-article"]')).toBe(ARTICLE_REQUIRED);
       await choose('#pf-article', '1');
       for (const bad of ['0', '2.5', '', '-1', 'x', '1000001']) {
         await type('#pf-units', bad);
@@ -430,7 +455,7 @@ describe('MenuPage', () => {
       }
       http.expectNone((r) => r.method === 'POST');
 
-      await choose('#pf-article', '');
+      await choose('#pf-mode', 'NONE');
       await click('[data-testid="save-product"]');
       await flush(http.expectOne((r) => r.method === 'POST'), { ...BANDEJA, id: 21 }, 201);
       await reloaded();
@@ -461,10 +486,10 @@ describe('MenuPage', () => {
       await reloaded();
     });
 
-    it('choosing "Sin vincular" on a linked product DELETEs the link', async () => {
+    it('choosing "Sin control" on a linked product DELETEs the link', async () => {
       await create('ADMIN');
       await editSecond();
-      await choose('#pf-article', '');
+      await choose('#pf-mode', 'NONE');
       await click('[data-testid="save-product"]');
       await flush(http.expectOne((r) => r.method === 'PATCH'), CAFE);
       await flush(http.expectOne((r) => r.method === 'DELETE' && r.url === `${LINKS_URL}/11`), null, 204);
@@ -475,6 +500,7 @@ describe('MenuPage', () => {
       await create('ADMIN');
       const error = vi.spyOn(toast, 'error');
       await fill('Ajiaco');
+      await choose('#pf-mode', 'ITEM');
       await choose('#pf-article', '1');
       await click('[data-testid="save-product"]');
       await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 22 }, 201);
@@ -492,8 +518,229 @@ describe('MenuPage', () => {
     it('an article deactivated after linking stays selectable when editing, so the link is not lost silently', async () => {
       await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, [{ ...CAFE_LINK, inventoryItemId: 3, inventoryItemName: 'Vasos' }]);
       await editSecond();
-      expect(optionsOf()).toEqual(['Sin vincular', 'Agua', 'Harina', 'Vasos (inactivo)']);
+      expect(optionsOf()).toEqual(['Selecciona…', 'Agua', 'Harina', 'Vasos (inactivo)']);
       expect((document.querySelector('#pf-article') as HTMLSelectElement).value).toBe('3');
+    });
+  });
+
+  describe('stock mode, recipes and availability (administrator)', () => {
+    const RECIPE_CAFE: Recipe = {
+      productId: 10,
+      productName: 'Bandeja paisa',
+      lines: [{ inventoryItemId: 2, itemName: 'Harina', unitType: 'GRAM', unit: 'g', quantity: 250, itemActive: true }],
+    };
+    const AVAILABILITY: ProductAvailability[] = [
+      { productId: 10, productName: 'Bandeja paisa', stockMode: 'RECIPE', portions: 0, available: false, reason: 'OUT_OF_STOCK', limitingItem: { itemId: 2, name: 'Harina' } },
+      { productId: 11, productName: 'Café de origen', stockMode: 'ITEM', portions: 6, available: true, reason: null, limitingItem: { itemId: 1, name: 'Agua' } },
+      { productId: 12, productName: 'Sancocho', stockMode: 'RECIPE', portions: 0, available: false, reason: 'ITEM_INACTIVE', limitingItem: { itemId: 3, name: 'Vasos' } },
+      { productId: 13, productName: 'Postre viejo', stockMode: 'NONE', portions: null, available: true, reason: null },
+    ];
+    const flush = async (r: ReturnType<HttpTestingController['expectOne']>, body: object | null, status = 200) => {
+      r.flush(body, { status, statusText: status === 204 ? 'No Content' : 'OK' });
+      await settle();
+      fixture.detectChanges();
+    };
+    const answerUnits = () => http.match((r) => r.method === 'GET' && r.url === UNITS_URL).forEach((r) => r.flush(DEFAULT_UNITS));
+
+    it('shows availability badges and, for the administrator, the portions and the limiting article', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, AVAILABILITY);
+      expect(all('[data-testid="product-unavailable"]').map((e) => e.textContent?.trim())).toEqual(['Agotado', 'Artículo inactivo']);
+      expect(all('[data-testid="product-portions"]').map((e) => e.textContent?.trim())).toEqual([
+        '0 porciones · limita: Harina',
+        '6 porciones · limita: Agua',
+        '0 porciones · artículo inactivo · limita: Vasos',
+      ]);
+      expect(all('[data-testid="product-link"]').map((e) => e.textContent?.trim())).toEqual([
+        'Receta',
+        'Controlado: Agua (×2)',
+        'Receta',
+        'No controlado',
+      ]);
+    });
+
+    it('the staff sees only "Agotado" / "Artículo inactivo", never quantities or pills', async () => {
+      const staff: ProductAvailability[] = [
+        { productId: 10, available: false, reason: 'OUT_OF_STOCK' },
+        { productId: 11, available: false, reason: 'ITEM_INACTIVE' },
+        { productId: 13, available: true, reason: null },
+      ];
+      await create('WAITER', CATEGORIES, [BANDEJA, CAFE, HUERFANO], ARTICLES, LINKS, staff);
+      expect(all('[data-testid="product-unavailable"]').map((e) => e.textContent?.trim())).toEqual(['Agotado', 'Artículo inactivo']);
+      expect($('[data-testid="product-portions"]')).toBeNull();
+      expect($('[data-testid="product-link"]')).toBeNull();
+    });
+
+    it('a product with a recipe cannot go straight to "Un artículo" (the recipe must be removed first)', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, AVAILABILITY);
+      (all('[data-testid="edit-product"]')[0] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      expect((document.querySelector('#pf-mode') as HTMLSelectElement).value).toBe('RECIPE');
+      await choose('#pf-mode', 'ITEM');
+      await choose('#pf-article', '1');
+      await click('[data-testid="save-product"]');
+      expect(text('[data-testid="error-mode"]')).toBe(RECIPE_FIRST);
+      http.expectNone((r) => r.method !== 'GET');
+    });
+
+    it('a product linked to an article cannot go straight to "Receta"', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, AVAILABILITY);
+      (all('[data-testid="edit-product"]')[1] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      await choose('#pf-mode', 'RECIPE');
+      await click('[data-testid="save-product"]');
+      expect(text('[data-testid="error-mode"]')).toBe(LINK_FIRST);
+      http.expectNone((r) => r.method !== 'GET');
+    });
+
+    it('choosing "Sin control" on a product with a recipe removes the recipe', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, AVAILABILITY);
+      (all('[data-testid="edit-product"]')[0] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      await choose('#pf-mode', 'NONE');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'PATCH' && r.url === `${PRODUCTS_URL}/10`), BANDEJA);
+      await flush(http.expectOne((r) => r.method === 'DELETE' && r.url === `${RECIPES_URL}/10`), null, 204);
+      http.expectNone((r) => r.method === 'DELETE' && r.url.includes('/product-links'));
+      await reloaded();
+    });
+
+    it('H1 a retired RECIPE product shows its real mode (from the mode list) and keeps the existing conflict rules', async () => {
+      // Not published: it has no availability entry, but the mode list knows it is a recipe.
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, [], [{ productId: 10, stockMode: 'RECIPE' }]);
+      (all('[data-testid="edit-product"]')[0] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      expect($('[data-testid="mode-unknown"]')).toBeNull();
+      expect(($('#pf-mode') as HTMLSelectElement).value).toBe('RECIPE');
+      await choose('#pf-mode', 'ITEM');
+      await click('[data-testid="save-product"]');
+      expect(text('[data-testid="error-mode"]')).toBe(RECIPE_FIRST);
+      http.expectNone((r) => r.method !== 'GET');
+    });
+
+    it('H1 when the real mode is unknown the selector is disabled and saving never touches the recipe or the link', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, [], []);
+      expect(text('[data-testid="product-link"]')).toBe('Modo desconocido');
+      (all('[data-testid="edit-product"]')[0] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      expect(($('#pf-mode') as HTMLSelectElement).disabled).toBe(true);
+      expect(text('[data-testid="mode-unknown"]')).toContain('No se pudo determinar el modo de control');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'PATCH' && r.url === `${PRODUCTS_URL}/10`), BANDEJA);
+      http.expectNone((r) => r.method !== 'GET');
+      await reloaded();
+    });
+
+    it('a MODE_CONFLICT from the server is explained and the saved product is kept', async () => {
+      await create('ADMIN');
+      const error = vi.spyOn(toast, 'error');
+      await click('[data-testid="new-product"]');
+      await type('#pf-name', 'Ajiaco');
+      await choose('#pf-category', '1');
+      await type('#pf-price', '28000');
+      await choose('#pf-mode', 'ITEM');
+      await choose('#pf-article', '1');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 30 }, 201);
+      http
+        .expectOne((r) => r.method === 'PUT' && r.url === `${LINKS_URL}/30`)
+        .flush({ status: 409, code: 'MODE_CONFLICT', detail: 'El producto tiene receta: quítala primero.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+      expect(error).toHaveBeenCalledWith('El producto se guardó, pero no su vinculación con el inventario. El producto tiene receta: quítala primero.');
+      await reloaded();
+    });
+
+    it('choosing "Receta" on a new product saves it and opens the recipe editor', async () => {
+      await create('ADMIN');
+      await click('[data-testid="new-product"]');
+      await type('#pf-name', 'Ajiaco');
+      await choose('#pf-category', '1');
+      await type('#pf-price', '28000');
+      await choose('#pf-mode', 'RECIPE');
+      expect(text('[data-testid="recipe-note"]')).toContain('Guarda el producto');
+      await click('[data-testid="save-product"]');
+      await flush(http.expectOne((r) => r.method === 'POST' && r.url === PRODUCTS_URL), { ...BANDEJA, id: 31, name: 'Ajiaco' }, 201);
+      http.expectNone((r) => r.method !== 'GET');
+      await reloaded();
+      expect($('app-product-form')).toBeNull();
+      await flush(http.expectOne((r) => r.method === 'GET' && r.url === `${RECIPES_URL}/31`), { status: 404, detail: 'Sin receta' }, 404);
+      answerUnits();
+      expect(document.querySelector('[role="dialog"] h2')?.textContent).toContain('Receta · Ajiaco');
+    });
+
+    it('the recipe editor creates a recipe: distinct active articles, quantities with unit, PUT of the whole list', async () => {
+      await create('ADMIN');
+      await click('[data-testid="edit-recipe"]');
+      await flush(http.expectOne((r) => r.method === 'GET' && r.url === `${RECIPES_URL}/10`), { status: 404, detail: 'Sin receta' }, 404);
+      answerUnits();
+      fixture.detectChanges();
+      const items = () => Array.from(document.querySelectorAll('[data-testid="recipe-item"]')) as HTMLSelectElement[];
+      expect(Array.from(items()[0].options).map((o) => o.textContent?.trim())).toEqual(['Selecciona…', 'Agua', 'Harina']);
+
+      await click('[data-testid="save-recipe"]');
+      expect(text('[data-testid="recipe-error"]')).toBe('Elige el artículo de cada ingrediente.');
+      http.expectNone((r) => r.method === 'PUT');
+
+      items()[0].value = '2';
+      items()[0].dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      fixture.detectChanges();
+      const units = Array.from(document.querySelectorAll('[data-testid="recipe-unit"] option')).map((o) => o.textContent?.trim());
+      expect(units).toEqual(['g', 'kg', 'lb']);
+      const qty = document.querySelector('[data-testid="recipe-quantity"]') as HTMLInputElement;
+      qty.value = '0,25';
+      qty.dispatchEvent(new Event('input'));
+      const unit = document.querySelector('[data-testid="recipe-unit"]') as HTMLSelectElement;
+      unit.value = 'KG';
+      unit.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      fixture.detectChanges();
+      await click('[data-testid="save-recipe"]');
+      const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${RECIPES_URL}/10`);
+      expect(put.request.body).toEqual({ lines: [{ inventoryItemId: 2, quantity: 0.25, unit: 'KG' }] });
+      await flush(put, RECIPE_CAFE);
+      await reloaded();
+      expect($('app-recipe-dialog')).toBeNull();
+    });
+
+    it('editing an existing recipe loads it, refuses a repeated article and shows MODE_CONFLICT from the server', async () => {
+      await create('ADMIN', CATEGORIES, PRODUCTS, ARTICLES, LINKS, AVAILABILITY);
+      await click('[data-testid="edit-recipe"]');
+      await flush(http.expectOne((r) => r.method === 'GET' && r.url === `${RECIPES_URL}/10`), RECIPE_CAFE);
+      answerUnits();
+      fixture.detectChanges();
+      expect((document.querySelector('[data-testid="recipe-quantity"]') as HTMLInputElement).value).toBe('250');
+      expect((document.querySelector('[data-testid="recipe-item"]') as HTMLSelectElement).value).toBe('2');
+
+      await click('[data-testid="add-recipe-line"]');
+      const second = document.querySelectorAll('[data-testid="recipe-item"]')[1] as HTMLSelectElement;
+      second.value = '2';
+      second.dispatchEvent(new Event('change', { bubbles: true }));
+      const qty = document.querySelectorAll('[data-testid="recipe-quantity"]')[1] as HTMLInputElement;
+      qty.value = '10';
+      qty.dispatchEvent(new Event('input'));
+      await settle();
+      fixture.detectChanges();
+      await click('[data-testid="save-recipe"]');
+      expect(text('[data-testid="recipe-error"]')).toBe('Un artículo solo puede aparecer una vez en la receta.');
+
+      http.expectNone((r) => r.method === 'PUT');
+      (document.querySelectorAll('[data-testid="remove-recipe-line"]')[1] as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      await click('[data-testid="save-recipe"]');
+      http
+        .expectOne((r) => r.method === 'PUT')
+        .flush({ status: 409, code: 'MODE_CONFLICT', detail: 'El producto está vinculado a un artículo.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="recipe-error"]')).toBe('El producto está vinculado a un artículo.');
+      expect($('app-recipe-dialog')).not.toBeNull();
     });
   });
 

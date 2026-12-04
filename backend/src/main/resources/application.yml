@@ -48,3 +48,8 @@ app:
     # Tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria de una sola instancia)
     max-failed-attempts: 5
     lockout: PT15M
+
+mongui:
+  inventory:
+    # Gramos de una libra comercial (1 a 1000). Solo afecta cantidades nuevas: cada movimiento guarda su cantidad base.
+    pound-grams: 500

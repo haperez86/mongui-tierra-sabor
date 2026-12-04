@@ -125,11 +125,25 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
             throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("type", type);
-        body.put("quantity", quantity);
+        body.put("reasonCode", "OTHER");
+        if ("ADJUSTMENT".equals(type)) {
+            // Conteo físico: el cliente envía la existencia que veía y lo que contó.
+            body.put("expectedBefore", currentOnHand(itemId));
+            body.put("counted", quantity);
+        } else {
+            body.put("quantity", quantity);
+        }
         if (reason != null) {
             body.put("reason", reason);
         }
         return as(user, post(ITEMS + "/" + itemId + "/movements"), body);
+    }
+
+    /** Existencia actual leída directo de la base (0 si el artículo no existe), lo que "veía" el cliente. */
+    private long currentOnHand(long itemId) {
+        List<Long> rows = jdbcTemplate.queryForList("SELECT quantity_on_hand FROM inventory_item WHERE id = ?",
+                Long.class, itemId);
+        return rows.isEmpty() ? 0 : rows.get(0);
     }
 
     private ResultActions move(long itemId, String type, Object quantity, String reason) throws Exception {
@@ -390,7 +404,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         for (String type : List.of("SALE", "SALE_REVERSAL", "entry", "")) {
             move(id, type, 1, "x").andExpect(status().isBadRequest());
         }
-        as("admin", post(ITEMS + "/" + id + "/movements"), Map.of("quantity", 1)).andExpect(status().isBadRequest());
+        as("admin", post(ITEMS + "/" + id + "/movements"), Map.of("quantity", 1, "reasonCode", "OTHER")).andExpect(status().isBadRequest());
         assertThat(movementCount(id)).isZero();
     }
 
@@ -624,7 +638,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         mockMvc.perform(get(ITEMS)).andExpect(status().isUnauthorized());
         mockMvc.perform(get(LINKS)).andExpect(status().isUnauthorized());
         mockMvc.perform(post(ITEMS + "/" + id + "/movements").contentType("application/json")
-                .content("{\"type\":\"ENTRY\",\"quantity\":1}")).andExpect(status().isUnauthorized());
+                .content("{\"type\":\"ENTRY\",\"quantity\":1,\"reasonCode\":\"OTHER\"}")).andExpect(status().isUnauthorized());
 
         assertThat(onHand(id)).isEqualTo(10);
         assertThat(movementCount(id)).isEqualTo(1);
@@ -663,7 +677,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
     @DisplayName("S4 con la misma Idempotency-Key un reintento no registra otro movimiento y devuelve la respuesta guardada")
     void idempotentRetry() throws Exception {
         long id = item("Artículo G", "unidad");
-        Map<String, Object> body = Map.of("type", "ENTRY", "quantity", 8, "reason", "Compra");
+        Map<String, Object> body = Map.of("type", "ENTRY", "quantity", 8, "reasonCode", "PURCHASE", "reason", "Compra");
         String token = login("admin");
 
         String first = withToken(token, post(ITEMS + "/" + id + "/movements").header("Idempotency-Key", "k-1"), body)
@@ -678,7 +692,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         assertThat(movementCount(id)).isEqualTo(1);
 
         withToken(token, post(ITEMS + "/" + id + "/movements").header("Idempotency-Key", "k-1"),
-                Map.of("type", "ENTRY", "quantity", 9, "reason", "Compra")).andExpect(status().isUnprocessableContent());
+                Map.of("type", "ENTRY", "quantity", 9, "reasonCode", "PURCHASE", "reason", "Compra")).andExpect(status().isUnprocessableContent());
         withToken(token, post(ITEMS + "/" + id + "/movements").header("Idempotency-Key", "k-2"), body)
                 .andExpect(status().isCreated());
         assertThat(onHand(id)).isEqualTo(16);
@@ -693,7 +707,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         assertThat(onHand(id)).isEqualTo(2);
 
         String token = login("admin");
-        Map<String, Object> tooMuch = Map.of("type", "EXIT", "quantity", 50);
+        Map<String, Object> tooMuch = Map.of("type", "EXIT", "quantity", 50, "reasonCode", "OTHER");
         withToken(token, post(ITEMS + "/" + id + "/movements").header("Idempotency-Key", "k-fail"), tooMuch)
                 .andExpect(status().isConflict());
         move(id, "ENTRY", 100, null).andExpect(status().isCreated());
@@ -708,7 +722,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
     void invalidKey() throws Exception {
         long id = item("Artículo I", "unidad");
         withToken(login("admin"), post(ITEMS + "/" + id + "/movements").header("Idempotency-Key", "x".repeat(81)),
-                Map.of("type", "ENTRY", "quantity", 1)).andExpect(status().isBadRequest());
+                Map.of("type", "ENTRY", "quantity", 1, "reasonCode", "OTHER")).andExpect(status().isBadRequest());
         assertThat(movementCount(id)).isZero();
     }
 
@@ -780,8 +794,8 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
      */
     private void assertOnlyBusinessConflicts(List<Outcome> outcomes) {
         assertThat(outcomes.stream().filter(o -> o.status() == 409))
-                .as("todo 409 debe ser INSUFFICIENT_STOCK; un 409 sin código es un conflicto de @Version")
-                .allSatisfy(o -> assertThat(o.code()).isEqualTo("INSUFFICIENT_STOCK"));
+                .as("todo 409 debe ser INSUFFICIENT_STOCK o COUNT_STALE; un 409 sin código es un conflicto de @Version")
+                .allSatisfy(o -> assertThat(o.code()).isIn("INSUFFICIENT_STOCK", "COUNT_STALE"));
     }
 
     @Test
@@ -791,7 +805,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         move(id, "ENTRY", 10, "Inicial").andExpect(status().isCreated());
         String token = login("admin");
 
-        List<Outcome> outcomes = runConcurrently(30, () -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 1)));
+        List<Outcome> outcomes = runConcurrently(30, () -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 1, "reasonCode", "OTHER")));
 
         assertThat(outcomes.stream().filter(o -> o.status() == 201).count()).as("salidas aceptadas").isEqualTo(10);
         assertThat(outcomes.stream().filter(o -> o.status() == 409 && "INSUFFICIENT_STOCK".equals(o.code())).count())
@@ -813,7 +827,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         move(id, "ENTRY", 10, "Inicial").andExpect(status().isCreated());
         String token = login("admin");
 
-        List<Outcome> outcomes = runConcurrently(3, () -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 8)));
+        List<Outcome> outcomes = runConcurrently(3, () -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 8, "reasonCode", "OTHER")));
 
         assertThat(outcomes.stream().filter(o -> o.status() == 201).count()).isEqualTo(1);
         assertThat(outcomes.stream().filter(o -> o.status() == 409 && "INSUFFICIENT_STOCK".equals(o.code())).count())
@@ -834,9 +848,10 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
         List<Outcome> outcomes = runConcurrently(36, () -> {
             int n = turn.getAndIncrement();
             return switch (n % 3) {
-                case 0 -> postOutcome(token, id, Map.of("type", "ENTRY", "quantity", 5));
-                case 1 -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 7));
-                default -> postOutcome(token, id, Map.of("type", "ADJUSTMENT", "quantity", 30 + n, "reason", "Conteo " + n));
+                case 0 -> postOutcome(token, id, Map.of("type", "ENTRY", "quantity", 5, "reasonCode", "OTHER"));
+                case 1 -> postOutcome(token, id, Map.of("type", "EXIT", "quantity", 7, "reasonCode", "OTHER"));
+                default -> postOutcome(token, id, Map.of("type", "ADJUSTMENT", "expectedBefore", 50,
+                        "counted", 30 + n, "reasonCode", "OTHER", "reason", "Conteo " + n));
             };
         });
 
@@ -893,7 +908,7 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
             int n = turn.getAndIncrement();
             return n % 2 == 0
                     ? editOutcome(token, id, "Concurrente 5", n % 4 == 0 ? "caja" : "bolsa")
-                    : postOutcome(token, id, Map.of("type", "ENTRY", "quantity", 1));
+                    : postOutcome(token, id, Map.of("type", "ENTRY", "quantity", 1, "reasonCode", "OTHER"));
         });
 
         assertThat(outcomes).allSatisfy(o -> assertThat(o.status()).as(o.toString()).isIn(200, 201));

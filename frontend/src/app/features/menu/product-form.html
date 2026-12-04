@@ -60,17 +60,35 @@
 
     <fieldset class="link-group" data-testid="inventory-section">
       <legend>Inventario (opcional)</legend>
-      <p class="muted">Vincula el producto a un artículo para saber cuántas unidades se descuentan por venta.</p>
+      <p class="muted">Elige cómo el inventario controla este producto.</p>
       <div class="field">
-        <label for="pf-article">Artículo</label>
-        <select id="pf-article" data-testid="link-article" [formField]="productForm.inventoryItemId">
-          <option value="">Sin vincular</option>
-          @for (a of articleOptions(); track a.id) {
-            <option [value]="a.id">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+        <label for="pf-mode">Modo de control</label>
+        <select id="pf-mode" data-testid="stock-mode" [formField]="productForm.mode" [attr.aria-invalid]="!!errorOf(productForm.mode)">
+          @for (m of modes; track m[0]) {
+            <option [value]="m[0]">{{ m[1] }}</option>
           }
         </select>
+        @if (modeUnknown()) {
+          <p class="field-error" data-testid="mode-unknown">No se pudo determinar el modo de control de este producto, así que no se puede cambiar ahora. Recarga la página e inténtalo de nuevo.</p>
+        }
+        @if (errorOf(productForm.mode); as error) {
+          <p class="field-error" data-testid="error-mode">{{ error }}</p>
+        }
       </div>
-      @if (model().inventoryItemId) {
+      @if (model().mode === 'ITEM') {
+        <div class="field">
+          <label for="pf-article">Artículo</label>
+          <select id="pf-article" data-testid="link-article" [formField]="productForm.inventoryItemId" [attr.aria-invalid]="!!errorOf(productForm.inventoryItemId)">
+            <option value="">Selecciona…</option>
+            @for (a of articleOptions(); track a.id) {
+              <option [value]="a.id">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+            }
+          </select>
+          @if (errorOf(productForm.inventoryItemId); as error) {
+            <p class="field-error" data-testid="error-article">{{ error }}</p>
+          }
+        </div>
+        @if (model().inventoryItemId) {
         <div class="field">
           <label for="pf-units">Unidades por venta ({{ selectedUnit() }}) *</label>
           <input
@@ -86,6 +104,12 @@
             <p class="field-error" data-testid="error-units">{{ error }}</p>
           }
         </div>
+        }
+      }
+      @if (model().mode === 'RECIPE') {
+        <p class="muted" data-testid="recipe-note">
+          {{ product() ? 'La receta se edita en el editor que se abre al guardar, o con el botón "Receta" de la carta.' : 'Guarda el producto y define su receta en el editor que se abre a continuación.' }}
+        </p>
       }
     </fieldset>
   </form>

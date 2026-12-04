@@ -88,6 +88,9 @@
                 @if (canEdit()) {
                   <span class="desc"><span [class]="controlOf(p).css" data-testid="product-link">{{ controlOf(p).label }}</span></span>
                 }
+                @if (portionsOf(p); as portions) {
+                  <span class="muted desc" data-testid="product-portions">{{ portions }}</span>
+                }
               </td>
               <td data-label="Categoría" data-testid="product-category">{{ p.categoryName }}</td>
               <td data-label="Tipo" data-testid="product-kind">{{ kindLabels[p.kind] }}</td>
@@ -96,6 +99,9 @@
               }
               <td data-label="Estado">
                 <span [class]="statusOf(p).css" data-testid="product-status">{{ statusOf(p).label }}</span>
+                @if (unavailableOf(p); as why) {
+                  <span class="pill danger" data-testid="product-unavailable">{{ why }}</span>
+                }
               </td>
               @if (canEdit()) {
                 <td class="cell-actions">
@@ -107,6 +113,15 @@
                     [attr.aria-label]="'Editar ' + p.name"
                   >
                     Editar
+                  </button>
+                  <button
+                    type="button"
+                    class="btn small"
+                    data-testid="edit-recipe"
+                    (click)="recipeOf.set(p)"
+                    [attr.aria-label]="'Receta de ' + p.name"
+                  >
+                    Receta
                   </button>
                   <button
                     type="button"
@@ -129,8 +144,11 @@
 </section>
 
 @if (creating()) {
-  <app-product-form [categories]="categories()" [articles]="articles()" (saved)="onSaved($event)" (closed)="creating.set(false)" />
+  <app-product-form [categories]="categories()" [articles]="articles()" (saved)="onSaved($event)" (recipeRequested)="recipeOf.set($event)" (closed)="creating.set(false)" />
 }
 @if (editing(); as p) {
-  <app-product-form [product]="p" [categories]="categories()" [articles]="articles()" [link]="linkOf(p)" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+  <app-product-form [product]="p" [categories]="categories()" [articles]="articles()" [link]="linkOf(p)" [stockMode]="modeOf(p)" (saved)="onSaved($event)" (recipeRequested)="recipeOf.set($event)" (closed)="editing.set(null)" />
+}
+@if (recipeOf(); as p) {
+  <app-recipe-dialog [productId]="p.id" [productName]="p.name" [articles]="articles()" (saved)="onRecipeSaved()" (closed)="recipeOf.set(null)" />
 }

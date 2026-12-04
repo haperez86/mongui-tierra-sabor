@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,13 +18,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.mongui.gestion.inventory.domain.InputUnit;
 import co.mongui.gestion.inventory.domain.InventoryItem;
+import co.mongui.gestion.inventory.domain.InventoryItemPresentation;
 import co.mongui.gestion.inventory.domain.InventoryMovement;
 import co.mongui.gestion.inventory.domain.ItemType;
 import co.mongui.gestion.inventory.domain.MovementType;
+import co.mongui.gestion.inventory.domain.ReasonCode;
 import co.mongui.gestion.inventory.domain.UnitType;
+import co.mongui.gestion.inventory.infrastructure.InventoryItemPresentationRepository;
 import co.mongui.gestion.inventory.infrastructure.InventoryItemRepository;
 import co.mongui.gestion.inventory.infrastructure.InventoryMovementRepository;
+import co.mongui.gestion.inventory.infrastructure.RecipeLineRepository;
 import co.mongui.gestion.menu.infrastructure.ProductRepository;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.users.domain.AppUser;
@@ -54,6 +60,9 @@ public class InventoryService {
     public static final String UNIT_TYPE_LOCKED =
             "El artículo ya tiene movimientos: no se puede cambiar su unidad base.";
     public static final String INSUFFICIENT = "Existencia insuficiente.";
+    public static final String COUNT_STALE = "El inventario cambió mientras contabas.";
+    public static final String PRESENTATION_NOT_FOUND = "La presentación no existe.";
+    public static final String PRESENTATION_INACTIVE = "La presentación está desactivada.";
 
     /** Un artículo con la cantidad de productos del menú que lo usan. */
     public record ItemView(InventoryItem item, long linkedProducts) {
@@ -63,17 +72,34 @@ public class InventoryService {
     public record MovementView(InventoryMovement movement, String userName) {
     }
 
+    /**
+     * Petición de un movimiento. {@code quantity}: entrada y salida (o número de presentaciones con
+     * {@code presentationId}). Conteo físico ({@code ADJUSTMENT}): {@code expectedBefore}, la existencia que el cliente
+     * veía, y {@code counted}, lo contado; nunca una diferencia. {@code unit} aplica a todas las cantidades.
+     */
+    public record MovementCommand(MovementType type, BigDecimal quantity, BigDecimal expectedBefore,
+            BigDecimal counted, InputUnit unit, Long presentationId, ReasonCode reasonCode, String reason) {
+    }
+
     private final InventoryItemRepository items;
     private final InventoryMovementRepository movements;
+    private final InventoryItemPresentationRepository presentations;
+    private final RecipeLineRepository recipeLines;
+    private final UnitConversion conversion;
     private final ProductRepository products;
     private final AppUserRepository users;
     private final Clock clock;
     private final ZoneId zone;
 
     public InventoryService(InventoryItemRepository items, InventoryMovementRepository movements,
-            ProductRepository products, AppUserRepository users, Clock clock, ZoneId businessZone) {
+            InventoryItemPresentationRepository presentations, RecipeLineRepository recipeLines,
+            UnitConversion conversion, ProductRepository products, AppUserRepository users, Clock clock,
+            ZoneId businessZone) {
         this.items = items;
         this.movements = movements;
+        this.presentations = presentations;
+        this.recipeLines = recipeLines;
+        this.conversion = conversion;
         this.products = products;
         this.users = users;
         this.clock = clock;
@@ -96,33 +122,40 @@ public class InventoryService {
 
     /** Crea un artículo con existencia 0 (el saldo inicial se registra como una entrada). */
     @Transactional
-    public ItemView create(String name, ItemType itemType, UnitType unitType, String unit) {
+    public ItemView create(String name, ItemType itemType, UnitType unitType, String unit, BigDecimal minStock,
+            InputUnit minStockUnit) {
         String cleanName = checkName(name);
         UnitType checkedUnitType = required(unitType, "Selecciona la unidad base.");
         ItemType checkedType = required(itemType, "Selecciona el tipo de artículo.");
         String label = resolveLabel(checkedUnitType, unit);
+        UnitConversion.checkFormat(minStock);
+        Long min = minStockBase(checkedUnitType, minStock, minStockUnit);
         if (items.existsByNameIgnoreCase(cleanName)) {
             throw duplicate();
         }
-        InventoryItem saved = save(new InventoryItem(cleanName, checkedType, checkedUnitType, label, clock.instant()));
+        InventoryItem saved = save(
+                new InventoryItem(cleanName, checkedType, checkedUnitType, label, min, clock.instant()));
         return new ItemView(saved, 0);
     }
 
     /** Edita el artículo. La unidad base solo cambia mientras no tenga movimientos: con historial, los números ya cuentan otra cosa. */
     @Transactional
-    public ItemView update(long id, String name, ItemType itemType, UnitType unitType, String unit) {
+    public ItemView update(long id, String name, ItemType itemType, UnitType unitType, String unit,
+            BigDecimal minStock, InputUnit minStockUnit) {
         String cleanName = checkName(name);
         UnitType checkedUnitType = required(unitType, "Selecciona la unidad base.");
         ItemType checkedType = required(itemType, "Selecciona el tipo de artículo.");
         String label = resolveLabel(checkedUnitType, unit);
+        UnitConversion.checkFormat(minStock);
         InventoryItem item = lock(id);
         if (items.existsByNameIgnoreCaseAndIdNot(cleanName, id)) {
             throw duplicate();
         }
-        if (item.getUnitType() != checkedUnitType && movements.existsByItemId(id)) {
+        if (item.getUnitType() != checkedUnitType && unitTypeInUse(id)) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "UNIT_TYPE_LOCKED", UNIT_TYPE_LOCKED);
         }
-        item.edit(cleanName, checkedType, checkedUnitType, label);
+        item.edit(cleanName, checkedType, checkedUnitType, label,
+                minStockBase(checkedUnitType, minStock, minStockUnit));
         return new ItemView(save(item), products.countByInventoryItemId(id));
     }
 
@@ -135,16 +168,25 @@ public class InventoryService {
     }
 
     /**
-     * Registra un movimiento manual. {@code quantity}: entrada y salida, la cantidad (mayor que 0); ajuste, el
-     * conteo físico (0 o más), que se guarda como la diferencia con la existencia anterior.
+     * Registra un movimiento manual: entrada, salida o conteo físico.
+     *
+     * <p>Primero se valida lo que no depende del artículo (campos del tipo, motivo, formato de las cantidades). Luego se
+     * <b>bloquea el artículo</b> y, bajo ese bloqueo, se convierten las cantidades, se compara la existencia actual
+     * y se escribe el movimiento. En un conteo, si la existencia actual no es {@code expectedBefore} se responde
+     * {@code 409 COUNT_STALE} y no se registra nada.
      */
     @Transactional
-    public MovementView move(long itemId, MovementType type, Long quantity, String reason, long userId) {
-        if (type == null) {
-            throw BusinessException.rule("Selecciona el tipo de movimiento.");
+    public MovementView move(long itemId, MovementCommand c, long userId) {
+        MovementType type = required(c.type(), "Selecciona el tipo de movimiento.");
+        checkFields(type, c);
+        ReasonCode reasonCode = required(c.reasonCode(), "Selecciona el motivo del movimiento.");
+        if (!reasonCode.allowedFor(type)) {
+            throw BusinessException.rule("El motivo seleccionado no corresponde a este tipo de movimiento.");
         }
-        long amount = checkQuantity(type, quantity);
-        String checkedReason = checkReason(type, reason);
+        String reason = checkReason(type, c.reason());
+        UnitConversion.checkFormat(c.quantity());
+        UnitConversion.checkFormat(c.expectedBefore());
+        UnitConversion.checkFormat(c.counted());
 
         InventoryItem item = lock(itemId);
         if (!item.isActive() && type != MovementType.ADJUSTMENT) {
@@ -152,26 +194,66 @@ public class InventoryService {
         }
 
         long onHand = item.getQuantityOnHand();
-        long change = switch (type) {
-            case ENTRY -> amount;
-            case EXIT -> -amount;
-            case ADJUSTMENT -> amount - onHand;
-        };
+        long change;
+        BigDecimal inputQuantity = null;
+        String inputLabel = null;
+        if (type == MovementType.ADJUSTMENT) {
+            long expected = conversion.toBase(item.getUnitType(), c.expectedBefore(), c.unit(),
+                    InventoryItem.MAX_ON_HAND, true);
+            long counted = conversion.toBase(item.getUnitType(), c.counted(), c.unit(), InventoryItem.MAX_ON_HAND,
+                    true);
+            if (onHand != expected) {
+                throw new BusinessException(HttpStatus.CONFLICT, COUNT_STALE,
+                        Map.of("code", "COUNT_STALE", "currentQuantity", onHand, "expectedBefore", expected));
+            }
+            change = counted - expected;
+            if (change == 0) {
+                throw BusinessException.rule("El conteo coincide con la existencia actual: no hay nada que ajustar.");
+            }
+            if (c.unit() != null) {
+                inputQuantity = UnitConversion.normalized(c.counted());
+                inputLabel = UnitConversion.label(c.unit(), item.getUnit());
+            }
+        } else {
+            long amount;
+            if (c.presentationId() != null) {
+                InventoryItemPresentation presentation = presentations.findById(c.presentationId())
+                        .filter(p -> p.getItemId().equals(itemId))
+                        .orElseThrow(() -> BusinessException.notFound(PRESENTATION_NOT_FOUND));
+                if (!presentation.isActive()) {
+                    throw BusinessException.coded(HttpStatus.CONFLICT, "PRESENTATION_INACTIVE", PRESENTATION_INACTIVE);
+                }
+                amount = conversion.presentationBase(c.quantity(), presentation.getBaseQuantity(), MAX_MOVEMENT);
+                inputQuantity = UnitConversion.normalized(c.quantity());
+                inputLabel = presentationLabel(item, presentation, inputQuantity);
+            } else {
+                amount = conversion.toBase(item.getUnitType(), c.quantity(), c.unit(), MAX_MOVEMENT, false);
+                if (c.unit() != null) {
+                    inputQuantity = UnitConversion.normalized(c.quantity());
+                    inputLabel = UnitConversion.label(c.unit(), item.getUnit());
+                }
+            }
+            change = type == MovementType.ENTRY ? amount : -amount;
+        }
+
         if (type == MovementType.EXIT && onHand + change < 0) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
-                    INSUFFICIENT + " Hay " + onHand + " y se piden " + amount + ".");
+                    INSUFFICIENT + " Hay " + onHand + " y se piden " + (-change) + ".");
         }
-        if (type == MovementType.ADJUSTMENT && change == 0) {
-            throw BusinessException.rule("El conteo coincide con la existencia actual: no hay nada que ajustar.");
-        }
-        if (onHand + change > InventoryItem.MAX_ON_HAND) {
-            throw BusinessException.rule("La existencia no puede superar " + InventoryItem.MAX_ON_HAND + ".");
+        if (Math.addExact(onHand, change) > InventoryItem.MAX_ON_HAND) {
+            throw UnitConversion.outOfRange("La existencia no puede superar " + InventoryItem.MAX_ON_HAND + ".");
         }
 
         long after = item.apply(change);
-        InventoryMovement saved = movements.saveAndFlush(
-                new InventoryMovement(item, type, change, after, checkedReason, userId, clock.instant()));
+        InventoryMovement saved = movements.saveAndFlush(new InventoryMovement(item, type, change, after, reasonCode,
+                reason, inputQuantity, inputLabel, userId, clock.instant()));
         return new MovementView(saved, userName(userId));
+    }
+
+    /** Artículos activos bajo su mínimo (o agotados), primero los agotados. */
+    @Transactional(readOnly = true)
+    public List<InventoryItem> alerts() {
+        return items.findAlerts();
     }
 
     /**
@@ -245,15 +327,58 @@ public class InventoryService {
         return trimmed;
     }
 
-    private static long checkQuantity(MovementType type, Long quantity) {
-        long min = type == MovementType.ADJUSTMENT ? 0 : 1;
-        long max = type == MovementType.ADJUSTMENT ? InventoryItem.MAX_ON_HAND : MAX_MOVEMENT;
-        if (quantity == null || quantity < min || quantity > max) {
-            throw BusinessException.rule(type == MovementType.ADJUSTMENT
-                    ? "El conteo debe ser un entero entre 0 y " + max + "."
-                    : "La cantidad debe ser un entero entre 1 y " + max + ".");
+    /** Campos que corresponden a cada tipo: {@code quantity} en entradas y salidas; el conteo, solo en ajustes. */
+    private static void checkFields(MovementType type, MovementCommand c) {
+        if (type == MovementType.ADJUSTMENT) {
+            if (c.quantity() != null || c.presentationId() != null) {
+                throw fieldNotAllowed(
+                        "Un conteo físico usa \"counted\" y \"expectedBefore\", no \"quantity\" ni una presentación.");
+            }
+            if (c.counted() == null || c.expectedBefore() == null) {
+                throw BusinessException.rule("El conteo físico necesita la cantidad contada y la existencia que veías.");
+            }
+            return;
         }
-        return quantity;
+        if (c.counted() != null || c.expectedBefore() != null) {
+            throw fieldNotAllowed("\"counted\" y \"expectedBefore\" solo existen en un ajuste (conteo físico).");
+        }
+        if (c.presentationId() != null && type != MovementType.ENTRY) {
+            throw fieldNotAllowed("Las presentaciones de compra solo se usan en entradas.");
+        }
+        if (c.presentationId() != null && c.unit() != null) {
+            throw UnitConversion.coded(UnitConversion.UNIT_INCOMPATIBLE,
+                    "Con una presentación no se indica unidad: la cantidad es el número de presentaciones.");
+        }
+        if (c.quantity() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "La cantidad es obligatoria.");
+        }
+    }
+
+    private static BusinessException fieldNotAllowed(String message) {
+        return BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "FIELD_NOT_ALLOWED", message);
+    }
+
+    /** Mínimo en unidad base (0 o más), o nulo si no se indicó. */
+    private Long minStockBase(UnitType unitType, BigDecimal minStock, InputUnit minStockUnit) {
+        if (minStock == null) {
+            return null;
+        }
+        return conversion.toBase(unitType, minStock, minStockUnit, InventoryItem.MAX_ON_HAND, true);
+    }
+
+    /**
+     * La unidad base ya significa algo si hay movimientos, presentaciones, recetas o productos vinculados (sus
+     * unidades por venta están expresadas en esa unidad) que la usan.
+     */
+    private boolean unitTypeInUse(long itemId) {
+        return movements.existsByItemId(itemId) || presentations.existsByItemId(itemId)
+                || recipeLines.existsByInventoryItemId(itemId) || products.countByInventoryItemId(itemId) > 0;
+    }
+
+    private static String presentationLabel(InventoryItem item, InventoryItemPresentation presentation,
+            BigDecimal packages) {
+        return packages.toPlainString() + " x " + presentation.getName() + " ("
+                + UnitConversion.describe(item.getUnitType(), item.getUnit(), presentation.getBaseQuantity()) + ")";
     }
 
     private static String checkReason(MovementType type, String reason) {

@@ -1,0 +1,55 @@
+<app-dialog [title]="'Receta · ' + productName()" [busy]="busy()" (closed)="closed.emit()">
+  @if (loading()) {
+    <p class="muted">Cargando…</p>
+  } @else {
+    <p class="muted">
+      Ingredientes del inventario y cantidad que se usa por porción. Editar la receta no cambia los movimientos ya
+      registrados.
+    </p>
+    <form id="recipe-form" (submit)="save(); $event.preventDefault()" novalidate>
+      @for (l of lines(); track l.key; let i = $index) {
+        <div class="move recipe-line" data-testid="recipe-line">
+          <div class="field">
+            <label [for]="'rl-item-' + l.key">Ingrediente {{ i + 1 }}</label>
+            <select [id]="'rl-item-' + l.key" data-testid="recipe-item" [value]="l.itemId" (change)="setItem(l.key, $any($event.target).value)">
+              <option value="">Selecciona…</option>
+              @for (a of options(); track a.id) {
+                <option [value]="a.id" [selected]="'' + a.id === l.itemId">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label [for]="'rl-qty-' + l.key">Cantidad por porción</label>
+            <div class="quantity-row">
+              <input [id]="'rl-qty-' + l.key" inputmode="decimal" autocomplete="off" data-testid="recipe-quantity" [value]="l.quantity" (input)="setQuantity(l.key, $any($event.target).value)" />
+              <select aria-label="Unidad" data-testid="recipe-unit" [value]="l.unit" (change)="setUnit(l.key, $any($event.target).value)">
+                @for (u of unitsOf(l); track u.unit) {
+                  <option [value]="u.unit" [selected]="u.unit === l.unit">{{ unitNames[u.unit] }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <button type="button" class="btn small" data-testid="remove-recipe-line" [attr.aria-label]="'Quitar el ingrediente ' + (i + 1)" (click)="removeLine(l.key)">
+            Quitar ingrediente
+          </button>
+        </div>
+      }
+      <button type="button" class="btn small" data-testid="add-recipe-line" [disabled]="lines().length >= maxLines" (click)="addLine()">
+        Agregar ingrediente
+      </button>
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="recipe-error">{{ error() }}</p>
+      }
+    </form>
+  }
+
+  <div dialogActions>
+    @if (exists()) {
+      <button type="button" class="btn" data-testid="delete-recipe" [disabled]="busy()" (click)="remove()">Quitar receta</button>
+    }
+    <button type="button" class="btn" [disabled]="busy()" (click)="closed.emit()">Cancelar</button>
+    <button type="submit" form="recipe-form" class="btn primary" data-testid="save-recipe" [disabled]="busy() || loading()">
+      {{ busy() ? 'Guardando…' : 'Guardar receta' }}
+    </button>
+  </div>
+</app-dialog>

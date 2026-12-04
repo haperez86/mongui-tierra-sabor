@@ -4,10 +4,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { storeTestSession } from '../../core/auth/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { ARTICLE_NAME_REQUIRED, UNIT_REQUIRED } from './article-form';
-import { Article, Movement, MovementPage, stockStatus, unitLabel } from './inventory.model';
-import { INVENTORY_URL, ITEMS_URL } from './inventory.service';
+import { Article, DEFAULT_UNITS, Movement, MovementPage, Presentation, StockAlert, formatQuantity, stockStatus, unitLabel } from './inventory.model';
+import { ALERTS_URL, INVENTORY_URL, ITEMS_URL, UNITS_URL } from './inventory.service';
 import { InventoryPage } from './inventory-page';
-import { COUNT_INVALID, QUANTITY_INVALID, REASON_REQUIRED } from './movement-form';
+import { COUNT_INVALID, COUNT_NO_DIFFERENCE, COUNT_STALE_NOTICE, QUANTITY_INVALID, QUANTITY_NOT_EXACT, REASON_REQUIRED } from './movement-form';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -25,6 +25,23 @@ const HARINA: Article = { ...AGUA, id: 2, name: 'Harina', itemType: 'INGREDIENT'
 const LECHE: Article = { ...AGUA, id: 3, name: 'Leche', itemType: 'INGREDIENT', unitType: 'MILLILITER', unit: 'ml', quantityOnHand: 0, linkedProductCount: 0 };
 const VASOS: Article = { ...AGUA, id: 4, name: 'Vasos', itemType: 'SUPPLY', unit: 'paquete', active: false, quantityOnHand: 5, linkedProductCount: 0 };
 const ITEMS = [AGUA, HARINA, LECHE, VASOS];
+
+const COUNT_MOVE: Movement = {
+  id: 10,
+  itemId: 4,
+  itemName: 'Vasos',
+  type: 'ADJUSTMENT',
+  quantityChange: 2,
+  quantityAfter: 7,
+  reason: 'Conteo físico',
+  reasonCode: 'OTHER',
+  expectedBefore: 5,
+  counted: 7,
+  difference: 2,
+  userId: 1,
+  userName: 'Administrador',
+  createdAt: '2026-12-03T15:00:00Z',
+};
 
 const MOVE: Movement = {
   id: 9,
@@ -54,20 +71,42 @@ describe('stockStatus and unitLabel', () => {
   });
 });
 
+describe('formatQuantity', () => {
+  it('shows kg and l from 1000 base units with exact decimals, and keeps small amounts in g and ml', () => {
+    expect(formatQuantity(1500, HARINA)).toBe('1,5 kg');
+    expect(formatQuantity(1234, HARINA)).toBe('1,234 kg');
+    expect(formatQuantity(999, HARINA)).toBe('999 g');
+    expect(formatQuantity(0, HARINA)).toBe('0 g');
+    expect(formatQuantity(2000, LECHE)).toBe('2 l');
+    expect(formatQuantity(250, LECHE)).toBe('250 ml');
+    expect(formatQuantity(-1500, HARINA)).toBe('-1,5 kg');
+    expect(formatQuantity(1500, AGUA)).toBe('1.500 botella');
+  });
+});
+
 describe('InventoryPage', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<InventoryPage>;
   let root: HTMLElement;
   let toast: ToastService;
+  let presentationList: Presentation[] = [];
 
-  async function create(items: Article[] = ITEMS): Promise<void> {
+  async function create(items: Article[] = ITEMS, alerts: StockAlert[] = []): Promise<void> {
     storeTestSession('ADMIN');
     fixture = TestBed.createComponent(InventoryPage);
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(items);
+    http.expectOne((r) => r.method === 'GET' && r.url === ALERTS_URL).flush(alerts);
     await settle();
     await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  /** Answers the unit catalog and the presentations requests that opening a form triggers (harmless when absent). */
+  function answerSetup(): void {
+    http.match((r) => r.method === 'GET' && r.url === UNITS_URL).forEach((r) => r.flush(DEFAULT_UNITS));
+    http.match((r) => r.method === 'GET' && r.url.endsWith('/presentations')).forEach((r) => r.flush(presentationList));
   }
 
   /** `httpResource.reload()` issues its request from an effect: flush it before expecting the GET. */
@@ -75,6 +114,7 @@ describe('InventoryPage', () => {
     fixture.detectChanges();
     await settle();
     http.expectOne((r) => r.method === 'GET' && r.url === ITEMS_URL).flush(items);
+    http.expectOne((r) => r.method === 'GET' && r.url === ALERTS_URL).flush([]);
     await settle();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -106,11 +146,17 @@ describe('InventoryPage', () => {
     all(selector)[index].click();
     await settle();
     fixture.detectChanges();
+    answerSetup();
+    await settle();
+    fixture.detectChanges();
   }
 
   const rowOf = (name: string) => all('[data-testid="inventory-row"]').find((r) => r.querySelector('[data-testid="inventory-name"]')?.textContent?.trim() === name) as HTMLElement;
   async function clickIn(name: string, testid: string): Promise<void> {
     (rowOf(name).querySelector(`[data-testid="${testid}"]`) as HTMLElement).click();
+    await settle();
+    fixture.detectChanges();
+    answerSetup();
     await settle();
     fixture.detectChanges();
   }
@@ -120,6 +166,7 @@ describe('InventoryPage', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
+    presentationList = [];
   });
 
   afterEach(() => {
@@ -133,7 +180,7 @@ describe('InventoryPage', () => {
 
       expect(names()).toEqual(['Agua', 'Harina', 'Leche', 'Vasos']);
       expect(texts('[data-testid="inventory-type"]')).toEqual(['Bebida', 'Ingrediente', 'Ingrediente', 'Insumo']);
-      expect(texts('[data-testid="inventory-quantity"]')).toEqual(['12 botella', '2500 g', '0 ml', '5 paquete']);
+      expect(texts('[data-testid="inventory-quantity"]')).toEqual(['12 botella', '2,5 kg', '0 ml', '5 paquete']);
       expect(texts('[data-testid="inventory-status"]')).toEqual(['Disponible', 'Disponible', 'Agotado', 'Inactivo']);
       expect(texts('[data-testid="inventory-links"]')).toEqual([
         'Usado en 2 productos del menú',
@@ -181,8 +228,8 @@ describe('InventoryPage', () => {
       await create();
       const actions = (name: string) =>
         Array.from(rowOf(name).querySelectorAll('button')).map((b) => `${b.getAttribute('data-testid')}:${b.textContent?.trim()}`);
-      expect(actions('Agua')).toEqual(['register-movement:Movimiento', 'view-history:Historial', 'edit-article:Editar', 'toggle-article:Desactivar']);
-      expect(actions('Vasos')).toEqual(['register-movement:Movimiento', 'view-history:Historial', 'edit-article:Editar', 'toggle-article:Activar']);
+      expect(actions('Agua')).toEqual(['register-movement:Movimiento', 'manage-presentations:Presentaciones', 'view-history:Historial', 'edit-article:Editar', 'toggle-article:Desactivar']);
+      expect(actions('Vasos')).toEqual(['register-movement:Movimiento', 'manage-presentations:Presentaciones', 'view-history:Historial', 'edit-article:Editar', 'toggle-article:Activar']);
     });
   });
 
@@ -335,20 +382,85 @@ describe('InventoryPage', () => {
       expect(text('[data-testid="movement-stock"]')).toBe('Existencia actual: 12 botella');
       await type('[data-testid="movement-quantity"]', '5');
       fixture.detectChanges();
-      expect(text('[data-testid="movement-preview"]')).toBe('+5 · quedará en 17');
+      expect(text('[data-testid="movement-preview"]')).toBe('+5 botella · quedará en 17 botella');
 
       await choose('[data-testid="movement-type"]', 'EXIT');
-      expect(text('[data-testid="movement-preview"]')).toBe('-5 · quedará en 7');
+      expect(text('[data-testid="movement-preview"]')).toBe('-5 botella · quedará en 7 botella');
       await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
       await type('[data-testid="movement-quantity"]', '20');
       fixture.detectChanges();
-      expect(text('[data-testid="movement-preview"]')).toBe('+8 · quedará en 20');
+      expect(text('[data-testid="movement-stock"]')).toBe('Existencia teórica: 12 botella');
+      expect(text('[data-testid="movement-preview"]')).toBe('Diferencia: +8 botella · quedará en 20 botella');
     });
 
-    it('uses the fixed unit label of a measured article', async () => {
+    it('offers only the units of the article type, shows the pound equivalence and converts exactly', async () => {
       await openMovement('Harina');
-      expect(text('[data-testid="movement-stock"]')).toBe('Existencia actual: 2500 g');
-      expect(text('label[for="mf-quantity"]')).toBe('Cantidad * (g)');
+      expect(text('[data-testid="movement-stock"]')).toBe('Existencia actual: 2,5 kg');
+      expect(texts('[data-testid="movement-unit"] option')).toEqual(['g', 'kg', 'lb']);
+      expect(text('[data-testid="pound-note"]')).toBe('1 lb = 500 g');
+      await choose('[data-testid="movement-unit"]', 'KG');
+      await type('[data-testid="movement-quantity"]', '1,5');
+      fixture.detectChanges();
+      expect(text('[data-testid="movement-preview"]')).toBe('+1,5 kg · quedará en 4 kg');
+      await choose('[data-testid="movement-unit"]', 'LB');
+      await type('[data-testid="movement-quantity"]', '0,25');
+      fixture.detectChanges();
+      expect(text('[data-testid="movement-preview"]')).toBe('+125 g · quedará en 2,625 kg');
+      await type('[data-testid="movement-quantity"]', '0,001');
+      await click('[data-testid="save-movement"]');
+      expect(text('[data-testid="error-quantity"]')).toBe(QUANTITY_NOT_EXACT);
+      http.expectNone((r) => r.method === 'POST');
+    });
+
+    it('sends the typed quantity and unit, never a pre-converted amount', async () => {
+      await openMovement('Harina');
+      await choose('[data-testid="movement-unit"]', 'KG');
+      await type('[data-testid="movement-quantity"]', '1,5');
+      await click('[data-testid="save-movement"]');
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/2/movements`);
+      expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 1.5, unit: 'KG' });
+      post.flush(MOVE, { status: 201, statusText: 'Created' });
+      await settle();
+      await reloaded(ITEMS);
+    });
+
+    it('offers the reason catalog allowed for each type and nothing else', async () => {
+      await openMovement();
+      expect(texts('[data-testid="movement-reason-code"] option')).toEqual(['Compra', 'Otro']);
+      await choose('[data-testid="movement-type"]', 'EXIT');
+      expect(texts('[data-testid="movement-reason-code"] option')).toEqual(['Desperdicio', 'Otro']);
+      expect(($('[data-testid="movement-reason-code"]') as HTMLSelectElement).value).toBe('WASTE');
+      await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
+      expect(texts('[data-testid="movement-reason-code"] option')).toEqual(['Otro']);
+      expect(($('[data-testid="movement-reason-code"]') as HTMLSelectElement).value).toBe('OTHER');
+    });
+
+    it('an entry can be registered by purchase presentation: quantity is the number of packages, no unit', async () => {
+      presentationList = [
+        { id: 5, itemId: 2, name: 'bulto', baseQuantity: 50000, baseLabel: '50 kg', active: true },
+        { id: 6, itemId: 2, name: 'viejo', baseQuantity: 1000, baseLabel: '1 kg', active: false },
+      ];
+      await openMovement('Harina');
+      expect(texts('[data-testid="movement-presentation"] option')).toEqual(['Sin presentación (por unidad)', 'bulto (50 kg)']);
+      await choose('[data-testid="movement-presentation"]', '5');
+      expect($('[data-testid="movement-unit"]')).toBeNull();
+      await type('[data-testid="movement-quantity"]', '2');
+      fixture.detectChanges();
+      expect(text('[data-testid="movement-preview"]')).toBe('+100 kg · quedará en 102,5 kg');
+      await click('[data-testid="save-movement"]');
+      const post = http.expectOne((r) => r.method === 'POST');
+      expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 2, presentationId: 5 });
+      post.flush(MOVE, { status: 201, statusText: 'Created' });
+      await settle();
+      await reloaded(ITEMS);
+    });
+
+    it('presentations are offered on entries only', async () => {
+      presentationList = [{ id: 5, itemId: 1, name: 'caja', baseQuantity: 6, baseLabel: '6 botella', active: true }];
+      await openMovement();
+      expect($('[data-testid="movement-presentation"]')).not.toBeNull();
+      await choose('[data-testid="movement-type"]', 'EXIT');
+      expect($('[data-testid="movement-presentation"]')).toBeNull();
     });
 
     it('validates quantity per type and the reason of an adjustment before sending anything', async () => {
@@ -359,7 +471,7 @@ describe('InventoryPage', () => {
 
       await type('[data-testid="movement-quantity"]', '2.5');
       fixture.detectChanges();
-      expect(text('[data-testid="error-quantity"]')).toBe(QUANTITY_INVALID);
+      expect(text('[data-testid="error-quantity"]')).toBe(QUANTITY_NOT_EXACT); // units admit no fractions
 
       await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
       await type('[data-testid="movement-quantity"]', '-1');
@@ -379,7 +491,7 @@ describe('InventoryPage', () => {
       await click('[data-testid="save-movement"]');
 
       const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/1/movements`);
-      expect(post.request.body).toEqual({ type: 'ENTRY', quantity: 6, reason: 'Compra proveedor' });
+      expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 6, unit: 'UNIT', reason: 'Compra proveedor' });
       expect(post.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
       post.flush(MOVE, { status: 201, statusText: 'Created' });
       await settle();
@@ -392,7 +504,7 @@ describe('InventoryPage', () => {
       await type('[data-testid="movement-quantity"]', '1');
       await click('[data-testid="save-movement"]');
       const post = http.expectOne((r) => r.method === 'POST');
-      expect(post.request.body).toEqual({ type: 'ENTRY', quantity: 1, reason: '' });
+      expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 1, unit: 'UNIT' });
       post.flush(MOVE, { status: 201, statusText: 'Created' });
       await settle();
       await reloaded(ITEMS);
@@ -456,17 +568,108 @@ describe('InventoryPage', () => {
       expect(text('[data-testid="inactive-note"]')).toContain('solo se admite un ajuste');
     });
 
-    it('an adjustment on an inactive article is sent as ADJUSTMENT, not as the default entry', async () => {
+    it('an adjustment on an inactive article is sent as a count with expectedBefore and counted, not as the default entry', async () => {
       await openMovement('Vasos');
       expect(($('[data-testid="movement-type"]') as HTMLSelectElement).value).toBe('ADJUSTMENT');
       await type('[data-testid="movement-quantity"]', '7');
       await type('[data-testid="movement-reason"]', 'Conteo físico');
       await click('[data-testid="save-movement"]');
       const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/4/movements`);
-      expect(post.request.body).toEqual({ type: 'ADJUSTMENT', quantity: 7, reason: 'Conteo físico' });
-      post.flush({ ...MOVE, itemId: 4, type: 'ADJUSTMENT' }, { status: 201, statusText: 'Created' });
+      expect(post.request.body).toEqual({
+        type: 'ADJUSTMENT',
+        reasonCode: 'OTHER',
+        reason: 'Conteo físico',
+        expectedBefore: 5,
+        counted: 7,
+        unit: 'UNIT',
+      });
+      expect(post.request.body).not.toHaveProperty('quantity');
+      post.flush(COUNT_MOVE, { status: 201, statusText: 'Created' });
       await settle();
+      fixture.detectChanges();
+      // The result stays on screen until the administrator closes it.
+      expect(text('[data-testid="result-expected"]')).toBe('5 paquete');
+      expect(text('[data-testid="result-counted"]')).toBe('7 paquete');
+      expect(text('[data-testid="result-difference"]')).toBe('+2 paquete');
+      expect(text('[data-testid="result-after"]')).toBe('7 paquete');
+      await click('[data-testid="close-count"]');
       await reloaded(ITEMS);
+      expect($('app-movement-form')).toBeNull();
+    });
+
+    it('a count equal to the theoretical stock is refused before sending (zero difference)', async () => {
+      await openMovement();
+      await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
+      await type('[data-testid="movement-quantity"]', '12');
+      await type('[data-testid="movement-reason"]', 'Conteo');
+      await click('[data-testid="save-movement"]');
+      expect(text('[data-testid="error-quantity"]')).toBe(COUNT_NO_DIFFERENCE);
+      http.expectNone((r) => r.method === 'POST');
+    });
+
+    it('COUNT_STALE keeps the dialog open, refreshes the theoretical stock and needs a new confirmation with a new key and expectedBefore', async () => {
+      await openMovement();
+      await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
+      await type('[data-testid="movement-quantity"]', '10');
+      await type('[data-testid="movement-reason"]', 'Conteo semanal');
+      expect(text('[data-testid="movement-preview"]')).toBe('Diferencia: -2 botella · quedará en 10 botella');
+      await click('[data-testid="save-movement"]');
+
+      const first = http.expectOne((r) => r.method === 'POST');
+      const key = first.request.headers.get('Idempotency-Key');
+      expect((first.request.body as { expectedBefore: number }).expectedBefore).toBe(12);
+      first.flush(
+        { status: 409, code: 'COUNT_STALE', detail: 'El inventario cambió.', currentQuantity: 15, expectedBefore: 12 },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+      fixture.detectChanges();
+
+      // Nothing was retried by itself; the dialog explains and shows the new stock and difference.
+      http.expectNone((r) => r.method === 'POST');
+      expect($('app-movement-form')).not.toBeNull();
+      expect(text('[data-testid="count-stale"]')).toBe(COUNT_STALE_NOTICE);
+      expect(text('[data-testid="movement-stock"]')).toBe('Existencia teórica: 15 botella');
+      expect(text('[data-testid="movement-preview"]')).toBe('Diferencia: -5 botella · quedará en 10 botella');
+      expect(($('[data-testid="movement-quantity"]') as HTMLInputElement).value).toBe('10');
+      expect(text('[data-testid="save-movement"]')).toBe('Confirmar conteo');
+
+      await click('[data-testid="save-movement"]');
+      const second = http.expectOne((r) => r.method === 'POST');
+      expect(second.request.headers.get('Idempotency-Key')).not.toBe(key);
+      expect(second.request.body).toMatchObject({ type: 'ADJUSTMENT', expectedBefore: 15, counted: 10 });
+      second.flush({ ...COUNT_MOVE, itemId: 1, expectedBefore: 15, counted: 10, difference: -5, quantityAfter: 10 }, { status: 201, statusText: 'Created' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="result-difference"]')).toBe('-5 botella');
+      expect($('[data-testid="count-stale"]')).toBeNull();
+      await click('[data-testid="close-count"]');
+      await reloaded(ITEMS);
+    });
+
+    it('sends a count typed in kilograms in base units so the comparison is exact', async () => {
+      await openMovement('Harina');
+      await choose('[data-testid="movement-type"]', 'ADJUSTMENT');
+      await choose('[data-testid="movement-unit"]', 'KG');
+      await type('[data-testid="movement-quantity"]', '2,2');
+      await type('[data-testid="movement-reason"]', 'Conteo');
+      await click('[data-testid="save-movement"]');
+      const post = http.expectOne((r) => r.method === 'POST');
+      expect(post.request.body).toMatchObject({ expectedBefore: 2500, counted: 2200, unit: 'G' });
+      post.flush({ ...COUNT_MOVE, itemId: 2 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('a 422 from the server is shown on the quantity field', async () => {
+      await openMovement();
+      await type('[data-testid="movement-quantity"]', '5');
+      await click('[data-testid="save-movement"]');
+      http
+        .expectOne((r) => r.method === 'POST')
+        .flush({ status: 422, code: 'QUANTITY_OUT_OF_RANGE', detail: 'La cantidad está fuera de rango.' }, { status: 422, statusText: 'Unprocessable' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="error-quantity"]')).toBe('La cantidad está fuera de rango.');
     });
 
     it('ITEM_INACTIVE is shown on the quantity field too (the article was deactivated meanwhile)', async () => {
@@ -493,14 +696,25 @@ describe('InventoryPage', () => {
       const first = http.expectOne((r) => r.method === 'GET' && r.url === `${INVENTORY_URL}/movements`);
       expect(first.request.params.get('itemId')).toBe('1');
       expect(first.request.params.get('page')).toBe('0');
-      first.flush(page([MOVE, { ...MOVE, id: 8, type: 'EXIT', quantityChange: -2, quantityAfter: 6, reason: null }], 0, 2));
+      first.flush(
+        page(
+          [
+            { ...MOVE, reasonCode: 'PURCHASE', inputLabel: '1 caja' },
+            { ...MOVE, id: 8, type: 'EXIT', quantityChange: -2, quantityAfter: 6, reason: null },
+          ],
+          0,
+          2,
+        ),
+      );
       await settle();
       fixture.detectChanges();
 
       expect(all('[data-testid="history-item"]').length).toBe(2);
       expect(texts('[data-testid="move-change"]')).toEqual(['+6 botella', '-2 botella']);
+      expect(texts('[data-testid="move-reason-code"]')).toEqual(['Motivo: Compra']);
       expect(texts('[data-testid="move-type"]')).toEqual(['Entrada', 'Salida']);
       expect(text('[data-testid="move-after"]')).toBe('Quedó en 12 botella');
+      expect(text('[data-testid="move-input"]')).toBe('Registrado como: 1 caja');
       expect(text('[data-testid="move-reason"]')).toBe('Compra');
       expect(all('[data-testid="move-reason"]').length).toBe(1);
       expect(text('[data-testid="history-item"]')).toContain('Administrador');
@@ -525,6 +739,117 @@ describe('InventoryPage', () => {
       await settle();
       fixture.detectChanges();
       expect(text('[data-testid="history-empty"]')).toContain('Todavía no hay movimientos');
+    });
+  });
+
+  describe('minimum stock and alerts', () => {
+    it('the article form sends the minimum with its unit, and nothing when it is empty (PATCH clears it)', async () => {
+      await create();
+      await clickIn('Harina', 'edit-article');
+      expect(texts('[data-testid="article-min-unit"] option')).toEqual(['g', 'kg', 'lb']);
+      await type('[data-testid="article-min-stock"]', '1,5');
+      await choose('[data-testid="article-min-unit"]', 'KG');
+      await click('[data-testid="save-article"]');
+      const patch = http.expectOne((r) => r.method === 'PATCH' && r.url === `${ITEMS_URL}/2`);
+      expect(patch.request.body).toEqual({ name: 'Harina', itemType: 'INGREDIENT', unitType: 'GRAM', unit: 'g', minStock: 1.5, minStockUnit: 'KG' });
+      patch.flush({ ...HARINA, minStock: 1500 });
+      await settle();
+      await reloaded(ITEMS);
+
+      await clickIn('Harina', 'edit-article');
+      await type('[data-testid="article-min-stock"]', '');
+      await click('[data-testid="save-article"]');
+      const clear = http.expectOne((r) => r.method === 'PATCH');
+      expect(clear.request.body).not.toHaveProperty('minStock');
+      clear.flush({ ...HARINA });
+      await settle();
+      await reloaded(ITEMS);
+    });
+
+    it('editing shows the stored minimum (base units) and validates fractions of a base unit', async () => {
+      await create([{ ...HARINA, minStock: 800 }]);
+      await clickIn('Harina', 'edit-article');
+      expect(($('[data-testid="article-min-stock"]') as HTMLInputElement).value).toBe('800');
+      await type('[data-testid="article-min-stock"]', '0,001');
+      await choose('[data-testid="article-min-unit"]', 'LB');
+      await click('[data-testid="save-article"]');
+      expect(text('[data-testid="error-min-stock"]')).toContain('No se redondea');
+      http.expectNone((r) => r.method === 'PATCH');
+    });
+
+    it('shows the minimum and a low-stock mark on the article, and the alerts counter and list', async () => {
+      await create(
+        [{ ...HARINA, quantityOnHand: 400, minStock: 800, lowLevel: 'LOW' }, { ...AGUA, minStock: 2 }],
+        [
+          { itemId: 2, name: 'Harina', unitType: 'GRAM', unit: 'g', quantityOnHand: 400, minStock: 800, level: 'LOW' },
+          { itemId: 3, name: 'Leche', unitType: 'MILLILITER', unit: 'ml', quantityOnHand: 0, minStock: 2000, level: 'OUT' },
+        ],
+      );
+      expect(text('[data-testid="stat-alerts"]')).toBe('2');
+      expect(texts('[data-testid="alert-name"]')).toEqual(['Harina', 'Leche']);
+      expect(texts('[data-testid="alert-detail"]')).toEqual(['400 g de mínimo 800 g', '0 ml de mínimo 2 l']);
+      expect(texts('[data-testid="alert-level"]')).toEqual(['Stock bajo', 'Agotado']);
+      expect(texts('[data-testid="inventory-min"]')).toEqual(['Mínimo: 800 g', 'Mínimo: 2 botella']);
+      expect(texts('[data-testid="inventory-low"]')).toEqual(['Stock bajo']);
+    });
+
+    it('without alerts the counter is zero and there is no list', async () => {
+      await create();
+      expect(text('[data-testid="stat-alerts"]')).toBe('0');
+      expect($('[data-testid="alerts-panel"]')).toBeNull();
+    });
+  });
+
+  describe('presentations', () => {
+    it('lists, creates, edits and deactivates the presentations of an article', async () => {
+      presentationList = [{ id: 5, itemId: 2, name: 'bulto', baseQuantity: 50000, baseLabel: '50 kg', active: true }];
+      await create();
+      await clickIn('Harina', 'manage-presentations');
+      expect(texts('[data-testid="presentation-name"]')).toEqual(['bulto']);
+      expect(text('[data-testid="presentation-base"]')).toBe('50 kg');
+
+      await click('[data-testid="new-presentation"]');
+      await type('[data-testid="presentation-name-input"]', ' costal ');
+      await type('[data-testid="presentation-quantity"]', '25');
+      await choose('[data-testid="presentation-unit"]', 'KG');
+      await click('[data-testid="save-presentation"]');
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/2/presentations`);
+      expect(post.request.body).toEqual({ name: 'costal', quantity: 25, unit: 'KG' });
+      post.flush({ id: 6, itemId: 2, name: 'costal', baseQuantity: 25000, baseLabel: '25 kg', active: true }, { status: 201, statusText: 'Created' });
+      await settle();
+      presentationList = [...presentationList, { id: 6, itemId: 2, name: 'costal', baseQuantity: 25000, baseLabel: '25 kg', active: true }];
+      answerSetup();
+      await settle();
+      fixture.detectChanges();
+      expect(texts('[data-testid="presentation-name"]')).toEqual(['bulto', 'costal']);
+
+      await click('[data-testid="toggle-presentation"]');
+      const patch = http.expectOne((r) => r.method === 'PATCH' && r.url === `${ITEMS_URL}/2/presentations/5/active`);
+      expect(patch.request.body).toEqual({ active: false });
+      patch.flush({ ...presentationList[0], active: false });
+      await settle();
+      answerSetup();
+      await settle();
+    });
+
+    it('a duplicated name is explained and invalid sizes are refused before sending', async () => {
+      await create();
+      await clickIn('Harina', 'manage-presentations');
+      await click('[data-testid="new-presentation"]');
+      await type('[data-testid="presentation-name-input"]', 'bulto');
+      await type('[data-testid="presentation-quantity"]', '0');
+      await click('[data-testid="save-presentation"]');
+      expect(text('[data-testid="presentation-error"]')).toContain('mayor que 0');
+      http.expectNone((r) => r.method === 'POST');
+
+      await type('[data-testid="presentation-quantity"]', '5');
+      await click('[data-testid="save-presentation"]');
+      http
+        .expectOne((r) => r.method === 'POST')
+        .flush({ status: 409, code: 'DUPLICATE_PRESENTATION', detail: 'duplicada' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="presentation-error"]')).toBe('Ya existe una presentación con ese nombre en este artículo.');
     });
   });
 });

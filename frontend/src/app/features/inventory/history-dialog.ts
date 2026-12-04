@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Dialog } from '../../shared/dialog/dialog';
-import { Article, MOVEMENT_LABELS, MovementPage, unitLabel } from './inventory.model';
+import { Article, MOVEMENT_LABELS, MovementPage, REASON_LABELS, formatQuantity } from './inventory.model';
 import { InventoryService } from './inventory.service';
 
 /** Movement history of one article, newest first, 10 per page. */
@@ -23,7 +23,8 @@ export class HistoryDialog implements OnInit {
   protected readonly data = signal<MovementPage | null>(null);
   protected readonly loading = signal(true);
   protected readonly failed = signal(false);
-  protected readonly unit = computed(() => unitLabel(this.article()));
+  protected readonly format = (base: number) => formatQuantity(base, this.article());
+  protected readonly reasonLabels = REASON_LABELS;
   protected readonly labels = MOVEMENT_LABELS;
 
   ngOnInit(): void {

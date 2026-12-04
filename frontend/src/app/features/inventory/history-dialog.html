@@ -11,13 +11,25 @@
             <div class="move-head">
               <b data-testid="move-type">{{ labels[m.type] }}</b>
               <span class="delta" [class.neg]="m.quantityChange < 0" data-testid="move-change">
-                {{ m.quantityChange > 0 ? '+' : '' }}{{ m.quantityChange }} {{ unit() }}
+                {{ m.quantityChange > 0 ? '+' : '' }}{{ format(m.quantityChange) }}
               </span>
             </div>
             <div class="muted meta">
-              <span data-testid="move-after">Quedó en {{ m.quantityAfter }} {{ unit() }}</span>
+              <span data-testid="move-after">Quedó en {{ format(m.quantityAfter) }}</span>
               <span>{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' }} · {{ m.userName }}</span>
             </div>
+            @if (m.reasonCode) {
+              <p class="reason-code" data-testid="move-reason-code">Motivo: {{ reasonLabels[m.reasonCode] }}</p>
+            }
+            @if (m.inputLabel) {
+              <p class="count-line" data-testid="move-input">Registrado como: {{ m.inputLabel }}</p>
+            }
+            @if (m.type === 'ADJUSTMENT' && m.counted != null) {
+              <p class="count-line" data-testid="move-count">
+                Teórica {{ format(m.expectedBefore ?? 0) }} · contada {{ format(m.counted) }} · diferencia
+                {{ (m.difference ?? 0) > 0 ? '+' : '' }}{{ format(m.difference ?? 0) }}
+              </p>
+            }
             @if (m.reason) {
               <p class="reason" data-testid="move-reason">{{ m.reason }}</p>
             }

@@ -5,6 +5,8 @@ import { Category, CategoryBody, Product, ProductBody } from './menu.model';
 
 export const CATEGORIES_URL = '/api/v1/categories';
 export const PRODUCTS_URL = '/api/v1/products';
+/** Availability without quantities, for every profile that reads the menu. */
+export const MENU_AVAILABILITY_URL = '/api/v1/menu/availability';
 
 /** Menu management (Administrator): categories and products. Reads are done with `httpResource` in the page. */
 @Injectable({ providedIn: 'root' })

@@ -315,6 +315,10 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
       const duplicated = (name: string, exceptId = 0) => inventory.items.some((a) => a.id !== exceptId && a.name.toLowerCase() === String(name).trim().toLowerCase());
       const duplicate = () => json(409, { status: 409, code: 'DUPLICATE', detail: 'Ya existe un artículo con ese nombre.' });
 
+      // Real stock mode of every product, published or not (the product form reads it).
+      if (path.endsWith('/inventory/product-modes') && method === 'GET') {
+        return json(200, menu.products.map((p) => ({ productId: p.id, stockMode: inventory.links.some((l) => l.productId === p.id) ? 'ITEM' : 'NONE' })));
+      }
       if (path.endsWith('/inventory/items') && method === 'GET') {
         return json(200, inventory.items.map(withCount));
       }

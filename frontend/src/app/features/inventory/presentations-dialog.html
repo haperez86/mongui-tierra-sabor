@@ -1,0 +1,67 @@
+<app-dialog [title]="'Presentaciones · ' + article().name" [busy]="busy()" (closed)="closed.emit()">
+  @if (loading()) {
+    <p class="muted">Cargando…</p>
+  } @else if (list().length === 0 && editing() === null) {
+    <p class="muted" data-testid="presentations-empty">
+      Este artículo no tiene presentaciones de compra. Crea una, por ejemplo "bulto" de 50 kg.
+    </p>
+  } @else {
+    <ul class="moves" data-testid="presentations-list">
+      @for (p of list(); track p.id) {
+        <li class="move" data-testid="presentation-item">
+          <div class="move-head">
+            <b data-testid="presentation-name">{{ p.name }}</b>
+            <span data-testid="presentation-base">{{ p.baseLabel }}</span>
+          </div>
+          <div class="muted meta">
+            <span [class.neg]="!p.active" data-testid="presentation-status">{{ p.active ? 'Activa' : 'Inactiva' }}</span>
+            <span>
+              <button type="button" class="btn small" data-testid="edit-presentation" [disabled]="busy()" [attr.aria-label]="'Editar ' + p.name" (click)="startEdit(p)">
+                Editar
+              </button>
+              <button type="button" class="btn small" data-testid="toggle-presentation" [disabled]="busy()" [attr.aria-label]="(p.active ? 'Desactivar ' : 'Activar ') + p.name" (click)="toggle(p)">
+                {{ p.active ? 'Desactivar' : 'Activar' }}
+              </button>
+            </span>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (editing() !== null) {
+    <form class="presentation-form" data-testid="presentation-form" (submit)="save(); $event.preventDefault()" novalidate>
+      <div class="field">
+        <label for="pr-name">Nombre *</label>
+        <input id="pr-name" autocomplete="off" data-testid="presentation-name-input" [maxLength]="maxName" [value]="name()" (input)="name.set($any($event.target).value)" />
+      </div>
+      <div class="field">
+        <label for="pr-quantity">Contenido *</label>
+        <div class="quantity-row">
+          <input id="pr-quantity" inputmode="decimal" autocomplete="off" data-testid="presentation-quantity" [value]="quantity()" (input)="quantity.set($any($event.target).value)" />
+          <select aria-label="Unidad" data-testid="presentation-unit" [value]="unit()" (change)="unit.set($any($event.target).value)">
+            @for (u of unitOptions(); track u.unit) {
+              <option [value]="u.unit" [selected]="u.unit === unit()">{{ unitNames[u.unit] }}</option>
+            }
+          </select>
+        </div>
+      </div>
+      @if (error()) {
+        <p class="field-error" role="alert" data-testid="presentation-error">{{ error() }}</p>
+      }
+      <div class="form-actions">
+        <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+        <button type="submit" class="btn primary" data-testid="save-presentation" [disabled]="busy()">
+          {{ busy() ? 'Guardando…' : editing() ? 'Guardar cambios' : 'Crear presentación' }}
+        </button>
+      </div>
+    </form>
+  }
+
+  <div dialogActions>
+    @if (editing() === null) {
+      <button type="button" class="btn" data-testid="new-presentation" (click)="startCreate()">Nueva presentación</button>
+    }
+    <button type="button" class="btn primary" (click)="closed.emit()">Cerrar</button>
+  </div>
+</app-dialog>

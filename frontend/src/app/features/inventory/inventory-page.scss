@@ -29,11 +29,37 @@
 .stats {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: 16px;
 
   @include bp.up(bp.$bp-tablet) {
     gap: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.stat.alert {
+  border-color: var(--danger, #b00020);
+}
+
+.alerts {
+  margin-bottom: 16px;
+}
+
+.alert-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -76,4 +102,13 @@
   flex-basis: 100%;
   font-size: 13px;
   font-weight: 400;
+}
+
+.cell-qty {
+  .desc,
+  .pill {
+    display: block;
+    width: fit-content;
+    margin-top: 2px;
+  }
 }

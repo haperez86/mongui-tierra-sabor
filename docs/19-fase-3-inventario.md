@@ -1,6 +1,6 @@
 # 19 · Fase 3: Inventario maestro y vinculación con el menú (contrato y comportamiento)
 
-Contrato implementado en la Fase 3. Donde difiere de `docs/06` §6, manda este documento. Errores en `ProblemDetail` con la propiedad `code`. Todo el inventario es **solo ADMIN**.
+Contrato implementado en la Fase 3. Donde difiere de `docs/06` §6, manda este documento. **La Fase 4A (`docs/20`) amplía y reemplaza parte de este contrato:** los movimientos exigen `reasonCode`, admiten unidades y presentaciones, y el conteo físico se envía con `expectedBefore` y `counted` (con `409 COUNT_STALE`) en lugar de `quantity`; donde difieran, manda `docs/20`. Errores en `ProblemDetail` con la propiedad `code`. Todo el inventario es **solo ADMIN**.
 
 ## Cambio de alcance (2026-12-04)
 
@@ -146,7 +146,8 @@ V7 **no** está aplicada en la base de desarrollo `mongui`.
 
 ## Pendiente
 
-- Aplicar V7 en la base de desarrollo `mongui`: requiere autorización explícita (V6 ya está aplicada allí; V7 se aplicaría al reiniciar el backend).
+- Aplicar V7 (y V8, de la Fase 4A) en la base de desarrollo `mongui`: requiere autorización explícita (V6 ya está aplicada allí; V7 se aplicaría al reiniciar el backend).
 - Eliminar `product_id` y `track_stock` (destructivo): en una migración posterior, cuando ningún código los lea.
-- Fase 4: recetas, descuento automático por ventas (`SALE`/`SALE_REVERSAL`), regla de vínculo o receta pero no ambos, qué hacer al vender un producto vinculado a un artículo inactivo, y disponibilidad calculada en el menú.
-- Revisión del usuario; no hay commits de esta fase.
+- Hecho en la Fase 4A (`docs/20`): recetas, regla de vínculo o receta pero no ambos (`MODE_CONFLICT`), disponibilidad calculada en el menú, stock mínimo y alertas.
+- Fase 4B (fuera de alcance de la 4A): descuento automático por ventas (`SALE`/`SALE_REVERSAL`) y qué hacer al vender un producto vinculado a un artículo inactivo.
+- Esta fase quedó incluida en el commit de cierre de la Fase 4A.

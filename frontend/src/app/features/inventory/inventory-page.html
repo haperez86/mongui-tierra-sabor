@@ -22,7 +22,28 @@
     <span class="stat-value" data-testid="stat-out">{{ stats().out }}</span>
     <span class="stat-label">Agotados</span>
   </div>
+  <div class="stat" [class.alert]="alerts().length > 0">
+    <span class="stat-value" data-testid="stat-alerts">{{ alerts().length }}</span>
+    <span class="stat-label">Alertas</span>
+  </div>
 </div>
+
+@if (alerts().length) {
+  <section class="card alerts" aria-labelledby="alerts-title" data-testid="alerts-panel">
+    <h2 id="alerts-title" class="section-title">Bajo inventario</h2>
+    <ul class="alert-list">
+      @for (a of alerts(); track a.itemId) {
+        <li data-testid="alert-row">
+          <b data-testid="alert-name">{{ a.name }}</b>
+          <span class="muted" data-testid="alert-detail">
+            {{ format(a, a.quantityOnHand) }} de mínimo {{ format(a, a.minStock) }}
+          </span>
+          <span [class]="a.level === 'OUT' ? 'pill danger' : 'pill busy'" data-testid="alert-level">{{ levelLabel(a.level) }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+}
 
 <section class="card" aria-labelledby="inventory-title">
   <div class="panel-head">
@@ -90,7 +111,15 @@
                 <b data-testid="inventory-name">{{ a.name }}</b>
                 <span class="muted desc" data-testid="inventory-type">{{ typeLabels[a.itemType] }}</span>
               </td>
-              <td data-label="Existencia" data-testid="inventory-quantity">{{ a.quantityOnHand }} {{ unitOf(a) }}</td>
+              <td data-label="Existencia" class="cell-qty" data-testid="inventory-quantity">
+                {{ format(a, a.quantityOnHand) }}
+                @if (a.minStock != null) {
+                  <span class="muted desc" data-testid="inventory-min">Mínimo: {{ format(a, a.minStock) }}</span>
+                }
+                @if (a.lowLevel === 'LOW') {
+                  <span class="pill busy" data-testid="inventory-low">Stock bajo</span>
+                }
+              </td>
               <td data-label="Estado">
                 <span [class]="statusOf(a).css" data-testid="inventory-status">{{ statusOf(a).label }}</span>
               </td>
@@ -98,6 +127,9 @@
               <td class="cell-actions wrap">
                 <button type="button" class="btn small" data-testid="register-movement" [attr.aria-label]="'Registrar movimiento de ' + a.name" (click)="moving.set(a)">
                   Movimiento
+                </button>
+                <button type="button" class="btn small" data-testid="manage-presentations" [attr.aria-label]="'Presentaciones de ' + a.name" (click)="packaging.set(a)">
+                  Presentaciones
                 </button>
                 <button type="button" class="btn small" data-testid="view-history" [attr.aria-label]="'Ver historial de ' + a.name" (click)="viewing.set(a)">
                   Historial
@@ -135,4 +167,7 @@
 }
 @if (viewing(); as a) {
   <app-history-dialog [article]="a" (closed)="viewing.set(null)" />
+}
+@if (packaging(); as a) {
+  <app-presentations-dialog [article]="a" (closed)="packaging.set(null)" />
 }

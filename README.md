@@ -2,7 +2,7 @@
 
 Sistema de gestión para restaurante: mesas con QR, pedidos y estados por plato, cocina, cobro con pago combinado, caja, arqueo, inventario por producto e informes. Roles: administrador, mesero, preparación y cajero.
 
-**Estado: Fase 3 (inventario maestro de artículos y vinculación con el menú) implementada y pendiente de revisión; la Fase 2 (menú y mesas) está cerrada en el código y falta registrar la prueba física de impresión A4 y escaneo QR (ver `docs/18`).** Hay backend con `shared`, `auth`, `users`, menú, mesas (QR, PIN y pase) e inventario maestro de artículos, y un frontend responsive con login, inicio por rol, usuarios, menú, mesas, hoja de QR imprimible e inventario con vinculación a productos del menú (ver `docs/19`). El trabajo avanza por fases (ver `docs/16`).
+**Estado: Fase 4A (unidades de medida, presentaciones, recetas, alertas de stock mínimo y disponibilidad del menú) cerrada en el código el 2026-12-04, sin aplicar todavía a la base de desarrollo `mongui` (V7 y V8 pendientes); la Fase 4B (descuento automático por ventas) no está iniciada; la Fase 2 (menú y mesas) está cerrada en el código y falta registrar la prueba física de impresión A4 y escaneo QR (ver `docs/18`).** Hay backend con `shared`, `auth`, `users`, menú, mesas (QR, PIN y pase) e inventario maestro con unidades, presentaciones, recetas, alertas y disponibilidad, y un frontend responsive con login, inicio por rol, usuarios, menú, mesas, hoja de QR imprimible e inventario con vinculación a productos del menú (ver `docs/19` y `docs/20`). El trabajo avanza por fases (ver `docs/16`).
 
 ## Cómo ejecutar
 
@@ -21,10 +21,10 @@ Variables de entorno del backend (solo nombres; los valores van en un `.env` loc
 
 | Ruta | Contenido |
 |---|---|
-| `docs/` | Diseño, decisiones, comparación con La Cava y auditoría de reutilización (`01` a `19`; los límites y requisitos de despliegue están en `17`; el contrato de la Fase 2, en `18`; el de la Fase 3, en `19`) |
+| `docs/` | Diseño, decisiones, comparación con La Cava y auditoría de reutilización (`01` a `20`; los límites y requisitos de despliegue están en `17`; el contrato de la Fase 2, en `18`; el de la Fase 3, en `19`; el de la Fase 4A, en `20`) |
 | `demo/restaurante-demo.html` | Demo de un solo archivo: **referencia funcional y visual**, no código de producción. `?selftest=1` ejecuta sus comprobaciones |
-| `backend/` | Spring Boot 4.1.3, Java 21: `shared`, `auth`, `users`, `menu`, `tables`, migraciones V1-V5 |
-| `frontend/` | Angular 22: shell responsive con drawer, login, inicio, usuarios, menú, mesas y hoja de QR; pruebas Vitest y Playwright |
+| `backend/` | Spring Boot 4.1.3, Java 21: `shared`, `auth`, `users`, `menu`, `tables`, `inventory`, migraciones V1-V8 |
+| `frontend/` | Angular 22: shell responsive con drawer, login, inicio, usuarios, menú, mesas, hoja de QR e inventario (artículos, presentaciones, recetas, alertas); pruebas Vitest y Playwright |
 | `ORIGIN.md` | Procedencia del código reutilizado de La Cava |
 
 ## Reglas del repositorio

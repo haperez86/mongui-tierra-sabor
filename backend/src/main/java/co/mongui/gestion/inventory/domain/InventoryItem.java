@@ -48,6 +48,10 @@ public class InventoryItem {
     @Column(name = "quantity_on_hand", nullable = false)
     private long quantityOnHand;
 
+    /** Mínimo en la unidad base; nulo = sin alerta de bajo inventario. */
+    @Column(name = "min_stock")
+    private Long minStock;
+
     @Version
     private long version;
 
@@ -57,11 +61,13 @@ public class InventoryItem {
     protected InventoryItem() {
     }
 
-    public InventoryItem(String name, ItemType itemType, UnitType unitType, String unit, Instant createdAt) {
+    public InventoryItem(String name, ItemType itemType, UnitType unitType, String unit, Long minStock,
+            Instant createdAt) {
         this.name = name;
         this.itemType = itemType;
         this.unitType = unitType;
         this.unit = unit;
+        this.minStock = minStock;
         this.createdAt = createdAt;
     }
 
@@ -93,11 +99,27 @@ public class InventoryItem {
         return quantityOnHand;
     }
 
-    public void edit(String name, ItemType itemType, UnitType unitType, String unit) {
+    public Long getMinStock() {
+        return minStock;
+    }
+
+    /**
+     * Nivel de alerta: {@code OUT} sin existencia y {@code LOW} en o bajo el mínimo; nulo si el artículo está inactivo,
+     * no tiene mínimo o está por encima de él.
+     */
+    public String lowLevel() {
+        if (!active || minStock == null || quantityOnHand > minStock) {
+            return null;
+        }
+        return quantityOnHand == 0 ? "OUT" : "LOW";
+    }
+
+    public void edit(String name, ItemType itemType, UnitType unitType, String unit, Long minStock) {
         this.name = name;
         this.itemType = itemType;
         this.unitType = unitType;
         this.unit = unit;
+        this.minStock = minStock;
     }
 
     public void setActive(boolean active) {

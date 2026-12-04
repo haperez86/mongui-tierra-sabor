@@ -18,8 +18,8 @@
 | 400 | `VALIDATION_ERROR`, `NOTE_TOO_LONG` |
 | 401/403 | `UNAUTHENTICATED`, `FORBIDDEN_ROLE`, `NOT_RESPONSIBLE`, `TRANSITION_NOT_ALLOWED`, `CASH_CLOSED` |
 | 404 | `NOT_FOUND`, `QR_INVALID` |
-| 409 | `TABLE_OCCUPIED`, `ACCOUNT_NOT_OPEN`, `STALE_STATE`, `STALE_ACCOUNT`, `OUT_OF_STOCK`, `REQUIRES_APPROVAL`, `UNDELIVERED_ITEMS`, `PAYMENT_MISMATCH`, `TABLE_NUMBER_TAKEN` |
-| 422 | `IDEMPOTENCY_KEY_REUSED` |
+| 409 | `COUNT_STALE`, `MODE_CONFLICT`, `UNIT_TYPE_LOCKED`, `ITEM_INACTIVE`, `PRESENTATION_INACTIVE`, `DUPLICATE_PRESENTATION`, `TABLE_OCCUPIED`, `ACCOUNT_NOT_OPEN`, `STALE_STATE`, `STALE_ACCOUNT`, `OUT_OF_STOCK`, `REQUIRES_APPROVAL`, `UNDELIVERED_ITEMS`, `PAYMENT_MISMATCH`, `TABLE_NUMBER_TAKEN` |
+| 422 | `IDEMPOTENCY_KEY_REUSED`, `QUANTITY_OUT_OF_RANGE`, `QUANTITY_NOT_EXACT`, `UNIT_INCOMPATIBLE`, `FIELD_NOT_ALLOWED` |
 
 ## 2. Mesas y QR (ADMIN; lectura WAITER/CASHIER)
 
@@ -152,7 +152,7 @@ Errores: `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar), `409 ACCO
 
 ## 6. Inventario (ADMIN)
 
-> El contrato implementado en la Fase 3 (inventario maestro de artículos) está en `docs/19`; manda sobre esta tabla.
+> El contrato implementado en la Fase 3 (inventario maestro de artículos) está en `docs/19` y el de la Fase 4A (unidades, presentaciones, recetas, alertas y disponibilidad) en `docs/20`; este último manda sobre esta tabla.
 
 | Método y ruta | Descripción |
 |---|---|
@@ -160,10 +160,17 @@ Errores: `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar), `409 ACCO
 | `POST /inventory/items` | `{ "name":"Harina","itemType":"INGREDIENT","unitType":"GRAM" }` (`unit` solo con `UNIT`) |
 | `PATCH /inventory/items/{id}` | Edita nombre, tipo y etiqueta; la unidad base solo cambia sin movimientos |
 | `PATCH /inventory/items/{id}/active` | `{ "active": false }` |
-| `POST /inventory/items/{id}/movements` | `{ "type":"ENTRY","quantity":24,"reason":"Compra proveedor" }` (`ENTRY`, `EXIT`, `ADJUSTMENT`; en el ajuste `quantity` es el conteo físico) |
-| `GET /inventory/movements?itemId=&from=&to=&page=&size=` | Historial paginado (más adelante incluirá `SALE` y `SALE_REVERSAL` generados por comandas) |
+| `POST /inventory/items/{id}/movements` | `{ "type":"ENTRY","quantity":24,"unit":"KG","reasonCode":"PURCHASE","reason":"Compra proveedor" }`. `reasonCode` obligatorio (`ENTRY`→`PURCHASE`/`OTHER`, `EXIT`→`WASTE`/`OTHER`); `unit` (`G`,`KG`,`LB`,`ML`,`L`,`UNIT`) o `presentationId` convierten a la unidad base. Conteo físico: `{ "type":"ADJUSTMENT","expectedBefore":10,"counted":8,"reasonCode":"OTHER","reason":"Conteo" }`; si la existencia cambió responde `409 COUNT_STALE` con `currentQuantity`. La respuesta incluye `expectedBefore`, `counted` y `difference` |
+| `GET /inventory/movements?itemId=&from=&to=&page=&size=` | Historial paginado con `reasonCode` y la cantidad ingresada (más adelante incluirá `SALE` y `SALE_REVERSAL` generados por comandas) |
+| `GET /inventory/units` | Unidades de entrada admitidas y su factor a la unidad base |
+| `GET/POST /inventory/items/{id}/presentations`, `PATCH/DELETE …/{presentationId}` | Presentaciones de compra de un artículo |
+| `GET /inventory/alerts` | Artículos con stock mínimo en nivel `LOW` u `OUT` |
+| `GET/PUT/DELETE /inventory/recipes/{productId}` | Receta de un producto (`RECIPE`): 1 a 30 líneas `{ inventoryItemId, quantity, unit }` |
+| `GET /inventory/availability` | Disponibilidad (`portions`, `limitingItem`) de los productos publicados |
+| `GET /inventory/product-modes` | `[{ productId, stockMode }]` de todos los productos, publicados o no (ADMIN) |
+| `GET /menu/availability` | ADMIN, CASHIER, WAITER y KITCHEN; solo `productId`, `available`, `reason` (`OUT_OF_STOCK`, `ITEM_INACTIVE`) |
 | `GET /inventory/product-links` | Productos del menú vinculados a un artículo |
-| `PUT /inventory/product-links/{productId}` | `{ "inventoryItemId":3,"unitsPerSale":1 }` |
+| `PUT /inventory/product-links/{productId}` | `{ "inventoryItemId":3,"unitsPerSale":1 }`; `409 MODE_CONFLICT` si el producto tiene receta |
 | `DELETE /inventory/product-links/{productId}` | Deja el producto como no controlado |
 
 Los movimientos `SALE`/`SALE_REVERSAL` **no** tienen endpoint público: los crea el servidor dentro de la transacción de la comanda/cancelación (no existen todavía).

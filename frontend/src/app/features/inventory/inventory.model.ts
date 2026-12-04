@@ -41,14 +41,128 @@ export interface Article {
   readonly active: boolean;
   readonly quantityOnHand: number;
   readonly linkedProductCount: number;
+  /** Minimum stock in base units, `null`/absent when not configured. */
+  readonly minStock?: number | null;
+  readonly lowLevel?: LowLevel | null;
 }
 
-/** Body of `POST /items` and `PATCH /items/{id}`. */
+export type LowLevel = 'LOW' | 'OUT';
+
+/** Body of `POST /items` and `PATCH /items/{id}`. PATCH replaces the whole body: no `minStock` clears the minimum. */
 export interface ArticleBody {
   readonly name: string;
   readonly itemType: ItemType;
   readonly unitType: UnitType;
   readonly unit: string;
+  readonly minStock?: number | null;
+  readonly minStockUnit?: InputUnit;
+}
+
+/** Unit the user types a quantity in (`GET /inventory/units`). */
+export type InputUnit = 'G' | 'KG' | 'LB' | 'ML' | 'L' | 'UNIT';
+
+export interface UnitInfo {
+  readonly unit: InputUnit;
+  readonly unitType: UnitType;
+  /** Base units per one of this unit (1 lb = 500 g by default). */
+  readonly factor: number;
+}
+
+export const UNIT_NAMES: Record<InputUnit, string> = {
+  G: 'g',
+  KG: 'kg',
+  LB: 'lb',
+  ML: 'ml',
+  L: 'l',
+  UNIT: 'unidad',
+};
+
+/** Used until (or if) the server catalog cannot be read. */
+export const DEFAULT_UNITS: readonly UnitInfo[] = [
+  { unit: 'G', unitType: 'GRAM', factor: 1 },
+  { unit: 'KG', unitType: 'GRAM', factor: 1000 },
+  { unit: 'LB', unitType: 'GRAM', factor: 500 },
+  { unit: 'ML', unitType: 'MILLILITER', factor: 1 },
+  { unit: 'L', unitType: 'MILLILITER', factor: 1000 },
+  { unit: 'UNIT', unitType: 'UNIT', factor: 1 },
+];
+
+/** Code of the base unit of an article type. */
+export const BASE_UNIT: Record<UnitType, InputUnit> = { GRAM: 'G', MILLILITER: 'ML', UNIT: 'UNIT' };
+
+export type ReasonCode = 'PURCHASE' | 'WASTE' | 'OTHER';
+
+export const REASON_LABELS: Record<ReasonCode, string> = {
+  PURCHASE: 'Compra',
+  WASTE: 'Desperdicio',
+  OTHER: 'Otro',
+};
+
+/** Reason catalog allowed for each movement type (the server enforces the same table). */
+export const REASONS_BY_TYPE: Record<MovementType, readonly ReasonCode[]> = {
+  ENTRY: ['PURCHASE', 'OTHER'],
+  EXIT: ['WASTE', 'OTHER'],
+  ADJUSTMENT: ['OTHER'],
+};
+
+/** Purchase presentation of an article (`GET /items/{id}/presentations`). */
+export interface Presentation {
+  readonly id: number;
+  readonly itemId: number;
+  readonly name: string;
+  readonly baseQuantity: number;
+  readonly baseLabel: string;
+  readonly active: boolean;
+}
+
+export interface PresentationBody {
+  readonly name: string;
+  readonly quantity: number;
+  readonly unit?: InputUnit;
+}
+
+/** Body of `POST /items/{id}/movements`. Counts send `expectedBefore` and `counted`, never `quantity`. */
+export interface MovementBody {
+  readonly type: MovementType;
+  readonly reasonCode: ReasonCode;
+  readonly reason?: string;
+  readonly quantity?: number;
+  readonly unit?: InputUnit;
+  readonly presentationId?: number;
+  readonly expectedBefore?: number;
+  readonly counted?: number;
+}
+
+export interface StockAlert {
+  readonly itemId: number;
+  readonly name: string;
+  readonly unitType: UnitType;
+  readonly unit: string;
+  readonly quantityOnHand: number;
+  readonly minStock: number;
+  readonly level: LowLevel;
+}
+
+export interface RecipeLine {
+  readonly inventoryItemId: number;
+  readonly itemName: string;
+  readonly unitType: UnitType;
+  readonly unit: string;
+  /** Quantity per portion in base units. */
+  readonly quantity: number;
+  readonly itemActive: boolean;
+}
+
+export interface Recipe {
+  readonly productId: number;
+  readonly productName: string;
+  readonly lines: readonly RecipeLine[];
+}
+
+export interface RecipeLineBody {
+  readonly inventoryItemId: number;
+  readonly quantity: number;
+  readonly unit?: InputUnit;
 }
 
 export interface Movement {
@@ -60,6 +174,13 @@ export interface Movement {
   readonly quantityChange: number;
   readonly quantityAfter: number;
   readonly reason: string | null;
+  readonly reasonCode?: ReasonCode | null;
+  /** What the user typed, for example "2 kg" or "3 bulto de papa". */
+  readonly inputLabel?: string | null;
+  /** Counts only, in base units. */
+  readonly expectedBefore?: number | null;
+  readonly counted?: number | null;
+  readonly difference?: number | null;
   readonly userId: number;
   readonly userName: string;
   readonly createdAt: string;
@@ -107,3 +228,39 @@ export const STATUS_LABELS: Record<StockStatus, string> = {
   out: 'Agotado',
   available: 'Disponible',
 };
+
+const NUMBER_FORMAT = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
+
+/** `1500` -> `1.500`, `1.5` -> `1,5` (es-CO). */
+export function formatNumber(value: number): string {
+  return NUMBER_FORMAT.format(value);
+}
+
+/**
+ * Readable stock without losing exactness: 1500 g is "1,5 kg", 250 ml stays "250 ml", unit-counted articles keep
+ * their label. Integer base units always have at most 3 decimals in kg or l.
+ */
+export function formatQuantity(base: number, article: Pick<Article, 'unitType' | 'unit'>): string {
+  if (article.unitType === 'UNIT') {
+    return `${formatNumber(base)} ${article.unit}`;
+  }
+  const big = article.unitType === 'GRAM' ? 'kg' : 'l';
+  const small = FIXED_UNIT_LABELS[article.unitType];
+  return Math.abs(base) >= 1000 ? `${formatNumber(base / 1000)} ${big}` : `${formatNumber(base)} ${small}`;
+}
+
+const DECIMAL_PATTERN = /^\d{1,12}([.,]\d{1,3})?$/;
+
+/** Parses what the user typed (comma or point, up to 3 decimals); `null` when it is not a plain positive-format number. */
+export function parseDecimal(text: string): number | null {
+  const clean = text.trim();
+  return DECIMAL_PATTERN.test(clean) ? Number(clean.replace(',', '.')) : null;
+}
+
+/** Exact conversion to base units, or `null` when the result is not a whole number (never rounded). */
+export function toBase(quantity: number, factor: number): number | null {
+  const base = Math.round(quantity * factor * 1000) / 1000;
+  return Number.isInteger(base) ? base : null;
+}
+
+export const COUNT_STALE = 'COUNT_STALE';

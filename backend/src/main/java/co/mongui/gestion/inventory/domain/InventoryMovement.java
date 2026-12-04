@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -41,6 +42,18 @@ public class InventoryMovement {
     @Column(length = 120, updatable = false)
     private String reason;
 
+    /** Motivo del catálogo (compra, desperdicio, otro); los movimientos de la Fase 3 quedaron en OTHER. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reason_code", nullable = false, length = 10, updatable = false)
+    private ReasonCode reasonCode;
+
+    /** Lo que el usuario tecleó (por ejemplo 2 bultos o 4,2 kg), como instantánea; nulo si tecleó la unidad base. */
+    @Column(name = "input_quantity", precision = 14, scale = 3, updatable = false)
+    private BigDecimal inputQuantity;
+
+    @Column(name = "input_label", length = 80, updatable = false)
+    private String inputLabel;
+
     @Column(name = "user_id", nullable = false, updatable = false)
     private long userId;
 
@@ -51,12 +64,16 @@ public class InventoryMovement {
     }
 
     public InventoryMovement(InventoryItem item, MovementType type, long quantityChange, long quantityAfter,
-            String reason, long userId, Instant createdAt) {
+            ReasonCode reasonCode, String reason, BigDecimal inputQuantity, String inputLabel, long userId,
+            Instant createdAt) {
         this.item = item;
         this.type = type;
         this.quantityChange = quantityChange;
         this.quantityAfter = quantityAfter;
+        this.reasonCode = reasonCode;
         this.reason = reason;
+        this.inputQuantity = inputQuantity;
+        this.inputLabel = inputLabel;
         this.userId = userId;
         this.createdAt = createdAt;
     }
@@ -83,6 +100,18 @@ public class InventoryMovement {
 
     public String getReason() {
         return reason;
+    }
+
+    public ReasonCode getReasonCode() {
+        return reasonCode;
+    }
+
+    public BigDecimal getInputQuantity() {
+        return inputQuantity;
+    }
+
+    public String getInputLabel() {
+        return inputLabel;
     }
 
     public long getUserId() {

@@ -60,6 +60,30 @@
         Las cantidades se cuentan en números enteros de {{ fixedLabel() }}.
       </p>
     }
+
+    <div class="field">
+      <label for="af-min">Mínimo (opcional)</label>
+      <div class="min-row">
+        <input
+          id="af-min"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          data-testid="article-min-stock"
+          [formField]="articleForm.minStock"
+          [attr.aria-invalid]="!!errorOf(articleForm.minStock)"
+        />
+        <select aria-label="Unidad del mínimo" data-testid="article-min-unit" [value]="minUnit()" (change)="setMinUnit($any($event.target).value)">
+          @for (u of minUnitOptions(); track u.unit) {
+            <option [value]="u.unit" [selected]="u.unit === minUnit()">{{ unitNames[u.unit] }}</option>
+          }
+        </select>
+      </div>
+      <p class="muted">Avisa cuando la existencia baje de este valor. Déjalo vacío para no controlar el mínimo.</p>
+      @if (errorOf(articleForm.minStock); as error) {
+        <p class="field-error" data-testid="error-min-stock">{{ error }}</p>
+      }
+    </div>
   </form>
 
   <div dialogActions>

@@ -63,6 +63,11 @@ public class Product {
     @Column(name = "units_per_sale", nullable = false)
     private int unitsPerSale = 1;
 
+    /** Cómo controla el inventario este producto. Independiente de {@code kind}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stock_mode", nullable = false, length = 10)
+    private StockMode stockMode = StockMode.NONE;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -131,15 +136,34 @@ public class Product {
         return unitsPerSale;
     }
 
-    /** Vincula el producto con un artículo de inventario. Lo llama el inventario, con la fila del producto bloqueada. */
+    public StockMode getStockMode() {
+        return stockMode;
+    }
+
+    /**
+     * Vincula el producto con un artículo de inventario y lo deja en modo {@code ITEM}. Lo llama el inventario, con la
+     * fila del producto bloqueada, y nunca sobre un producto en modo {@code RECIPE}.
+     */
     public void linkInventory(long inventoryItemId, int unitsPerSale) {
         this.inventoryItemId = inventoryItemId;
         this.unitsPerSale = unitsPerSale;
+        this.stockMode = StockMode.ITEM;
     }
 
-    /** Deja el producto como no controlado. */
+    /** Quita el vínculo y deja el producto en modo {@code NONE} (no controlado). */
     public void unlinkInventory() {
         this.inventoryItemId = null;
         this.unitsPerSale = 1;
+        this.stockMode = StockMode.NONE;
+    }
+
+    /** Pasa el producto a modo {@code RECIPE}. El inventario lo llama con la fila bloqueada y sin vínculo. */
+    public void useRecipe() {
+        this.stockMode = StockMode.RECIPE;
+    }
+
+    /** Saca el producto del modo {@code RECIPE}, ya sin líneas, y lo deja en {@code NONE}. */
+    public void clearRecipe() {
+        this.stockMode = StockMode.NONE;
     }
 }

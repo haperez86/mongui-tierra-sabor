@@ -27,6 +27,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     long countByInventoryItemId(Long inventoryItemId);
 
+    /** Productos publicados (activos, de categorías activas) con su categoría, en el orden de la carta. */
+    @Query("""
+            select p from Product p join fetch p.category c
+            where p.active = true and c.active = true
+            order by c.position, c.id, lower(p.name), p.id
+            """)
+    List<Product> findPublished();
+
+    /** Productos de una carta con receta, por nombre. */
+    @Query("select p from Product p where p.stockMode = co.mongui.gestion.menu.domain.StockMode.RECIPE order by lower(p.name), p.id")
+    List<Product> findWithRecipe();
+
     /** Cuántos productos del menú usan cada artículo: pares (id del artículo, cantidad). */
     @Query("select p.inventoryItemId, count(p) from Product p where p.inventoryItemId is not null group by p.inventoryItemId")
     List<Object[]> countLinkedByItem();
