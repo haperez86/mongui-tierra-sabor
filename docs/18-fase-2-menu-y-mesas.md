@@ -15,7 +15,7 @@ Contrato implementado en la Fase 2. Donde difiere de `docs/06`, manda este docum
 | `POST /products`, `PATCH /products/{id}` | ADMIN | `{name ≤60, description ≤120, categoryId, price (entero COP 1..100000000), kind: DISH\|DIRECT}`; categoría activa (`422`); nombre único (`409 DUPLICATE`). |
 | `PATCH /products/{id}/active` | ADMIN | Retirar de la carta o volver a ponerlo. Los productos no se borran. |
 
-**Cocina sin precio.** `KITCHEN` recibe `KitchenProductResponse`, un tipo sin campo `price`: el precio no existe en la respuesta, no se oculta en el frontend. Sin temporadas ni `track_stock` (este último llega con inventario).
+**Cocina sin precio.** `KITCHEN` recibe `KitchenProductResponse`, un tipo sin campo `price`: el precio no existe en la respuesta, no se oculta en el frontend. Sin temporadas. Desde la Fase 3 un producto puede vincularse a un artículo de inventario (`docs/19`); esa vinculación no aparece en ningún DTO de producto.
 
 ## Mesas
 

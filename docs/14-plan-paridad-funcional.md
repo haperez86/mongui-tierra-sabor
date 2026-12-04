@@ -70,7 +70,7 @@ Se implementan con el criterio indicado en la columna "Propuesta" y quedan marca
 |---|---|
 | Cuentas de cliente y ticket secuencial (B9) | Modelo de plazoleta; el restaurante atiende en mesas físicas (regla aprobada) |
 | Lotes, FEFO, baja de vencidos (E16–E18) | Decisión del dueño; ver `docs/13` §4.2 |
-| Descuento por receta (E20) | Regla aprobada: sin recetas |
+| Descuento por receta (E20) | Regla aprobada: sin recetas. Cambia el 2026-12-04: recetas en la Fase 4 o posterior (ver `docs/19`) |
 | Edición de pedidos (C5) y edición de usuarios (I6) | Ninguno de los dos sistemas la tiene; la corrección de un pedido es cancelar y reenviar |
 | Bloqueo de login e inicio de sesión (I9) | Es una regla de backend; la demo cambia de perfil sin autenticar. Queda en `docs/06` |
 | Actualización en vivo por SSE (A11) | La demo no tiene servidor; la actualización se simula al ejecutar cada acción |

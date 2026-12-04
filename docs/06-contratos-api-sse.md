@@ -152,13 +152,21 @@ Errores: `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar), `409 ACCO
 
 ## 6. Inventario (ADMIN)
 
+> El contrato implementado en la Fase 3 (inventario maestro de artículos) está en `docs/19`; manda sobre esta tabla.
+
 | Método y ruta | Descripción |
 |---|---|
-| `GET /inventory` | Existencias por producto con control |
-| `POST /inventory/{productId}/movements` | `{ "type":"ENTRY","quantity":24,"reason":"Compra proveedor" }` (`ENTRY`, `EXIT`, `ADJUSTMENT`) |
-| `GET /inventory/movements?productId=&from=&to=` | Historial (incluye `SALE` y `SALE_REVERSAL` generados por comandas) |
+| `GET /inventory/items?type=&active=` | Artículos del catálogo maestro con existencia y cantidad de productos vinculados |
+| `POST /inventory/items` | `{ "name":"Harina","itemType":"INGREDIENT","unitType":"GRAM" }` (`unit` solo con `UNIT`) |
+| `PATCH /inventory/items/{id}` | Edita nombre, tipo y etiqueta; la unidad base solo cambia sin movimientos |
+| `PATCH /inventory/items/{id}/active` | `{ "active": false }` |
+| `POST /inventory/items/{id}/movements` | `{ "type":"ENTRY","quantity":24,"reason":"Compra proveedor" }` (`ENTRY`, `EXIT`, `ADJUSTMENT`; en el ajuste `quantity` es el conteo físico) |
+| `GET /inventory/movements?itemId=&from=&to=&page=&size=` | Historial paginado (más adelante incluirá `SALE` y `SALE_REVERSAL` generados por comandas) |
+| `GET /inventory/product-links` | Productos del menú vinculados a un artículo |
+| `PUT /inventory/product-links/{productId}` | `{ "inventoryItemId":3,"unitsPerSale":1 }` |
+| `DELETE /inventory/product-links/{productId}` | Deja el producto como no controlado |
 
-Los movimientos `SALE`/`SALE_REVERSAL` **no** tienen endpoint público: los crea el servidor dentro de la transacción de la comanda/cancelación.
+Los movimientos `SALE`/`SALE_REVERSAL` **no** tienen endpoint público: los crea el servidor dentro de la transacción de la comanda/cancelación (no existen todavía).
 
 ## 7. Notificaciones y SSE
 

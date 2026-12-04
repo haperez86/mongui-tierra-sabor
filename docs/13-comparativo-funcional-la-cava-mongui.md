@@ -148,7 +148,7 @@ Cada fila trae un identificador para poder referenciarla desde el plan. La colum
 | E17 | Inventario | Dar de baja vencidos | **COMPLETO** — writeOffExpired:373 | **NO APLICA** — — | Depende de vencimientos | EXCLUIR (justificado) | **NO APLICA** — Sin cambios |
 | E18 | Inventario | Estados por vencer / vencido / fuera de temporada | **COMPLETO** — InventoryState; LotStatus | **NO APLICA** — — | Depende de vencimientos y temporadas | EXCLUIR (justificado) | **NO APLICA** — Sin cambios |
 | E19 | Inventario | Costo de compra, lugar de compra y unidad de medida por producto | **COMPLETO** — V13; product-form.html | **COMPLETO** — demo: updateInventoryData() | Sin cálculo de costo por plato (no hay recetas) | REUTILIZAR | **COMPLETO** — Sin cambios |
-| E20 | Inventario | Descuento por receta o ingrediente | **NO APLICA** — No existe en La Cava (docs09: fuera de alcance) | **NO APLICA** — — | Regla aprobada: sin recetas | EXCLUIR (regla aprobada) | **NO APLICA** — Sin cambios |
+| E20 | Inventario | Descuento por receta o ingrediente | **NO APLICA** — No existe en La Cava (docs09: fuera de alcance) | **NO APLICA** — — | Regla aprobada: sin recetas. **Cambia el 2026-12-04:** recetas en la Fase 4 o posterior | EXCLUIR en la Fase 3 (las recetas llegan después) | **NO APLICA** — Sin cambios |
 
 ### F. Medios de pago
 
@@ -250,6 +250,8 @@ Sí se conservan, porque el dueño los necesita y no dependen de lotes: **costo 
 
 ### 4.3 Descuento por receta
 
+> **Cambia el 2026-12-04:** el dueño decidió que los ingredientes se registran en el inventario y que las recetas se implementan en la Fase 4 o posterior (ver `docs/01` y `docs/19`). Lo que sigue describe el estado hasta esa fecha.
+
 Ninguno de los dos sistemas descuenta por receta ni por ingrediente (E20). La Cava lo declara fuera de alcance en `D/09`; Monguí lo fija como regla aprobada. El aviso de alcance de La Cava ("controla productos y cantidades…") se replica en la pantalla de Inventario (E13).
 
 ## 5. Reglas aprobadas que se conservan
@@ -258,7 +260,7 @@ Ninguno de los dos sistemas descuenta por receta ni por ingrediente (E20). La Ca
 |---|---|
 | Servicio en mesas físicas | A9, B8, B9: no se recupera el modelo de plazoleta ni las cuentas de cliente |
 | Una sola cocina | C14: un tablero único; no se crean cocinas por estación |
-| Inventario por producto vendible, sin recetas | E20 y §4.3 |
+| ~~Inventario por producto vendible, sin recetas~~ (cambia el 2026-12-04: inventario maestro; recetas en la Fase 4 o posterior) | E20 y §4.3 |
 | Estado individual por plato | C3: se mantiene `PENDING → IN_PREPARATION → READY → DELIVERED` por plato, aunque La Cava lo maneje por pedido |
 | Observaciones por plato | C2: se mantienen y se agrega el límite de 140 caracteres de `docs/06` |
 | Sin propina y sin división de cuentas | F3 se marca POR VALIDAR: el pago combinado (varios medios para una misma cuenta) no divide la cuenta ni el consumo, pero La Cava lo prohíbe y el dueño debe confirmarlo |

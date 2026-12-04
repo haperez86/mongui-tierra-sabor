@@ -8,9 +8,11 @@ Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedi
 
 ## 2. Alcance del MVP
 
-**Incluido:** roles y permisos; menú (categorías, productos); inventario por producto vendible con entradas/salidas/ajustes/historial y descuento automático para productos con control; mesas y QR; cuentas; comandas con estado por plato y observación; alerta cocina→mesero; pagos con medios independientes; caja (apertura, movimientos, arqueo, historial); reportes básicos.
+**Incluido:** roles y permisos; menú (categorías, productos); inventario como catálogo maestro de artículos (bebidas, ingredientes, insumos) con entradas/salidas/ajustes/historial, vinculación opcional de productos del menú y descuento automático para productos vinculados (este último en la Fase 4); mesas y QR; cuentas; comandas con estado por plato y observación; alerta cocina→mesero; pagos con medios independientes; caja (apertura, movimientos, arqueo, historial); reportes básicos.
 
-**Excluido (confirmado):** recetas y descuento de ingredientes, propina, división de cuentas, múltiples estaciones de cocina.
+**Recetas y descuento de ingredientes:** antes excluidos; desde el 2026-12-04 se implementan en la Fase 4 o posterior (ver `docs/01` y `docs/19`).
+
+**Excluido (confirmado):** propina, división de cuentas, múltiples estaciones de cocina.
 
 **Excluido (propuesto, ver DP-14/DP-15):** Web Push con app cerrada, modo offline, facturación electrónica DIAN, impresión térmica (la observación debe poder imprimirse, pero la integración de impresora es fase posterior).
 
