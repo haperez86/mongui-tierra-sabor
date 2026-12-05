@@ -50,10 +50,10 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Inventario', 'Usuarios']],
+    ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Usuarios']],
     ['CASHIER', ['Inicio', 'Menú', 'Mesas']],
     ['WAITER', ['Inicio', 'Menú', 'Mesas', 'Cuentas', 'Listos']],
-    ['KITCHEN', ['Inicio', 'Menú']],
+    ['KITCHEN', ['Inicio', 'Menú', 'Cocina']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {
     await create(role);
     expect(navLabels()).toEqual(labels);
@@ -103,7 +103,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toEqual(['Inicio', 'Menú', 'Mesas', 'Inventario', 'Usuarios']); // names stay in the DOM
+      expect(navLabels()).toEqual(['Inicio', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Usuarios']); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

@@ -59,6 +59,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/accounts/ready-page').then((m) => m.ReadyPage),
       },
       {
+        path: 'cocina',
+        title: 'Cocina · Monguí',
+        data: { roles: ['KITCHEN', 'ADMIN'] },
+        loadComponent: () => import('./features/kitchen/kitchen-page').then((m) => m.KitchenPage),
+      },
+      {
         path: 'inventario',
         title: 'Inventario · Monguí',
         data: { roles: ['ADMIN'] },

@@ -1,0 +1,69 @@
+import { Page } from '@playwright/test';
+import { expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, signInAs, snap, test } from './fixtures';
+
+const NOW = Date.now();
+const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+
+/** Kitchen board of the fake backend: one fresh ticket with a note, one 16 minutes old with a READY dish already alerted. */
+async function openBoard(page: Page): Promise<{ patches: unknown[] }> {
+  await mockApi(page, 'KITCHEN');
+  const patches: unknown[] = [];
+  const statuses = new Map<number, string>([[21, 'PENDING']]);
+  await page.route('**/api/v1/kitchen/board', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        serverTime: new Date().toISOString(),
+        tickets: [
+          { commandId: 7, sequence: 1, table: 4, sentAt: iso(2), items: [{ id: 21, product: 'Hamburguesa especial', quantity: 1, note: 'SIN CEBOLLA', status: statuses.get(21), readyAt: null }] },
+          { commandId: 6, sequence: 2, table: 2, sentAt: iso(16), items: [{ id: 30, product: 'Trucha', quantity: 2, note: null, status: 'READY', readyAt: iso(1), alert: { status: 'RECEIVED', recipient: 'Laura Gómez' } }] },
+        ],
+      }),
+    }),
+  );
+  await page.route('**/api/v1/items/21/status', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON();
+    patches.push(body);
+    statuses.set(21, body.to);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 21, status: body.to }) });
+  });
+  await signInAs(page, 'KITCHEN');
+  await page.goto('/cocina');
+  return { patches };
+}
+
+test.describe('kitchen board', () => {
+  test('shows tickets colored by age, the highlighted note and the alert state, without prices', async ({ page }, testInfo) => {
+    await openBoard(page);
+    await expect(page.getByTestId('ticket')).toHaveCount(2);
+    await expect(page.getByTestId('ticket').first()).toHaveAttribute('data-age', 'normal');
+    await expect(page.getByTestId('ticket').nth(1)).toHaveAttribute('data-age', 'critical');
+    await expect(page.getByTestId('ticket-note')).toContainText('SIN CEBOLLA');
+    await expect(page.getByTestId('item-alert')).toContainText('Laura Gómez');
+    await expect(page.locator('main')).not.toContainText('$');
+    await expectNoHorizontalOverflow(page, 'kitchen board');
+    await snap(page, testInfo, 'kitchen-board');
+  });
+
+  test('INICIAR sends the transition and the dish moves to "En preparación"', async ({ page }) => {
+    const { patches } = await openBoard(page);
+    await page.getByTestId('advance').click();
+    await expect(page.getByTestId('ticket-item').first()).toHaveAttribute('data-status', 'IN_PREPARATION');
+    expect(patches).toEqual([{ from: 'PENDING', to: 'IN_PREPARATION' }]);
+    await expect(page.getByTestId('advance')).toContainText('LISTO');
+  });
+
+  test('the READY filter shows only the ready dishes', async ({ page }) => {
+    await openBoard(page);
+    await page.getByTestId('filter-READY').click();
+    await expect(page.getByTestId('ticket')).toHaveCount(1);
+    await expect(page.getByTestId('ticket-item')).toHaveAttribute('data-status', 'READY');
+  });
+
+  test('touch targets are large enough', async ({ page }) => {
+    await openBoard(page);
+    await expectTouchTargets(page, 'kitchen board');
+  });
+});
