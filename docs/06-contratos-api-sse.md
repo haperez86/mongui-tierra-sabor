@@ -45,6 +45,8 @@
 
 ## 3. Cuentas
 
+> Las secciones 3, 4 y 7 son el contrato de la Fase 5 (cuentas, comandas, cocina y alerta al mesero), formalizada en `odd/tasks/fase-5-cuentas-comandas-cocina.md`. La fase no incluye cobro ni historial de cocina (`GET /kitchen/history`), ni los eventos `account.payment-requested` y `account.closed`.
+
 | Método y ruta | Rol | Descripción |
 |---|---|---|
 | `POST /accounts` | WAITER | Abre cuenta `{ "table_id": "tbl_4" }`; el mesero queda responsable |
@@ -97,7 +99,7 @@
 { "id": "cmd_1", "sequence": 1, "account_version": 2,
   "items": [ { "id": "itm_1", "status": "PENDING" }, { "id": "itm_2", "status": "PENDING" }, { "id": "itm_3", "status": "READY" } ] }
 ```
-Errores: `409 ACCOUNT_NOT_OPEN` (cuenta en `PAYMENT_REQUESTED`/`CLOSED`), `409 OUT_OF_STOCK` (toda la comanda se rechaza, sin efectos parciales), `403 NOT_RESPONSIBLE`, `400 NOTE_TOO_LONG`.
+Errores: `409 ACCOUNT_NOT_OPEN` (cuenta en `PAYMENT_REQUESTED`/`CLOSED`), `409 OUT_OF_STOCK` (toda la comanda se rechaza, sin efectos parciales; **solo desde la Fase 4B**, la Fase 5 no valida ni descuenta stock), `403 NOT_RESPONSIBLE`, `400 NOTE_TOO_LONG`.
 Reintento con la misma clave → `200` + `Idempotent-Replayed: true` y el mismo cuerpo.
 
 `PATCH /items/itm_2/status` — solicitud **condicional**:
@@ -221,7 +223,7 @@ data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburg
 
 1. **Fuente de verdad = base de datos.** El canal es solo transporte: si se pierde, `GET /notifications` y `GET /waiter/ready-items` reconstruyen el estado.
 2. **Sin duplicados.** `UNIQUE(kind, command_item_id)` en `notification` + transición condicional (`409 STALE_STATE`).
-3. **Destinatario** = `account.waiter_id` al momento de pasar a `READY`. Si no hay conexión: la notificación queda `CREATED` (DP-12 define el escalamiento).
+3. **Destinatario** = `account.waiter_id` al momento de pasar a `READY`. Si no hay conexión: la notificación queda `CREATED` (DP-12, aprobada para la Fase 5: sin escalamiento automático; la alerta se recupera al reconectar).
 4. **Estados:** `CREATED → RECEIVED → ATTENDED`.
 5. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican.
 
@@ -241,4 +243,4 @@ data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburg
 | RN-17 / H1 | `expected_version`, bloqueo de cuenta, `409 ACCOUNT_NOT_OPEN` |
 | RP-01 responsable | `403 NOT_RESPONSIBLE` |
 | RP-06 | `confirm_undelivered` |
-| RP-08 | `OUT_OF_STOCK` + movimientos `SALE` |
+| RP-08 | `OUT_OF_STOCK` + movimientos `SALE` (Fase 4B; la Fase 5 solo publica el evento interno de envío) |

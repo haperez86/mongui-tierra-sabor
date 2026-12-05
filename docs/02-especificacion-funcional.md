@@ -90,8 +90,8 @@ Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Pap
 | RN-06 | Cuando todos los platos activos de una comanda (≥2) están `READY`/`DELIVERED`, se genera un resumen "Comanda completa". | RC-13 |
 | RN-07 | El total de la cuenta = Σ(precio × cantidad) de platos no `CANCELLED`. Sin propina ni división (RC-07/08). | RC-07/08 |
 | RN-08 | El precio se congela en el plato al enviar la comanda; cambios posteriores del menú no alteran cuentas abiertas. | Propuesta menor |
-| RN-09 | Productos con control de existencias descuentan stock al enviar (RP-08); stock insuficiente rechaza la comanda completa. | RP-08 |
-| RN-10 | Cancelar un plato `PENDING` repone el stock. | RP-04/08 |
+| RN-09 | Productos con control de existencias descuentan stock al enviar (RP-08); stock insuficiente rechaza la comanda completa. **Se implementa en la Fase 4B**; la Fase 5 solo define el evento de envío y no descuenta (ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`). | RP-08 |
+| RN-10 | Cancelar un plato `PENDING` repone el stock. **Se implementa en la Fase 4B**; en la Fase 5 la cancelación no repone inventario (ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`). | RP-04/08 |
 | RN-11 | El pago exige caja abierta (RP-11) y que Σ pagos = total exacto. | RP-11 |
 | RN-12 | Un pago puede usar varios medios sobre la misma cuenta (RP-07). | RP-07 |
 | RN-13 | Cobrar con platos no entregados exige confirmación (RP-06). | RP-06 |
@@ -113,11 +113,11 @@ Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Pap
 
 | ID | Escenario | Comportamiento diseñado | Decisión pendiente |
 |---|---|---|---|
-| FA-01 | Cancelación de un plato | `PENDING`: el mesero cancela, repone stock, cocina ve "CANCELADO". Posterior: rechazo `409 REQUIRES_APPROVAL`. | DP-04 |
+| FA-01 | Cancelación de un plato | `PENDING`: el mesero cancela y cocina ve "CANCELADO". La reposición de stock es de la Fase 4B: en la Fase 5 la cancelación no repone inventario. Posterior: rechazo `409 REQUIRES_APPROVAL`. | DP-04 |
 | FA-02 | Corrección de comanda | No se edita una comanda enviada: se cancela el plato (FA-01) y se agrega uno nuevo. | DP-04 |
 | FA-03 | Error al enviar comanda | El carrito se conserva en el dispositivo; el reintento reutiliza la misma `Idempotency-Key`. | — |
 | FA-04 | Pérdida de conexión | Cliente muestra "Sin conexión"; SSE reintenta con backoff; al reconectar recupera por `Last-Event-ID`. No se envían comandas sin conexión (no hay offline). | DP-15 |
-| FA-05 | Cocina marca READY y el mesero no recibe la alerta | La notificación queda `CREATED`; se recupera al reconectar; el plato aparece en "Listos" (derivado del estado). Si pasa N minutos, se escala al Administrador. | DP-12 |
+| FA-05 | Cocina marca READY y el mesero no recibe la alerta | La notificación queda `CREATED`; se recupera al reconectar; el plato aparece en "Listos" (derivado del estado). Si pasa N minutos, se escala al Administrador *(no aplica en la Fase 5: DP-12 aprobada sin escalamiento automático; ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`)*. | DP-12 |
 | FA-06 | Dos meseros operan la misma mesa | El segundo recibe `409 TABLE_OCCUPIED` con el nombre del responsable. | DP-01 |
 | FA-07 | Dos usuarios modifican la cuenta a la vez | Bloqueo de fila al escribir; las adiciones de comandas se serializan (ambas válidas); transiciones del mismo plato: gana la primera, la segunda recibe `409 STALE_STATE`. | — |
 | FA-08 | Cobro mientras se agrega pedido | El cajero cobra con `expected_version`; si la cuenta cambió, `409 STALE_ACCOUNT` y debe revisar; si se cerró, el envío recibe `409 ACCOUNT_NOT_OPEN`. | — |
@@ -145,5 +145,5 @@ Formato Given/When/Then abreviado. Cada CA tiene su verificación en la demo cua
 | CA-13 | Cuando el cajero registra pagos que suman el total y confirma, entonces la cuenta queda `CLOSED` y la mesa libre. | ✔ |
 | CA-14 | Cuando se reintenta el mismo pago, entonces no se registra dos veces. | ✔ |
 | CA-15 | Cocina nunca ve precios. | ✔ |
-| CA-16 | Producto con control de stock: enviar descuenta; cancelar repone; sin stock rechaza. | ✔ |
+| CA-16 | Producto con control de stock: enviar descuenta; cancelar repone; sin stock rechaza. **Corresponde a la Fase 4B**, no a la Fase 5. | ✔ |
 | CA-17 | Arqueo: efectivo esperado = apertura + efectivo cobrado ± movimientos; muestra diferencia con lo contado. | ✔ |
