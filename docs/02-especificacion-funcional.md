@@ -38,8 +38,8 @@ Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedi
 | Ver cuenta | ✔ | ◐ solo las propias (RP-01) | — | ✔ |
 | Agregar comandas a cuenta OPEN | — | ◐ responsable | — | — |
 | Observación por plato | — | ✔ | lectura | lectura |
-| Cancelar plato en `PENDING` | — | ◐ responsable | — | — |
-| Cancelar plato en `IN_PREPARATION`/`READY` | ◐ (DP-04) | — | — | — |
+| Cancelar plato en `PENDING` (solo con la cuenta `OPEN`) | ✔ | ◐ responsable | — | — |
+| Cancelar plato en `IN_PREPARATION`/`READY` (solo con la cuenta `OPEN`; directo, sin motivo ni aprobación) | ✔ (DP-04) | — (`409 REQUIRES_APPROVAL`) | — | — |
 | Ver tablero de cocina | ✔ | — | ✔ | — |
 | `PENDING→IN_PREPARATION`, `→READY` | — | — | ✔ | — |
 | Marcar `DELIVERED` | — | ◐ responsable | — | — |
@@ -113,7 +113,7 @@ Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Pap
 
 | ID | Escenario | Comportamiento diseñado | Decisión pendiente |
 |---|---|---|---|
-| FA-01 | Cancelación de un plato | `PENDING`: el mesero cancela y cocina ve "CANCELADO". La reposición de stock es de la Fase 4B: en la Fase 5 la cancelación no repone inventario. Posterior: rechazo `409 REQUIRES_APPROVAL`. | DP-04 |
+| FA-01 | Cancelación de un plato | `PENDING`: el mesero cancela y cocina ve "CANCELADO". La reposición de stock es de la Fase 4B: en la Fase 5 la cancelación no repone inventario. Posterior: el mesero recibe `409 REQUIRES_APPROVAL` y el Admin cancela directamente (también en `PENDING`), sin motivo obligatorio ni flujo de aprobación. Ningún rol cancela un plato `DELIVERED` o `CANCELLED`, ni con la cuenta en `PAYMENT_REQUESTED` o `CLOSED`. | DP-04 |
 | FA-02 | Corrección de comanda | No se edita una comanda enviada: se cancela el plato (FA-01) y se agrega uno nuevo. | DP-04 |
 | FA-03 | Error al enviar comanda | El carrito se conserva en el dispositivo; el reintento reutiliza la misma `Idempotency-Key`. | — |
 | FA-04 | Pérdida de conexión | Cliente muestra "Sin conexión"; SSE reintenta con backoff; al reconectar recupera por `Last-Event-ID`. No se envían comandas sin conexión (no hay offline). | DP-15 |

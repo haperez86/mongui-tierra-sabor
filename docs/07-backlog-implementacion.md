@@ -54,7 +54,7 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 | E3-1 | Admin crea/edita/desactiva mesas | CA-01; número único (`TABLE_NUMBER_TAKEN`) | P0 |
 | E3-2 | Admin genera, consulta y regenera el QR | Un QR activo por mesa; regenerar invalida el anterior; imprimible | P0 |
 | E3-3 | Mesero identifica la mesa leyendo el QR *(RP-10)* | `GET /tables/by-qr/{token}`; `QR_INVALID`; cámara vía navegador | P1 |
-| E3-4 | Mesero y cajero ven el estado de mesas en tiempo real | Evento `table.changed` | P1 |
+| E3-4 | Mesero y cajero ven el estado de mesas en tiempo real *(fuera de la Fase 5: ningún criterio la necesita)* | Evento `table.changed` | P1 |
 
 ## E4 — Cuentas
 | HU | Historia | Criterios | Prio |

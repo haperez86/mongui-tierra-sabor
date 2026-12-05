@@ -42,7 +42,7 @@ Cada una tiene su ID de decisión en `08-decisiones-pendientes.md`. La demo y lo
 | RP-01 | Mesero responsable = el que abre la cuenta. Solo él marca `DELIVERED` y solicita cierre. | DP-01 |
 | RP-02 | Los productos que no pasan por cocina (ej. gaseosa) nacen en `READY` sin alerta y el mesero los marca `DELIVERED`. | DP-02 |
 | RP-03 | Cocina solo avanza hacia adelante (`PENDING→IN_PREPARATION→READY`); no hay retroceso. | DP-03 |
-| RP-04 | El mesero cancela un plato solo en `PENDING`. En `IN_PREPARATION` o posterior requiere aprobación (rol por definir). | DP-04 |
+| RP-04 | El mesero cancela un plato solo en `PENDING`. En `IN_PREPARATION` o posterior requiere aprobación del Admin: en la Fase 5 el Admin cancela directamente, sin motivo obligatorio ni flujo de solicitud (ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`). | DP-04 |
 | RP-05 | Una cuenta tiene estados `OPEN → PAYMENT_REQUESTED → CLOSED`. En `PAYMENT_REQUESTED` no se agregan comandas; el mesero puede reabrir. | DP-05 |
 | RP-06 | El cajero puede cobrar con platos sin entregar solo con confirmación explícita. | DP-06 |
 | RP-07 | Un pago puede combinar varios medios (ej. efectivo + Nequi) sobre **una** cuenta. No es división de cuenta (RC-08). | DP-07 |

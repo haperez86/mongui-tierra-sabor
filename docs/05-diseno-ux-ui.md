@@ -63,7 +63,7 @@ Escala 4 px: 4 · 8 · 12 · 16 · 24 · 32. Radio 12 px en tarjetas, 10 px en b
 |---|---|
 | Botón primario / secundario / peligro / ghost | Alto 48 px (cocina/mesero), 40 px (admin/caja); estados hover, active, disabled, loading |
 | Badge de estado | Píldora con icono + texto (§2.2) |
-| Tarjeta de mesa | Número grande, capacidad, estado, responsable |
+| Tarjeta de mesa | Número grande, capacidad, estado, responsable (en mesas ocupadas, el nombre del mesero; lo devuelve `GET /tables` a WAITER y CASHIER) |
 | Ticket de cocina (`kds-ticket`) | Cabecera: mesa + comanda + cronómetro; cuerpo: líneas de plato; borde izquierdo coloreado por antigüedad (normal < 10 min, aviso 10–15, crítico > 15; umbrales = DP-20) |
 | Línea de plato | `cantidad × nombre`, observación resaltada, badge, botón de siguiente acción |
 | Banner de alerta | Fijo arriba, verde, `¡Pedido listo!` + mesa + plato + observación + botones **Entendido** y **Ver cuenta** |

@@ -25,7 +25,7 @@
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado y responsable |
+| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado y, en mesas ocupadas, el responsable (`account.waiter.id` y `name`; ningún otro dato del mesero) |
 | `POST /tables` | ADMIN | Crea mesa (genera QR activo) |
 | `PATCH /tables/{id}` | ADMIN | Edita capacidad / activa / desactiva |
 | `GET /tables/{id}/qr` | ADMIN | Token y URL del QR activo |
@@ -45,7 +45,7 @@
 
 ## 3. Cuentas
 
-> Las secciones 3, 4 y 7 son el contrato de la Fase 5 (cuentas, comandas, cocina y alerta al mesero), formalizada en `odd/tasks/fase-5-cuentas-comandas-cocina.md`. La fase no incluye cobro ni historial de cocina (`GET /kitchen/history`), ni los eventos `account.payment-requested` y `account.closed`.
+> Las secciones 3, 4 y 7 son el contrato de la Fase 5 (cuentas, comandas, cocina y alerta al mesero), formalizada en `odd/tasks/fase-5-cuentas-comandas-cocina.md`. La fase no incluye cobro ni historial de cocina (`GET /kitchen/history`), ni los eventos `account.payment-requested`, `account.closed` y `table.changed` (E3-4, fuera de la Fase 5).
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
@@ -82,7 +82,7 @@
 |---|---|---|
 | `POST /accounts/{id}/commands` | WAITER responsable | Envía comanda. **`Idempotency-Key` obligatoria** |
 | `PATCH /items/{id}/status` | KITCHEN / WAITER | Transición de estado |
-| `POST /items/{id}/cancel` | WAITER responsable (`PENDING`); ADMIN (otros, DP-04) | Cancela plato |
+| `POST /items/{id}/cancel` | Solo con la cuenta `OPEN` (con la cuenta en `PAYMENT_REQUESTED` o `CLOSED` no cancela ningún rol: `409 ACCOUNT_NOT_OPEN`); un plato `DELIVERED` o `CANCELLED` no se cancela por ningún rol: `403 TRANSITION_NOT_ALLOWED`. WAITER responsable (solo `PENDING`; en otro estado `409 REQUIRES_APPROVAL`); ADMIN (`PENDING`, `IN_PREPARATION` o `READY`, directo, sin motivo obligatorio ni flujo de aprobación; DP-04) | Cancela plato |
 | `GET /kitchen/board` | KITCHEN, ADMIN | Platos activos de cocina, **sin precios** |
 | `GET /kitchen/history?shift=current` | KITCHEN, ADMIN | Historial del turno |
 
@@ -111,7 +111,7 @@ Reintento con la misma clave → `200` + `Idempotent-Replayed: true` y el mismo 
 { "id": "itm_2", "status": "READY", "notification": { "id": "ntf_77", "status": "CREATED", "event_seq": 214, "recipient": "Carlos" } }
 ```
 - `from` no coincide con el estado actual → `409 STALE_STATE` (**no** crea notificación).
-- Transición no permitida para el rol → `403 TRANSITION_NOT_ALLOWED`.
+- Transición no permitida para el rol → `403 TRANSITION_NOT_ALLOWED`. El mismo código se usa al intentar cancelar (`POST /items/{id}/cancel`) un plato `DELIVERED` o `CANCELLED`: ningún rol tiene esa transición.
 - `DELIVERED` por quien no es responsable → `403 NOT_RESPONSIBLE`.
 
 Tabla de transiciones válidas:
@@ -213,7 +213,7 @@ data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburg
 | `item.ready` | Mesero responsable | `notification_id, item_id, table, product, quantity, note` |
 | `command.complete` | Mesero responsable | `notification_id, command_id, table, sequence` (solo comandas con ≥2 platos) |
 | `kds.command.created` | KITCHEN | `command_id, table, items[{id, product, quantity, note}]` (sin precios) |
-| `kds.item.cancelled` | KITCHEN | `item_id, table` |
+| `kds.item.cancelled` | KITCHEN y el mesero responsable del plato (`account.waiter_id`) | `item_id, table` (un plato `READY` cancelado descarta su notificación pendiente; ver §7.3) |
 | `kds.item.updated` | KITCHEN, ADMIN | `item_id, status` (sincroniza tableros) |
 | `account.payment-requested` | CASHIER, ADMIN | `account_id, table, total` |
 | `account.closed` | WAITER responsable | `account_id, table` |
@@ -225,7 +225,8 @@ data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburg
 2. **Sin duplicados.** `UNIQUE(kind, command_item_id)` en `notification` + transición condicional (`409 STALE_STATE`).
 3. **Destinatario** = `account.waiter_id` al momento de pasar a `READY`. Si no hay conexión: la notificación queda `CREATED` (DP-12, aprobada para la Fase 5: sin escalamiento automático; la alerta se recupera al reconectar).
 4. **Estados:** `CREATED → RECEIVED → ATTENDED`.
-5. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican.
+5. **Plato `READY` cancelado:** la notificación pendiente (`CREATED` o `RECEIVED`) se descarta y deja de mostrarse (no pasa a `ATTENDED`, no se agregan estados): no aparece en `GET /notifications` ni en `GET /waiter/ready-items`, y no se reenvía por `Last-Event-ID`. La cancelación se comunica con el evento existente `kds.item.cancelled`, sin crear otro. **Destinatario:** además de cocina, el mesero responsable, que es `account.waiter_id` de la cuenta a la que pertenece el plato (el mismo destinatario que recibió `item.ready`; la cuenta no cambia de responsable en la Fase 5). **Retiro sin recargar:** el cliente del mesero identifica la alerta por `item_id` (presente en `item.ready` y en `kds.item.cancelled`), quita el plato de "Listos" y retira su banner si estaba visible; si el `item_id` no corresponde a ninguna alerta ni plato que tenga, ignora el evento. Si el mesero no estaba conectado, no hace falta reenviar nada: al reconectar, `GET /waiter/ready-items` y `GET /notifications` ya excluyen el plato cancelado.
+6. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican.
 
 ### 7.4 Limitaciones que el diseño reconoce
 
