@@ -63,6 +63,31 @@ describe('Shell', () => {
     expect($('.topbar .avatar')?.textContent?.trim()).toBe('AD');
   });
 
+  describe('collapsible sidebar (desktop)', () => {
+    it('toggles the icon rail, updates its label and aria-expanded, and remembers the choice', async () => {
+      localStorage.setItem('mongui.sidebar', 'expanded');
+      await create('ADMIN');
+      const button = $('[data-testid="collapse-button"]');
+      expect($('.app')?.classList.contains('collapsed')).toBe(false);
+      expect(button?.getAttribute('aria-label')).toBe('Contraer menú lateral');
+      expect(button?.getAttribute('aria-expanded')).toBe('true');
+
+      button?.click();
+      fixture.detectChanges();
+      expect($('.app')?.classList.contains('collapsed')).toBe(true);
+      expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
+      expect(button?.getAttribute('aria-expanded')).toBe('false');
+      expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
+      expect(navLabels()).toEqual(['Inicio', 'Menú', 'Mesas', 'Inventario', 'Usuarios']); // names stay in the DOM
+    });
+
+    it('honours a stored preference over the width rule', async () => {
+      localStorage.setItem('mongui.sidebar', 'collapsed');
+      await create('ADMIN');
+      expect($('.app')?.classList.contains('collapsed')).toBe(true);
+    });
+  });
+
   describe('drawer', () => {
     it('starts closed with aria-expanded=false on the hamburger', async () => {
       await create('ADMIN');

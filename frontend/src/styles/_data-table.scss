@@ -9,6 +9,8 @@
 .table-wrap {
   container-type: inline-size;
   min-width: 0;
+  // Safety net: if a real table is ever wider than its card, only this box scrolls, never the page.
+  overflow-x: auto;
 }
 
 .data-table {
@@ -77,6 +79,11 @@
     .self-hint {
       grid-column: 1 / -1;
       text-align: left;
+    }
+
+    // An odd last button (3 actions) takes the full row instead of sitting alone on the left.
+    .btn:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 }

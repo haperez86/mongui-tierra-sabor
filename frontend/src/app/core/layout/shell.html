@@ -1,4 +1,4 @@
-<div class="app">
+<div class="app" [class.collapsed]="collapsed()">
   <header class="topbar">
     <button
       #menuBtn
@@ -9,6 +9,17 @@
       aria-controls="app-sidebar"
       [attr.aria-expanded]="drawerOpen()"
       (click)="toggleDrawer()"
+    >
+      <app-icon name="menu" [size]="22" />
+    </button>
+    <button
+      type="button"
+      class="icon-btn collapse-btn"
+      data-testid="collapse-button"
+      aria-controls="app-sidebar"
+      [attr.aria-label]="collapsed() ? 'Expandir menú lateral' : 'Contraer menú lateral'"
+      [attr.aria-expanded]="!collapsed()"
+      (click)="toggleCollapsed()"
     >
       <app-icon name="menu" [size]="22" />
     </button>
@@ -28,7 +39,7 @@
     [cdkTrapFocus]="drawerOpen()"
   >
     <div class="side-head">
-      <app-brand-logo [size]="96" />
+      <app-brand-logo [size]="logoSize()" />
       <button
         #closeBtn
         type="button"
@@ -48,9 +59,10 @@
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
           data-testid="nav-link"
+          [attr.title]="collapsed() ? item.label : null"
         >
           <app-icon [name]="item.icon" [size]="20" />
-          <span>{{ item.label }}</span>
+          <span class="label">{{ item.label }}</span>
         </a>
       }
     </nav>
@@ -61,9 +73,9 @@
         <span class="user-name" data-testid="user-name">{{ user()?.fullName }}</span>
         <small class="muted" data-testid="user-role">{{ roleLabel() }}</small>
       </div>
-      <button type="button" class="btn small logout" data-testid="logout" (click)="logout()">
+      <button type="button" class="btn small logout" data-testid="logout" [attr.title]="collapsed() ? 'Salir' : null" (click)="logout()">
         <app-icon name="logout" [size]="18" />
-        <span>Salir</span>
+        <span class="label">Salir</span>
       </button>
     </div>
   </aside>

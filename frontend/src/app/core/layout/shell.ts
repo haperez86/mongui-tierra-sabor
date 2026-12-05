@@ -22,10 +22,30 @@ import { ROLE_LABELS } from '../auth/role';
 import { DESKTOP_QUERY } from './breakpoints';
 import { navItemsFor, navLabel } from './nav-items';
 
+const COLLAPSE_KEY = 'mongui.sidebar';
+/** Persistent sidebar starts as an icon rail below this width (tablet landscape) unless the user chose otherwise. */
+const WIDE_SIDEBAR_MIN_WIDTH = 1280;
+
+function initialCollapsed(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const stored = window.localStorage.getItem(COLLAPSE_KEY);
+    if (stored === 'collapsed' || stored === 'expanded') {
+      return stored === 'collapsed';
+    }
+  } catch {
+    // Storage may be blocked; fall back to the width rule.
+  }
+  return window.innerWidth < WIDE_SIDEBAR_MIN_WIDTH;
+}
+
 /**
  * App shell. Below 1024px: top bar with a hamburger and an off-canvas drawer (backdrop, focus trap, Escape,
- * `aria-expanded`, body scroll lock). From 1024px: persistent sidebar. One nav list feeds both, so every
- * destination is reachable at every size.
+ * `aria-expanded`, body scroll lock). From 1024px: persistent sidebar that can be collapsed to an icon rail
+ * (remembered per browser; collapsed by default below 1280px). One nav list feeds both, so every destination is
+ * reachable at every size.
  */
 @Component({
   selector: 'app-shell',
@@ -55,6 +75,10 @@ export class Shell {
 
   /** The drawer only exists below the desktop breakpoint; `true` means it is open. */
   readonly drawerOpen = signal(false);
+  /** Desktop sidebar collapsed to icons. Only has an effect from the desktop breakpoint. */
+  readonly collapsed = signal(initialCollapsed());
+  readonly #desktop = signal(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches);
+  protected readonly logoSize = computed(() => (this.#desktop() && this.collapsed() ? 44 : 96));
   protected readonly menuBtn = viewChild<ElementRef<HTMLButtonElement>>('menuBtn');
   protected readonly closeBtn = viewChild<ElementRef<HTMLButtonElement>>('closeBtn');
 
@@ -90,7 +114,12 @@ export class Shell {
     // Growing past the desktop breakpoint (rotation, resize) turns the drawer into the sidebar: drop its state.
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const query = window.matchMedia(DESKTOP_QUERY);
-      const onChange = (event: MediaQueryListEvent) => event.matches && this.drawerOpen.set(false);
+      const onChange = (event: MediaQueryListEvent) => {
+        this.#desktop.set(event.matches);
+        if (event.matches) {
+          this.drawerOpen.set(false);
+        }
+      };
       query.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
     }
@@ -104,6 +133,15 @@ export class Shell {
     this.drawerOpen.set(true);
     // Move focus into the drawer once it is rendered visible.
     afterNextRender(() => this.closeBtn()?.nativeElement.focus(), { injector: this.#injector });
+  }
+
+  protected toggleCollapsed(): void {
+    this.collapsed.update((value) => !value);
+    try {
+      window.localStorage.setItem(COLLAPSE_KEY, this.collapsed() ? 'collapsed' : 'expanded');
+    } catch {
+      // Not persisted; the choice still applies for this visit.
+    }
   }
 
   protected closeDrawer(restoreFocus = false): void {

@@ -52,17 +52,13 @@
   align-content: start;
 }
 
-// Cards: the third action (retire / put back) takes the full width under Editar and Receta.
-.data-table .cell-actions .btn:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
 
 // Real table (wide container): description and badges stack under the name, price never splits,
 // and the action buttons wrap instead of squeezing the other columns.
 @container (min-width: 760px) {
   .data-table {
     .cell-name {
-      min-width: 200px;
+      min-width: 150px;
 
       .desc {
         display: block;
@@ -76,8 +72,8 @@
 
     // Fixed width: Editar + Receta on the first line, the long action always on the second, on every row.
     .cell-actions.wrap {
-      width: 240px;
-      min-width: 240px;
+      width: 205px;
+      min-width: 205px;
       text-align: right;
     }
 
@@ -86,7 +82,7 @@
     }
 
     td[data-label='Categoría'] {
-      min-width: 110px;
+      min-width: 100px;
     }
   }
 }
