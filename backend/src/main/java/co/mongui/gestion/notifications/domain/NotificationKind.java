@@ -1,6 +1,6 @@
 package co.mongui.gestion.notifications.domain;
 
-/** Tipo de notificación. {@code COMMAND_COMPLETE} (resumen de comanda, E6-6) no se genera en esta fase. */
+/** Tipo de notificación: un plato listo ({@code ITEM_READY}) o el resumen de una comanda completa (E6-6). */
 public enum NotificationKind {
     ITEM_READY,
     COMMAND_COMPLETE

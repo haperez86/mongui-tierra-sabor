@@ -77,6 +77,18 @@ public class Notification {
         return n;
     }
 
+    /** Resumen de una comanda completa (E6-6), en estado {@code CREATED}; no está ligado a un plato. */
+    public static Notification commandComplete(Long commandId, Long recipientId, String payload, Instant now) {
+        Notification n = new Notification();
+        n.kind = NotificationKind.COMMAND_COMPLETE;
+        n.commandId = commandId;
+        n.recipientId = recipientId;
+        n.status = NotificationStatus.CREATED;
+        n.payload = payload;
+        n.createdAt = now;
+        return n;
+    }
+
     public Long getId() {
         return id;
     }

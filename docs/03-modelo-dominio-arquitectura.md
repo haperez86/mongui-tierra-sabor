@@ -102,7 +102,7 @@ stateDiagram-v2
 
 ### Notificación
 
-`CREATED` (servidor la persistió) → `RECEIVED` (el cliente del mesero confirmó recepción) → `ATTENDED` (el plato pasó a `DELIVERED`). El descarte visual del banner es solo UI y no cambia el estado.
+`CREATED` (servidor la persistió) → `RECEIVED` (el cliente del mesero confirmó recepción) → `ATTENDED` (el plato pasó a `DELIVERED`). El descarte visual del banner es solo UI y no cambia el estado. Para `COMMAND_COMPLETE` (T8b): `ATTENDED` cuando todos los platos activos de la comanda están `DELIVERED`.
 
 ## 5. Arquitectura funcional
 

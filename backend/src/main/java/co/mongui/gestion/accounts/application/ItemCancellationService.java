@@ -39,14 +39,16 @@ public class ItemCancellationService {
     private final AccountRepository accounts;
     private final ApplicationEventPublisher events;
     private final RealtimeEvents realtime;
+    private final ItemAlerts alerts;
     private final Clock clock;
 
     public ItemCancellationService(CommandItemRepository items, AccountRepository accounts,
-            ApplicationEventPublisher events, RealtimeEvents realtime, Clock clock) {
+            ApplicationEventPublisher events, RealtimeEvents realtime, ItemAlerts alerts, Clock clock) {
         this.items = items;
         this.accounts = accounts;
         this.events = events;
         this.realtime = realtime;
+        this.alerts = alerts;
         this.clock = clock;
     }
 
@@ -74,6 +76,8 @@ public class ItemCancellationService {
         // "Listos" ya excluyen los platos CANCELLED, así que no hay estado que cambiar (Q2).
         events.publishEvent(new ItemCancelledEvent(item.getId(), item.getCommandId(), accountId));
         realtime.itemCancelled(item.getId(), account.getTableId(), account.getWaiterId());
+        // Con el plato fuera, los restantes pueden haber quedado todos listos: resumen "comanda completa" (E6-6).
+        alerts.commandProgress(item.getCommandId(), accountId);
         return new Cancelled(item.getId(), item.getStatus(), account.getVersion());
     }
 }

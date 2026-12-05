@@ -182,7 +182,7 @@ Cuentas │ Caja                         Caja: ABIERTA  Efectivo esperado $ 120.
 | Persistencia | El banner no desaparece hasta "Entendido"; la pestaña "Listos" se deriva del estado del plato | — |
 | App cerrada | **No garantizado** en MVP: alertas dentro de la aplicación únicamente. Web Push es fase posterior (DP-14) y depende de permisos del navegador y del sistema | — |
 
-Resumen de comanda completa: banner azul "Comanda 1 de Mesa 4 completa" cuando todos sus platos (≥2) están listos/entregados.
+Resumen de comanda completa: banner azul "Comanda 1 de Mesa 4 completa" cuando todos sus platos activos (≥2) están listos/entregados. Forma parte del frontend del mesero y se implementa en T8b, Unidad 1 (aprobado 2026-12-05).
 
 ## 7. Estados de interacción
 

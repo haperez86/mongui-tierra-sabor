@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import co.mongui.gestion.accounts.application.ItemAlerts;
 import co.mongui.gestion.accounts.application.RealtimeEvents;
 import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
@@ -64,9 +65,14 @@ class StreamPublisher implements RealtimeEvents {
     }
 
     @Override
-    public void itemUpdated(long itemId, ItemStatus status) {
-        StreamHub.Event event = new StreamHub.Event(null, "kds.item.updated",
-                Map.of("itemId", itemId, "status", status.name()));
+    public void itemUpdated(long itemId, ItemStatus status, ItemAlerts.AlertState alert) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("itemId", itemId);
+        data.put("status", status.name());
+        if (alert != null) {
+            data.put("alert", Map.of("status", alert.status(), "recipient", alert.recipient()));
+        }
+        StreamHub.Event event = new StreamHub.Event(null, "kds.item.updated", data);
         AfterCommit.run(() -> hub.toRoles(Set.of(Role.KITCHEN, Role.ADMIN), event));
     }
 }

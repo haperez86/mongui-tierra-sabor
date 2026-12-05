@@ -104,13 +104,37 @@ class ItemStatusServiceTest {
         when(alerts.itemReady(item, 10L)).thenReturn(created);
         var changed = service.change(1L, ItemStatus.IN_PREPARATION, ItemStatus.READY, 9L, Role.KITCHEN);
         assertThat(changed.notification()).isEqualTo(created);
-        verify(realtime).itemUpdated(1L, ItemStatus.READY);
+        // E6-5: el evento de READY lleva el estado de la alerta recién creada y el mesero responsable.
+        verify(realtime).itemUpdated(1L, ItemStatus.READY, new ItemAlerts.AlertState("CREATED", "Laura Mesera"));
 
         CommandItem pending = item(ItemStatus.PENDING);
         assertThat(service.change(1L, ItemStatus.PENDING, ItemStatus.IN_PREPARATION, 9L, Role.KITCHEN)
                 .notification()).isNull();
         assertThat(pending.getStatus()).isEqualTo(ItemStatus.IN_PREPARATION);
-        verify(realtime).itemUpdated(1L, ItemStatus.IN_PREPARATION);
+        verify(realtime).itemUpdated(1L, ItemStatus.IN_PREPARATION, null);
+    }
+
+    @Test
+    @DisplayName("T8b E6-6 el resumen de comanda se evalúa al pasar a READY y a DELIVERED, no en otros pasos ni si el cambio se rechaza")
+    void evaluatesCommandSummaryOnReadyAndDelivered() {
+        item(ItemStatus.PENDING);
+        service.change(1L, ItemStatus.PENDING, ItemStatus.IN_PREPARATION, 9L, Role.KITCHEN);
+        verify(alerts, never()).commandProgress(anyLong(), anyLong());
+
+        item(ItemStatus.IN_PREPARATION);
+        service.change(1L, ItemStatus.IN_PREPARATION, ItemStatus.READY, 9L, Role.KITCHEN);
+        verify(alerts, org.mockito.Mockito.times(1)).commandProgress(1L, 10L);
+
+        item(ItemStatus.READY);
+        service.change(1L, ItemStatus.READY, ItemStatus.DELIVERED, RESPONSIBLE, Role.WAITER);
+        verify(alerts, org.mockito.Mockito.times(2)).commandProgress(1L, 10L);
+
+        item(ItemStatus.READY);
+        assertError(() -> service.change(1L, ItemStatus.READY, ItemStatus.DELIVERED, 99L, Role.WAITER),
+                HttpStatus.FORBIDDEN, "NOT_RESPONSIBLE");
+        assertError(() -> service.change(1L, ItemStatus.IN_PREPARATION, ItemStatus.READY, 9L, Role.KITCHEN),
+                HttpStatus.CONFLICT, "STALE_STATE");
+        verify(alerts, org.mockito.Mockito.times(2)).commandProgress(anyLong(), anyLong());
     }
 
     @Test
@@ -126,7 +150,7 @@ class ItemStatusServiceTest {
         assertError(() -> service.change(1L, ItemStatus.IN_PREPARATION, ItemStatus.READY, 9L, Role.KITCHEN),
                 HttpStatus.CONFLICT, "STALE_STATE");
         verify(alerts, never()).itemReady(any(), anyLong());
-        verify(realtime, org.mockito.Mockito.times(1)).itemUpdated(anyLong(), any());
+        verify(realtime, org.mockito.Mockito.times(1)).itemUpdated(anyLong(), any(), any());
     }
 
     @Test

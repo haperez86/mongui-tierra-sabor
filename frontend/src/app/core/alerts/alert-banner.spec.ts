@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { AlertBanner } from './alert-banner';
 import { AlertSound } from './alert-sound';
-import { ReadyNotification } from './alerts.model';
+import { CommandCompleteNotification, ReadyNotification } from './alerts.model';
 import { AlertsService } from './alerts.service';
 
 const N: ReadyNotification = {
@@ -12,8 +12,11 @@ const N: ReadyNotification = {
   product: 'Papas fritas', quantity: 2, note: 'sin sal', readyAt: '2026-12-02T18:09:40Z',
 };
 
+const C: CommandCompleteNotification = { id: 90, status: 'CREATED', eventSeq: 300, commandId: 7, accountId: 1041, table: 4, sequence: 2 };
+
 describe('AlertBanner', () => {
   const alerts = signal<readonly ReadyNotification[]>([]);
+  const completions = signal<readonly CommandCompleteNotification[]>([]);
   const pulse = signal(0);
   const dismiss = vi.fn();
   const enable = vi.fn();
@@ -25,7 +28,7 @@ describe('AlertBanner', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: AlertsService, useValue: { alerts, pulse, dismiss } },
+        { provide: AlertsService, useValue: { alerts, completions, pulse, dismiss } },
         { provide: AlertSound, useValue: { state: soundState, vibrationSupported: false, enable, notify } },
       ],
     });
@@ -38,6 +41,7 @@ describe('AlertBanner', () => {
 
   beforeEach(() => {
     alerts.set([]);
+    completions.set([]);
     pulse.set(0);
     soundState.set('off');
     vi.clearAllMocks();
@@ -70,6 +74,17 @@ describe('AlertBanner', () => {
     await create();
     $('[data-testid="alert-dismiss"]')?.click();
     expect(dismiss).toHaveBeenCalledWith(77);
+  });
+
+  it('shows the blue "Comanda N de Mesa M completa" banner with its own dismiss and account link, apart from the dish alerts', async () => {
+    completions.set([C]);
+    await create();
+    const text = $('[data-testid="complete-alert"]')?.textContent ?? '';
+    expect(text).toContain('Comanda 2 de Mesa 4 completa');
+    expect($('[data-testid="complete-account"]')?.getAttribute('href')).toBe('/cuentas/1041');
+    expect($('[data-testid="alert-banner"]')).toBeNull();
+    $('[data-testid="complete-dismiss"]')?.click();
+    expect(dismiss).toHaveBeenCalledWith(90);
   });
 
   it('plays the alert when the pulse advances, not before', async () => {

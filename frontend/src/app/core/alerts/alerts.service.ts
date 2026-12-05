@@ -4,9 +4,14 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { AlertSound } from './alert-sound';
 import {
+  CommandCompleteEvent,
+  CommandCompleteRow,
+  CommandCompleteNotification,
   Connection,
+  ItemNotificationRow,
   ItemReadyEvent,
   NOTIFICATIONS_URL,
+  NotificationRow,
   READY_ITEMS_URL,
   RECONNECT_MAX_MS,
   RECONNECT_MIN_MS,
@@ -45,6 +50,7 @@ export class AlertsService {
 
   readonly #ready = signal<readonly ReadyItem[]>([]);
   readonly #pending = signal<readonly ReadyNotification[]>([]);
+  readonly #completed = signal<readonly CommandCompleteNotification[]>([]);
   readonly #dismissed = signal<ReadonlySet<number>>(new Set());
   readonly #connection = signal<Connection>('offline');
   readonly #pulse = signal(0);
@@ -54,6 +60,8 @@ export class AlertsService {
   readonly readyCount = computed(() => this.#ready().length);
   /** Notifications with a banner on screen: pending and not dismissed with "Entendido". */
   readonly alerts = computed(() => this.#pending().filter((n) => !this.#dismissed().has(n.id)));
+  /** Commands whose dishes are all ready (blue banner): pending and not dismissed. Never mixed with the dish alerts. */
+  readonly completions = computed(() => this.#completed().filter((n) => !this.#dismissed().has(n.id)));
   readonly connection = this.#connection.asReadonly();
   /** Grows with every new alert, so the screen can restart its pulse animation. */
   readonly pulse = this.#pulse.asReadonly();
@@ -86,6 +94,7 @@ export class AlertsService {
     this.#confirming.clear();
     this.#ready.set([]);
     this.#pending.set([]);
+    this.#completed.set([]);
     this.#connection.set('offline');
   }
 
@@ -98,17 +107,21 @@ export class AlertsService {
   /** Rebuilds pending notifications and "Listos" from the server. A failure keeps what is on screen. */
   async refresh(): Promise<void> {
     try {
-      const [pending, ready] = await Promise.all([
-        firstValueFrom(this.#http.get<ReadyNotification[]>(NOTIFICATIONS_URL)),
+      const [rows, ready] = await Promise.all([
+        firstValueFrom(this.#http.get<NotificationRow[]>(NOTIFICATIONS_URL)),
         firstValueFrom(this.#http.get<ReadyItem[]>(READY_ITEMS_URL)),
       ]);
       if (!this.#running) {
         return;
       }
+      // Discriminate by kind: a summary is never treated as a dish (and a row without kind is a dish).
+      const pending = rows.filter((n): n is ItemNotificationRow => n.kind !== 'COMMAND_COMPLETE');
+      const completed = rows.filter((n): n is CommandCompleteRow => n.kind === 'COMMAND_COMPLETE');
       const known = new Set(this.#pending().map((n) => n.id));
       this.#pending.set(pending);
+      this.#completed.set(completed);
       this.#ready.set(ready);
-      const ids = new Set(pending.map((n) => n.id));
+      const ids = new Set([...pending, ...completed].map((n) => n.id));
       const kept = new Set([...this.#dismissed()].filter((id) => ids.has(id)));
       if (kept.size !== this.#dismissed().size) {
         this.#dismissed.set(kept);
@@ -119,7 +132,7 @@ export class AlertsService {
       if (fresh.length > 0) {
         this.#alertNew();
       }
-      pending.filter((n) => n.status === 'CREATED').forEach((n) => void this.#confirm(n.id));
+      [...pending, ...completed].filter((n) => n.status === 'CREATED').forEach((n) => void this.#confirm(n.id));
     } catch {
       // Offline or a transient error: the next reconnection tries again.
     }
@@ -192,6 +205,8 @@ export class AlertsService {
     }
     if (event === 'item.ready') {
       this.#onItemReady(payload as ItemReadyEvent, Number.isFinite(seq) ? seq : 0);
+    } else if (event === 'command.complete') {
+      this.#onCommandComplete(payload as CommandCompleteEvent, Number.isFinite(seq) ? seq : 0);
     } else if (event === 'kds.item.cancelled') {
       this.#onItemCancelled((payload as { itemId: number }).itemId);
     }
@@ -238,6 +253,26 @@ export class AlertsService {
     void this.#confirm(e.notificationId);
   }
 
+  /** Blue banner "Comanda N de Mesa M completa". Replayed or already recovered ones are ignored; it makes no sound. */
+  #onCommandComplete(e: CommandCompleteEvent, seq: number): void {
+    if (this.#completed().some((n) => n.id === e.notificationId)) {
+      return;
+    }
+    this.#completed.update((list) => [
+      ...list,
+      {
+        id: e.notificationId,
+        status: 'CREATED',
+        eventSeq: seq,
+        commandId: e.commandId,
+        accountId: e.accountId,
+        table: e.table,
+        sequence: e.sequence,
+      },
+    ]);
+    void this.#confirm(e.notificationId);
+  }
+
   /** A cancelled dish leaves "Listos" and its banner, without reloading (docs/06 §7.3, rule 5). Unknown ids are ignored. */
   #onItemCancelled(itemId: number): void {
     this.#pending.update((list) => list.filter((n) => n.itemId !== itemId));
@@ -258,6 +293,7 @@ export class AlertsService {
     try {
       await firstValueFrom(this.#http.post(`${NOTIFICATIONS_URL}/${notificationId}/received`, {}));
       this.#pending.update((list) => list.map((n) => (n.id === notificationId ? { ...n, status: 'RECEIVED' } : n)));
+      this.#completed.update((list) => list.map((n) => (n.id === notificationId ? { ...n, status: 'RECEIVED' } : n)));
       this.#ready.update((list) => list.map((r) => (r.notificationId === notificationId ? { ...r, notificationStatus: 'RECEIVED' } : r)));
     } catch {
       this.#confirming.delete(notificationId);

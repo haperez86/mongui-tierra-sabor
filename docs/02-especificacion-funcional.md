@@ -87,7 +87,7 @@ Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Pap
 | RN-03 | Solo se agregan comandas a cuentas `OPEN` (RP-05). | RP-05 |
 | RN-04 | El estado de un plato solo avanza por las transiciones permitidas (RC-12, RP-03). | RC-12 / RP-03 |
 | RN-05 | Cada paso a `READY` genera **una** notificación por plato, nunca más (idempotencia por plato+evento). | RC-13 |
-| RN-06 | Cuando todos los platos activos de una comanda (≥2) están `READY`/`DELIVERED`, se genera un resumen "Comanda completa". | RC-13 |
+| RN-06 | Cuando todos los platos activos de una comanda (≥2) están `READY`/`DELIVERED`, se genera un resumen "Comanda completa". Los `CANCELLED` no cuentan; se evalúa al pasar un plato a `READY` y al cancelar uno, y se genera una sola vez (aprobado 2026-12-05, T8b). | RC-13 |
 | RN-07 | El total de la cuenta = Σ(precio × cantidad) de platos no `CANCELLED`. Sin propina ni división (RC-07/08). | RC-07/08 |
 | RN-08 | El precio se congela en el plato al enviar la comanda; cambios posteriores del menú no alteran cuentas abiertas. | Propuesta menor |
 | RN-09 | Productos con control de existencias descuentan stock al enviar (RP-08); stock insuficiente rechaza la comanda completa. **Se implementa en la Fase 4B**; la Fase 5 solo define el evento de envío y no descuenta (ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`). | RP-08 |

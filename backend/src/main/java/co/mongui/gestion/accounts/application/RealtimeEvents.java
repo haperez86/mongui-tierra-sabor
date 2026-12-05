@@ -21,6 +21,9 @@ public interface RealtimeEvents {
      */
     void itemCancelled(long itemId, long tableId, long waiterId);
 
-    /** Un plato cambió de estado: {@code kds.item.updated}, para sincronizar los tableros. */
-    void itemUpdated(long itemId, ItemStatus status);
+    /**
+     * Un plato cambió de estado, o su alerta pasó a {@code RECEIVED}: {@code kds.item.updated}, para sincronizar los
+     * tableros. {@code alert} (puede ser nulo) es el estado de la alerta de un plato {@code READY} (E6-5).
+     */
+    void itemUpdated(long itemId, ItemStatus status, ItemAlerts.AlertState alert);
 }

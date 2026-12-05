@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { storeTestSession } from '../auth/testing';
 import { AlertSound } from './alert-sound';
-import { NOTIFICATIONS_URL, READY_ITEMS_URL, ReadyItem, ReadyNotification, STREAM_URL } from './alerts.model';
+import { CommandCompleteNotification, NOTIFICATIONS_URL, NotificationRow, READY_ITEMS_URL, ReadyItem, ReadyNotification, STREAM_URL } from './alerts.model';
 import { AlertsService, SSE_FETCH, reconnectDelay } from './alerts.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -35,6 +35,12 @@ const READY: ReadyItem = {
   notificationId: 77,
   notificationStatus: 'CREATED',
 };
+
+const COMPLETE: CommandCompleteNotification & { kind: 'COMMAND_COMPLETE' } = {
+  kind: 'COMMAND_COMPLETE', id: 90, status: 'CREATED', eventSeq: 300, commandId: 7, accountId: 1041, table: 4, sequence: 2,
+};
+const completeEvent = (notificationId = 90) =>
+  frame('command.complete', 300, { notificationId, commandId: 7, accountId: 1041, table: 4, sequence: 2 });
 
 const frame = (event: string, id: number | null, data: unknown) =>
   `${id === null ? '' : `id:${id}\n`}event:${event}\ndata:${JSON.stringify(data)}\n\n`;
@@ -67,7 +73,7 @@ describe('AlertsService', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let notify: ReturnType<typeof vi.fn>;
 
-  async function flushSync(pending: ReadyNotification[] = [], ready: ReadyItem[] = []): Promise<void> {
+  async function flushSync(pending: NotificationRow[] = [], ready: ReadyItem[] = []): Promise<void> {
     await settle();
     http.expectOne((r) => r.method === 'GET' && r.url === NOTIFICATIONS_URL).flush(pending);
     http.expectOne((r) => r.method === 'GET' && r.url === READY_ITEMS_URL).flush(ready);
@@ -112,6 +118,44 @@ describe('AlertsService', () => {
     expect(service.alerts().map((a) => a.id)).toEqual([77]);
     expect(service.readyCount()).toBe(1);
     expect(notify).not.toHaveBeenCalled(); // already received before: shown, but no new sound
+  });
+
+  it('GET /notifications is discriminated by kind: the summary feeds the blue banner, never the dish alerts or "Listos"', async () => {
+    begin([stream()]);
+    service.start();
+    await flushSync([{ ...NOTIFICATION, status: 'RECEIVED' }, { ...COMPLETE, status: 'RECEIVED' }], [READY]);
+    expect(service.alerts().map((a) => a.id)).toEqual([77]);
+    expect(service.completions().map((c) => c.id)).toEqual([90]);
+    expect(service.completions()[0]).toMatchObject({ table: 4, sequence: 2, accountId: 1041 });
+    expect(service.readyCount()).toBe(1);
+  });
+
+  it('command.complete shows the summary silently, confirms reception and is ignored when replayed', async () => {
+    const first = stream();
+    begin([first]);
+    service.start();
+    await flushSync();
+    first.push(completeEvent());
+    await settle();
+    http.expectOne((r) => r.method === 'POST' && r.url === `${NOTIFICATIONS_URL}/90/received`).flush({});
+    await settle();
+    expect(service.completions()).toHaveLength(1);
+    expect(service.completions()[0].status).toBe('RECEIVED');
+    expect(service.alerts()).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+    first.push(completeEvent());
+    await settle();
+    http.expectNone((r) => r.method === 'POST');
+    expect(service.completions()).toHaveLength(1);
+  });
+
+  it('dismissing a summary hides it without touching the dish alerts', async () => {
+    begin([stream()]);
+    service.start();
+    await flushSync([{ ...NOTIFICATION, status: 'RECEIVED' }, { ...COMPLETE, status: 'RECEIVED' }], [READY]);
+    service.dismiss(90);
+    expect(service.completions()).toHaveLength(0);
+    expect(service.alerts()).toHaveLength(1);
   });
 
   it('item.ready adds the alert and the dish, sounds once and confirms reception', async () => {

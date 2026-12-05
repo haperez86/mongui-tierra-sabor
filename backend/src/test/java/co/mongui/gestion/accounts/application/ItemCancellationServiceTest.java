@@ -42,6 +42,7 @@ class ItemCancellationServiceTest {
     private AccountRepository accounts;
     private ApplicationEventPublisher events;
     private RealtimeEvents realtime;
+    private ItemAlerts alerts;
     private Account account;
     private ItemCancellationService service;
 
@@ -51,7 +52,8 @@ class ItemCancellationServiceTest {
         accounts = mock(AccountRepository.class);
         events = mock(ApplicationEventPublisher.class);
         realtime = mock(RealtimeEvents.class);
-        service = new ItemCancellationService(items, accounts, events, realtime, Clock.fixed(NOW, ZoneOffset.UTC));
+        alerts = mock(ItemAlerts.class);
+        service = new ItemCancellationService(items, accounts, events, realtime, alerts, Clock.fixed(NOW, ZoneOffset.UTC));
         account = new Account(3L, 1L, RESPONSIBLE, NOW);
         ReflectionTestUtils.setField(account, "id", 10L);
         when(accounts.lockById(10L)).thenReturn(Optional.of(account));
@@ -103,6 +105,7 @@ class ItemCancellationServiceTest {
         assertThat(item.subtotal()).isZero();
         verify(events).publishEvent(new ItemCancelledEvent(1L, 7L, 10L));
         verify(realtime).itemCancelled(1L, 3L, RESPONSIBLE);
+        verify(alerts).commandProgress(7L, 10L); // T8b E6-6: con el plato fuera, el resumen se reevalúa
     }
 
     @ParameterizedTest
@@ -143,6 +146,7 @@ class ItemCancellationServiceTest {
         CommandItem item = item(ItemStatus.PENDING);
         assertError(() -> service.cancel(1L, 99L, Role.WAITER), HttpStatus.FORBIDDEN, "NOT_RESPONSIBLE");
         assertNothingHappened(item, ItemStatus.PENDING);
+        verify(alerts, never()).commandProgress(anyLong(), anyLong());
     }
 
     @ParameterizedTest

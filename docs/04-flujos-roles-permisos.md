@@ -83,13 +83,14 @@ flowchart TD
   K3 -->|Iniciar| K4[IN_PREPARATION]
   K4 -->|Listo| K5[READY]
   K5 --> K6[Genera notificación al mesero responsable]
-  K6 --> K7[Muestra estado de la alerta: Creada / Recibida / Atendida]
+  K6 --> K7[Muestra estado de la alerta y el mesero: Creada / Recibida / Atendida]
   K1 --> K8[Historial del turno]
   K3 -.->|plato cancelado por mesero| K9[Se muestra CANCELADO]
 ```
 
 **Puede:** ver tablero, `PENDING→IN_PREPARATION`, `IN_PREPARATION→READY`, historial del turno.
 **No puede:** ver precios o pagos, entregar, cancelar, retroceder estados (RP-03).
+En el tablero solo se ven `Creada` y `Recibida` con el nombre del mesero responsable (aprobado 2026-12-05, T8b): `Atendida` coincide con la entrega y el plato sale del tablero; el historial está fuera de la Fase 5.
 
 ## 5. Cajero
 

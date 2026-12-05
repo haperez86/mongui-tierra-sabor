@@ -24,6 +24,11 @@ public interface CommandItemRepository extends JpaRepository<CommandItem, Long> 
     @Query("select i from CommandItem i where i.id = :id")
     java.util.Optional<CommandItem> lockById(@Param("id") Long id);
 
+    /** Estados de los platos de la comanda que no están cancelados (los activos, RN-06). */
+    @Query("select i.status from CommandItem i where i.commandId = :commandId "
+            + "and i.status <> co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED")
+    List<co.mongui.gestion.accounts.domain.ItemStatus> activeStatuses(@Param("commandId") Long commandId);
+
     /** Cuenta de un plato, sin cargar el plato (así el bloqueo posterior lee su estado actual, no uno en caché). */
     @Query("select i.accountId from CommandItem i where i.id = :id")
     java.util.Optional<Long> findAccountId(@Param("id") Long id);

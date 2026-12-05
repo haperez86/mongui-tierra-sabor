@@ -95,7 +95,14 @@ public class ItemStatusService {
                 alerts.itemDelivered(item.getId());
             }
         }
-        realtime.itemUpdated(item.getId(), item.getStatus());
+        if (to == ItemStatus.READY || to == ItemStatus.DELIVERED) {
+            // Resumen "comanda completa": se evalúa con la comanda bloqueada, en esta misma transacción (E6-6).
+            alerts.commandProgress(item.getCommandId(), accountId);
+        }
+        // Al pasar a READY el evento lleva el estado de la alerta recién creada (E6-5).
+        ItemAlerts.AlertState alert = notification == null ? null
+                : new ItemAlerts.AlertState(notification.status(), notification.recipient());
+        realtime.itemUpdated(item.getId(), item.getStatus(), alert);
         return new Changed(item.getId(), item.getStatus(), notification);
     }
 }
