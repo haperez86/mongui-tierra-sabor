@@ -50,6 +50,23 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/tables/resolve").hasRole("WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables").hasAnyRole("ADMIN", "WAITER", "CASHIER")
                         .requestMatchers("/api/v1/tables", "/api/v1/tables/**").hasRole("ADMIN")
+                        // Cuentas: abre el mesero; mesero (solo las suyas), cajero y administrador las consultan.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts", "/api/v1/accounts/*/request-close",
+                                "/api/v1/accounts/*/reopen", "/api/v1/accounts/*/commands").hasRole("WAITER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts", "/api/v1/accounts/*")
+                                .hasAnyRole("ADMIN", "CASHIER", "WAITER")
+                        // Platos y cocina: cocina y mesero cambian el estado de un plato (cada transición tiene su rol);
+                        // el tablero es de cocina y del administrador.
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/items/*/status").hasAnyRole("KITCHEN", "WAITER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/kitchen/board").hasAnyRole("KITCHEN", "ADMIN")
+                        // Cancelar un plato: el mesero responsable (solo en PENDING) y el administrador.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/items/*/cancel").hasAnyRole("WAITER", "ADMIN")
+                        // Alertas: el canal es de cualquier usuario autenticado (recibe según su rol); la
+                        // recuperación y la recepción son del mesero.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stream").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/notifications", "/api/v1/waiter/ready-items")
+                                .hasRole("WAITER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/notifications/*/received").hasRole("WAITER")
                         // Disponibilidad del menú (sin cantidades): los cuatro perfiles. El inventario es del ADMIN.
                         .requestMatchers(HttpMethod.GET, "/api/v1/menu/availability")
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")

@@ -9,6 +9,8 @@ export interface NavItem {
   readonly roles: readonly Role[];
   /** Per-role label override. */
   readonly labelByRole?: Partial<Record<Role, string>>;
+  /** Shows the count of dishes ready to deliver (E6-4). */
+  readonly readyBadge?: boolean;
 }
 
 /**
@@ -21,6 +23,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'inicio', label: 'Inicio', icon: 'home', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
   { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
   { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['ADMIN', 'WAITER', 'CASHIER'] },
+  { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['WAITER'] },
+  { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], readyBadge: true },
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
 ];

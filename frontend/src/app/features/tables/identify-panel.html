@@ -7,7 +7,11 @@
         <b>Mesa {{ c.table.number }}</b> identificada · capacidad {{ c.table.capacity }}.
       </p>
       <p class="muted">Pase vigente hasta las {{ c.pass.expiresAt | date: 'shortTime' }}.</p>
+      <button type="button" class="btn primary" data-testid="open-account" [disabled]="busy()" (click)="openAccount()">Abrir cuenta</button>
       <button type="button" class="btn" data-testid="forget-table" (click)="forget()">Cambiar de mesa</button>
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="open-account-error">{{ error() }}</p>
+      }
     </div>
   } @else {
     <div class="mode" role="group" aria-label="Cómo identificar la mesa">

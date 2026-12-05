@@ -17,8 +17,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.mongui.gestion.shared.security.CurrentUser;
+import co.mongui.gestion.tables.application.TableOccupancy;
 import co.mongui.gestion.tables.application.TableResolveService;
 import co.mongui.gestion.tables.application.TableService;
+import co.mongui.gestion.tables.domain.DiningTable;
 import jakarta.validation.Valid;
 
 /**
@@ -31,38 +33,45 @@ class TableController {
 
     private final TableService tables;
     private final TableResolveService resolver;
+    private final TableOccupancy occupancy;
 
-    TableController(TableService tables, TableResolveService resolver) {
+    TableController(TableService tables, TableResolveService resolver, TableOccupancy occupancy) {
         this.tables = tables;
         this.resolver = resolver;
+        this.occupancy = occupancy;
     }
 
-    /** Administrador: todas; mesero y cajero: solo las activas. */
+    private TableResponse respond(DiningTable table) {
+        return TableResponse.from(table, occupancy.occupiedTables().get(table.getId()));
+    }
+
+    /** Administrador: todas; mesero y cajero: solo las activas. Las ocupadas traen el responsable (id y nombre). */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'WAITER', 'CASHIER')")
     List<TableResponse> list(Authentication authentication) {
         boolean activeOnly = !CurrentUser.hasRole(authentication, "ADMIN");
-        return tables.list(activeOnly).stream().map(TableResponse::from).toList();
+        var occupied = occupancy.occupiedTables();
+        return tables.list(activeOnly).stream().map(t -> TableResponse.from(t, occupied.get(t.getId()))).toList();
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     TableResponse create(@Valid @RequestBody TableRequests.Create body) {
-        return TableResponse.from(tables.create(body.number(), body.capacity()));
+        return respond(tables.create(body.number(), body.capacity()));
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     TableResponse updateCapacity(@PathVariable long id, @Valid @RequestBody TableRequests.Capacity body) {
-        return TableResponse.from(tables.updateCapacity(id, body.capacity()));
+        return respond(tables.updateCapacity(id, body.capacity()));
     }
 
     /** Activar o desactivar invalida el QR anterior; reactivar con el número tomado → 409 TABLE_NUMBER_TAKEN. */
     @PatchMapping("/{id}/active")
     @PreAuthorize("hasRole('ADMIN')")
     TableResponse setActive(@PathVariable long id, @Valid @RequestBody TableRequests.Active body) {
-        return TableResponse.from(tables.setActive(id, body.active()));
+        return respond(tables.setActive(id, body.active()));
     }
 
     /** Hoja de QR: el acceso de todas las mesas activas, por número. */

@@ -1,31 +1,33 @@
 # 06 — Contratos de API REST y eventos SSE
 
-> Contratos PROPUESTOS. No hay endpoints implementados. Ejemplos ilustrativos. Formato: JSON, UTF-8, dinero en pesos enteros (COP), fechas ISO-8601 UTC.
+> Formato: JSON, UTF-8, dinero en pesos enteros (COP), fechas ISO-8601 UTC. **Convención vigente (aprobada para la Fase 5, opción A):** nombres en `camelCase`, identificadores numéricos y errores como `ProblemDetail` con la propiedad `code`, igual que las fases 1 a 4A (ver `docs/18`, `docs/19` y `docs/20`). Los endpoints de cuentas de §3 están implementados (T2, con sus pruebas de integración aún por ejecutar); los de comandas, cocina y notificaciones (§4 y §7) son contrato de la Fase 5 todavía sin implementar, con ejemplos ya en la convención vigente. Los ejemplos de pagos y caja (§5) siguen en el formato propuesto original (`snake_case`, ids con prefijo) y se reescriben a la convención vigente cuando se implementen.
 
 ## 1. Convenciones
 
 - Base: `/api/v1`. Autenticación: cookie de sesión `HttpOnly; Secure; SameSite=Lax` (permite `EventSource`, que **no** admite cabeceras personalizadas) o token Bearer para clientes REST (DP-17).
-- Idempotencia: cabecera `Idempotency-Key: <uuid>` **obligatoria** en `POST` de comandas y pagos. Misma clave + mismo cuerpo ⇒ misma respuesta con `Idempotent-Replayed: true`. Misma clave + cuerpo distinto ⇒ `422 IDEMPOTENCY_KEY_REUSED`. **Ventana: 24 horas**; pasado ese plazo la clave se purga y se trata como nueva (ver `docs/17`).
+- Idempotencia: cabecera `Idempotency-Key: <uuid>` **obligatoria** en `POST` de comandas y pagos. Misma clave + mismo cuerpo ⇒ misma respuesta con `Idempotency-Replayed: true` (nombre de la cabecera tal como lo implementa `IdempotencyService`; el texto anterior decía `Idempotent-Replayed`). Misma clave + cuerpo distinto ⇒ `422 IDEMPOTENCY_KEY_REUSED`. **Ventana: 24 horas**; pasado ese plazo la clave se purga y se trata como nueva (ver `docs/17`).
 - Concurrencia optimista: `version` en cuenta; `expected_version` en el cobro.
-- Errores:
+- Errores: `ProblemDetail` (RFC 9457) con `title`, `status`, `detail` (mensaje en español para el usuario) y la propiedad `code` cuando el error tiene un código estable. Las propiedades adicionales van al mismo nivel que `code`:
 
 ```json
-{ "error": { "code": "TABLE_OCCUPIED", "message": "La mesa 4 la atiende Laura", "details": { "waiter": "Laura" } } }
+{ "title": "Conflicto", "status": 409, "detail": "La mesa 4 la atiende Laura Gómez", "code": "TABLE_OCCUPIED", "waiter": "Laura Gómez" }
 ```
+
+Un error sin código (por ejemplo, un `404` de recurso inexistente o un `400` de validación) trae solo `title`, `status` y `detail`.
 
 | HTTP | Códigos de error usados |
 |---|---|
 | 400 | `VALIDATION_ERROR`, `NOTE_TOO_LONG` |
 | 401/403 | `UNAUTHENTICATED`, `FORBIDDEN_ROLE`, `NOT_RESPONSIBLE`, `TRANSITION_NOT_ALLOWED`, `CASH_CLOSED` |
-| 404 | `NOT_FOUND`, `QR_INVALID` |
-| 409 | `COUNT_STALE`, `MODE_CONFLICT`, `UNIT_TYPE_LOCKED`, `ITEM_INACTIVE`, `PRESENTATION_INACTIVE`, `DUPLICATE_PRESENTATION`, `TABLE_OCCUPIED`, `ACCOUNT_NOT_OPEN`, `STALE_STATE`, `STALE_ACCOUNT`, `OUT_OF_STOCK`, `REQUIRES_APPROVAL`, `UNDELIVERED_ITEMS`, `PAYMENT_MISMATCH`, `TABLE_NUMBER_TAKEN` |
+| 404 | `NOT_FOUND`, `QR_INVALID` (un `404` de mesa o de cuenta inexistente sale sin `code`, como los demás `404` implementados) |
+| 409 | `COUNT_STALE`, `MODE_CONFLICT`, `UNIT_TYPE_LOCKED`, `ITEM_INACTIVE`, `PRESENTATION_INACTIVE`, `DUPLICATE_PRESENTATION`, `TABLE_OCCUPIED`, `TABLE_INACTIVE`, `ACCOUNT_NOT_OPEN`, `STALE_STATE`, `STALE_ACCOUNT`, `OUT_OF_STOCK`, `REQUIRES_APPROVAL`, `UNDELIVERED_ITEMS`, `PAYMENT_MISMATCH`, `TABLE_NUMBER_TAKEN` |
 | 422 | `IDEMPOTENCY_KEY_REUSED`, `QUANTITY_OUT_OF_RANGE`, `QUANTITY_NOT_EXACT`, `UNIT_INCOMPATIBLE`, `FIELD_NOT_ALLOWED` |
 
 ## 2. Mesas y QR (ADMIN; lectura WAITER/CASHIER)
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado y, en mesas ocupadas, el responsable (`account.waiter.id` y `name`; ningún otro dato del mesero) |
+| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado (`FREE`, `OCCUPIED` o `INACTIVE`) y, en mesas ocupadas, el responsable (`account.waiter.id` y `name`; ningún otro dato del mesero) |
 | `POST /tables` | ADMIN | Crea mesa (genera QR activo) |
 | `PATCH /tables/{id}` | ADMIN | Edita capacidad / activa / desactiva |
 | `GET /tables/{id}/qr` | ADMIN | Token y URL del QR activo |
@@ -34,13 +36,14 @@
 
 `POST /tables` — solicitud `{ "number": 6, "capacity": 4 }` → `201`
 ```json
-{ "id": "tbl_6", "number": 6, "capacity": 4, "status": "FREE", "qr": { "token": "qr_9f2c…", "url": "https://app.ejemplo/m/qr_9f2c…" } }
+{ "id": 6, "number": 6, "capacity": 4, "active": true, "status": "FREE" }
 ```
-`409 TABLE_NUMBER_TAKEN` si el número está en uso.
+`409 TABLE_NUMBER_TAKEN` si el número está en uso. Las rutas, el acceso por QR y PIN y el pase de mesa que están implementados son los de `docs/18`, que manda sobre esta tabla; el QR y el PIN no viajan en la respuesta de `POST /tables` ni en `GET /tables`.
 
 `GET /tables` → `200`
 ```json
-[{ "id": "tbl_4", "number": 4, "capacity": 4, "status": "OCCUPIED", "account": { "id": "acc_1041", "waiter": { "id": "u2", "name": "Carlos" } } }]
+[{ "id": 4, "number": 4, "capacity": 4, "active": true, "status": "OCCUPIED", "account": { "waiter": { "id": 2, "name": "Carlos Pérez" } } },
+ { "id": 5, "number": 5, "capacity": 2, "active": true, "status": "FREE" }]
 ```
 
 ## 3. Cuentas
@@ -49,32 +52,55 @@
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `POST /accounts` | WAITER | Abre cuenta `{ "table_id": "tbl_4" }`; el mesero queda responsable |
+| `POST /accounts` | WAITER | Abre cuenta `{ "tableId": 4 }`; el mesero queda responsable. No exige el pase de mesa |
 | `GET /accounts?status=OPEN,PAYMENT_REQUESTED` | WAITER (propias), CASHIER, ADMIN | Lista |
 | `GET /accounts/{id}` | idem | Detalle con comandas, platos, total y `version` |
-| `POST /accounts/{id}/request-close` | WAITER responsable | `OPEN → PAYMENT_REQUESTED` |
-| `POST /accounts/{id}/reopen` | WAITER responsable | `PAYMENT_REQUESTED → OPEN` |
+| `POST /accounts/{id}/request-close` | WAITER responsable | `OPEN → PAYMENT_REQUESTED` (implementado, T3) |
+| `POST /accounts/{id}/reopen` | WAITER responsable | `PAYMENT_REQUESTED → OPEN` (implementado, T3) |
 
-`POST /accounts` → `201` / `409 TABLE_OCCUPIED`
+`POST /accounts` → `201` (implementado, T2)
 ```json
-{ "id": "acc_1041", "ticket_number": 1041, "table_id": "tbl_4", "status": "OPEN", "waiter_id": "u2", "version": 1, "total": 0 }
+{ "id": 1041, "ticketNumber": 1041, "tableId": 4, "tableNumber": 4, "status": "OPEN", "waiterId": 2,
+  "waiterName": "Carlos Pérez", "openedAt": "2026-12-02T18:00:03Z", "version": 1, "total": 0 }
 ```
+La misma forma devuelve cada elemento de `GET /accounts`. Campos: `ticketNumber` (de una secuencia continua), `tableNumber` y `waiterName` (para mostrar sin consultas adicionales), `openedAt`, `version` (la de lo cobrable: sube al agregar una comanda, cancelar un plato, solicitar el cierre o reabrir; no con las transiciones de preparación o entrega) y `total` (suma de los platos no cancelados).
 
-`GET /accounts/acc_1041` → `200`
+`GET /accounts?status=OPEN,PAYMENT_REQUESTED` → `200`: lista ordenada de la más reciente a la más antigua. Sin `status`, las cuentas `OPEN` y `PAYMENT_REQUESTED`; un estado inválido da `400`. El mesero recibe solo las suyas; cajero y administrador, todas.
+
+`GET /accounts/1041` → `200` (implementado, T2)
 ```json
 {
-  "id": "acc_1041", "ticket_number": 1041, "table": { "id": "tbl_4", "number": 4 },
-  "status": "OPEN", "version": 3, "total": 45000,
+  "id": 1041, "ticketNumber": 1041, "table": { "id": 4, "number": 4 },
+  "status": "OPEN", "waiterId": 2, "waiterName": "Carlos Pérez", "openedAt": "2026-12-02T18:00:03Z",
+  "version": 3, "total": 45000,
   "commands": [{
-    "id": "cmd_1", "sequence": 1, "sent_at": "2026-12-02T18:02:11Z",
+    "id": 7, "sequence": 1, "sentAt": "2026-12-02T18:02:11Z",
     "items": [
-      { "id": "itm_1", "product": "Hamburguesa especial", "quantity": 1, "unit_price": 28000, "note": "sin cebolla", "status": "IN_PREPARATION" },
-      { "id": "itm_2", "product": "Papas fritas", "quantity": 1, "unit_price": 12000, "note": null, "status": "READY" },
-      { "id": "itm_3", "product": "Gaseosa", "quantity": 1, "unit_price": 5000, "note": null, "status": "DELIVERED" }
+      { "id": 21, "product": "Hamburguesa especial", "quantity": 1, "unitPrice": 28000, "note": "sin cebolla", "status": "IN_PREPARATION" },
+      { "id": 22, "product": "Papas fritas", "quantity": 1, "unitPrice": 12000, "note": null, "status": "READY" },
+      { "id": 23, "product": "Gaseosa", "quantity": 1, "unitPrice": 5000, "note": null, "status": "DELIVERED" }
     ]
   }]
 }
 ```
+`product` y `unitPrice` son los valores congelados al enviar la comanda (RN-08). Los platos `CANCELLED` aparecen en la lista pero no suman al `total`.
+
+`POST /accounts/{id}/request-close` y `POST /accounts/{id}/reopen` no llevan cuerpo y devuelven `200` con la misma forma que `POST /accounts` (`status` nuevo y `version` + 1). Cada cambio de estado sube la `version` de lo cobrable. Con la cuenta en `PAYMENT_REQUESTED` no se admiten comandas (`409 ACCOUNT_NOT_OPEN`, desde que exista `POST /accounts/{id}/commands`) y la mesa sigue ocupada hasta que haya cobro. Las dos operaciones bloquean la fila de la cuenta: dos solicitudes simultáneas se serializan y la segunda recibe el error de estado.
+
+Errores de mesa y cuenta (`ProblemDetail`):
+
+| Caso | Respuesta |
+|---|---|
+| Mesa ocupada (también si la atiende el mismo mesero) | `409 TABLE_OCCUPIED`; `detail` "La mesa 4 la atiende Laura Gómez" y la propiedad `waiter` con el nombre del responsable |
+| Mesa desactivada | `409 TABLE_INACTIVE` (el mismo código que `docs/18` define para el pase de mesa) |
+| Mesa inexistente | `404` sin `code` |
+| `tableId` ausente o no numérico | `400` de validación |
+| Cuenta inexistente | `404` sin `code` |
+| `GET /accounts/{id}` de una cuenta de otro mesero | `403 NOT_RESPONSIBLE` |
+| `request-close` con la cuenta en `PAYMENT_REQUESTED` o `CLOSED` | `409 ACCOUNT_NOT_OPEN` |
+| `reopen` con la cuenta que no está en `PAYMENT_REQUESTED` (`OPEN` o `CLOSED`) | `403 TRANSITION_NOT_ALLOWED` (decisión del dueño, 2026-12-05: es una transición que no existe; sin `from`, igual que la cancelación de un plato `DELIVERED` o `CANCELLED`) |
+| `request-close` o `reopen` por quien no es el responsable | `403 NOT_RESPONSIBLE` |
+| Rol sin acceso (cocina en cualquier ruta de cuentas; cajero y administrador al abrir, pedir el cierre o reabrir) | `403` sin `code`; sin sesión, `401` |
 
 ## 4. Comandas y platos
 
@@ -86,29 +112,55 @@
 | `GET /kitchen/board` | KITCHEN, ADMIN | Platos activos de cocina, **sin precios** |
 | `GET /kitchen/history?shift=current` | KITCHEN, ADMIN | Historial del turno |
 
-`POST /accounts/acc_1041/commands` — cabecera `Idempotency-Key: 6b1f…`
+`POST /accounts/1041/commands` — cabecera `Idempotency-Key: 6b1f…`
 ```json
 { "items": [
-  { "product_id": "p_burger", "quantity": 1, "note": "sin cebolla" },
-  { "product_id": "p_fries",  "quantity": 1 },
-  { "product_id": "p_soda",   "quantity": 1 }
+  { "productId": 12, "quantity": 1, "note": "sin cebolla" },
+  { "productId": 15, "quantity": 1 },
+  { "productId": 31, "quantity": 1 }
 ] }
 ```
 → `201`
 ```json
-{ "id": "cmd_1", "sequence": 1, "account_version": 2,
-  "items": [ { "id": "itm_1", "status": "PENDING" }, { "id": "itm_2", "status": "PENDING" }, { "id": "itm_3", "status": "READY" } ] }
+{ "id": 7, "sequence": 1, "accountVersion": 2,
+  "items": [ { "id": 21, "status": "PENDING" }, { "id": 22, "status": "PENDING" }, { "id": 23, "status": "READY" } ] }
 ```
 Errores: `409 ACCOUNT_NOT_OPEN` (cuenta en `PAYMENT_REQUESTED`/`CLOSED`), `409 OUT_OF_STOCK` (toda la comanda se rechaza, sin efectos parciales; **solo desde la Fase 4B**, la Fase 5 no valida ni descuenta stock), `403 NOT_RESPONSIBLE`, `400 NOTE_TOO_LONG`.
-Reintento con la misma clave → `200` + `Idempotent-Replayed: true` y el mismo cuerpo.
+Reintento con la misma clave → `200` + `Idempotency-Replayed: true` y el mismo cuerpo.
 
-`PATCH /items/itm_2/status` — solicitud **condicional**:
+**Implementado (T4).** `POST /accounts/{id}/commands`, solo WAITER responsable de la cuenta y con la cuenta `OPEN`:
+- La comanda entra completa o no entra (sin efectos parciales). Una línea tiene `productId`, `quantity` (entero de 1 en adelante, sin tope) y `note` opcional; en blanco equivale a ninguna. Puede haber varias líneas del mismo producto (estados distintos exigen líneas separadas, DP-09).
+- `Idempotency-Key` ausente o de más de 80 caracteres → `400`; la misma clave con otro cuerpo → `422`; si la comanda se rechaza (por ejemplo `409 ACCOUNT_NOT_OPEN`), la clave no se consume y puede reutilizarse. La clave es por usuario y por cuenta.
+- Dos comandas simultáneas a la misma cuenta se serializan (bloqueo de la fila de la cuenta): las dos son válidas y reciben secuencias distintas; cada una sube la `version` de la cuenta en 1.
+- Un plato de cocina (`kind=DISH`) nace `PENDING`; uno que no pasa por cocina (`DIRECT`) nace `READY` y no genera notificación (DP-02). Nombre y precio quedan congelados (RN-08).
+- Decisiones del dueño (2026-12-05) para los casos que el contrato no cubría, sin códigos nuevos: producto inexistente → `404` (`NOT_FOUND` del catálogo; como todos los `404` implementados, sin propiedad `code`); producto retirado de la carta o de una categoría inactiva → `422` (igual que `docs/18`); cantidad entera de 1 en adelante, sin tope adicional en esta fase; si un plato es inválido se rechaza toda la comanda. Además: observación de más de 140 caracteres → `400 NOTE_TOO_LONG`; otro mesero → `403 NOT_RESPONSIBLE`; cuenta no `OPEN` → `409 ACCOUNT_NOT_OPEN`.
+- La fase no valida ni descuenta stock: un producto marcado "Agotado" se puede enviar. Se publica un evento interno `CommandSentEvent` (`commandId`, `accountId` y por plato `commandItemId`, `productId`, `quantity`) dentro de la transacción; sin suscriptor.
+- El tablero de cocina llegó con T5; el evento `kds.command.created` y el resto del canal, con T6 (§7).
+
+**Implementado (T5).** `GET /kitchen/board` (KITCHEN, ADMIN) y `PATCH /items/{id}/status` (KITCHEN, WAITER):
+- Tablero: `{ "serverTime": "…", "tickets": [ { "commandId", "sequence", "table", "sentAt", "items": [ { "id", "product", "quantity", "note", "status", "readyAt" } ] } ] }`. Una entrada por comanda, ordenadas por hora de envío; solo platos de cocina en `PENDING`, `IN_PREPARATION` o `READY` (los de venta directa, `DELIVERED` y `CANCELLED` no aparecen). No tiene ningún campo de precio ni de total (CA-15). El estado de la cuenta no afecta al tablero.
+- `PATCH` responde `200` con `{ "id", "status" }`; con T6 agrega `notification` cuando el plato pasa a `READY` (ver §7).
+- Orden de las validaciones: plato inexistente `404` (sin `code`) → transición que el rol no tiene `403 TRANSITION_NOT_ALLOWED` → `DELIVERED` por quien no es el responsable `403 NOT_RESPONSIBLE` → `from` distinto del estado actual `409 STALE_STATE`. Faltar `from` o `to`, o un estado desconocido, es `400`.
+- Dos cocineros simultáneos sobre el mismo plato: la fila del plato se bloquea y solo uno aplica la transición (`200`); el otro recibe `409 STALE_STATE`.
+- Sin retrocesos (DP-03) ni cancelación por esta vía: cualquier transición fuera de la tabla de abajo es `403 TRANSITION_NOT_ALLOWED`. Un plato de venta directa nace `READY` y el responsable lo marca `DELIVERED`.
+- Las transiciones de preparación y entrega no suben la `version` de la cuenta.
+
+**Implementado (T7).** `POST /items/{id}/cancel` (WAITER responsable o ADMIN), sin cuerpo y sin `Idempotency-Key`:
+- Responde `200` con `{ "id", "status": "CANCELLED", "accountVersion" }`; la cancelación cambia lo cobrable, así que sube la `version` de la cuenta en 1 y el plato deja de contar en el total (quedan `cancelled_at` y `cancelled_by`).
+- Orden de las validaciones: plato inexistente `404` (sin `code`) → mesero que no es el responsable `403 NOT_RESPONSIBLE` (el ADMIN no está sujeto a esto) → cuenta no `OPEN` `409 ACCOUNT_NOT_OPEN` (cualquier rol, también ADMIN) → plato `DELIVERED` o `CANCELLED` `403 TRANSITION_NOT_ALLOWED` (cualquier rol; cancelar dos veces el mismo plato da esto al segundo) → mesero con un plato que ya no está en `PENDING` `409 REQUIRES_APPROVAL`. Cajero y cocina reciben `403` por ruta; sin sesión, `401`.
+- ADMIN cancela directo en `PENDING`, `IN_PREPARATION` y `READY`, incluidos los de venta directa (que nacen `READY`); no hay motivo ni flujo de aprobación (DP-04).
+- La cancelación toma los bloqueos en el orden de siempre (cuenta, luego plato): se serializa con comandas, cierres y cambios de estado del mismo plato. Si el cierre gana, la cancelación es `409 ACCOUNT_NOT_OPEN`; si el paso a `READY` va después de la cancelación, es `409 STALE_STATE`.
+- Un plato `READY` cancelado descarta su notificación sin pasar a `ATTENDED` (queda `CREATED`/`RECEIVED` en base, pero `GET /notifications`, `GET /waiter/ready-items` y el reenvío por `Last-Event-ID` ya no la incluyen).
+- Se emite `kds.item.cancelled` (`itemId`, `table`) a cocina y al mesero responsable de la cuenta, tras confirmarse la transacción; no a otro mesero, cajero ni administrador. No se emite `kds.item.updated` por la cancelación.
+- Evento interno `ItemCancelledEvent` (`commandItemId`, `commandId`, `accountId`) dentro de la transacción, sin suscriptor: lo usará la reposición de la Fase 4B. La fase no repone stock.
+
+`PATCH /items/22/status` — solicitud **condicional**:
 ```json
 { "from": "IN_PREPARATION", "to": "READY" }
 ```
 → `200`
 ```json
-{ "id": "itm_2", "status": "READY", "notification": { "id": "ntf_77", "status": "CREATED", "event_seq": 214, "recipient": "Carlos" } }
+{ "id": 22, "status": "READY", "notification": { "id": 77, "status": "CREATED", "eventSeq": 214, "recipient": "Carlos Pérez" } }
 ```
 - `from` no coincide con el estado actual → `409 STALE_STATE` (**no** crea notificación).
 - Transición no permitida para el rol → `403 TRANSITION_NOT_ALLOWED`. El mismo código se usa al intentar cancelar (`POST /items/{id}/cancel`) un plato `DELIVERED` o `CANCELLED`: ningún rol tiene esa transición.
@@ -198,26 +250,36 @@ retry: 3000
 
 id: 214
 event: item.ready
-data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburguesa especial","quantity":1,"note":"sin cebolla","command_id":"cmd_1","account_id":"acc_1041","ready_at":"2026-12-02T18:09:40Z"}
+data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quantity":1,"note":null,"commandId":7,"accountId":1041,"readyAt":"2026-12-02T18:09:40Z"}
 
 : heartbeat
 ```
-- `id` = `event_seq` monótono por destinatario. Al reconectar el servidor reenvía todo lo que tenga `seq > Last-Event-ID` y aún no `ATTENDED`.
+- `id` = `eventSeq` monótono por destinatario. Al reconectar el servidor reenvía todo lo que tenga `seq > Last-Event-ID` y aún no `ATTENDED`.
 - Heartbeat (comentario `:`) cada 20 s para detectar conexiones muertas y evitar cortes de proxies.
-- Cliente: deduplica por `notification_id`; reconexión con *backoff* exponencial (3 s → 30 s) con *jitter*.
+- Cliente: deduplica por `notificationId`; reconexión con *backoff* exponencial (3 s → 30 s) con *jitter*.
+
+**Implementado (T6).** Canal, notificación por plato y recuperación del mesero:
+- `GET /stream` (cualquier usuario autenticado, mismo `Authorization: Bearer` que el resto de la API). El navegador no puede poner esa cabecera en un `EventSource`: el cliente (T8 y T10) debe leer el canal con `fetch` y reenviar `Last-Event-ID` a mano. Abre con `retry: 3000`, latido `: heartbeat` cada 20 s y sin tiempo máximo de conexión. Al reconectar con `Last-Event-ID`, **solo un mesero** recibe primero lo que no vio: sus notificaciones con `eventSeq` posterior, sin atender y de platos no cancelados; un id no numérico se ignora. Sin `Last-Event-ID` no hay reenvío (el cliente usa `GET /notifications`).
+- `eventSeq` es la columna de identidad de `notification` (`event_seq`): crece sin retroceder en toda la tabla, por lo que dentro de cada destinatario también está ordenado. Limitación conocida: dos platos que pasan a `READY` casi a la vez reciben su número al insertar y pueden confirmarse en orden inverso; un cliente que reconectó justo entonces podría saltarse el de número menor. No se pierde: `GET /notifications` y `GET /waiter/ready-items` lo recuperan (regla 1 de §7.3).
+- Al pasar un plato de cocina a `READY` se crea **una** notificación `ITEM_READY` en `CREATED` para `account.waiter_id`, en la misma transacción del cambio de estado (si una falla, la otra se revierte). Se entrega por el canal solo tras confirmarse la transacción; un cambio rechazado (`409 STALE_STATE`, `403`) no crea ni emite nada. Los platos de venta directa nacen `READY` y no generan notificación (DP-02). Al pasar a `DELIVERED`, su notificación pasa a `ATTENDED` (CA-10).
+- `PATCH /items/{id}/status` a `READY` agrega `"notification": { "id", "status", "eventSeq", "recipient" }` (`recipient` es el nombre completo del responsable); en los demás cambios no hay `notification`.
+- `GET /notifications?status=CREATED,RECEIVED` (WAITER; por omisión `CREATED,RECEIVED`; un estado desconocido es `400`): lista las suyas, sin platos cancelados, con `id, kind, status, eventSeq, itemId, commandId, accountId, table, product, quantity, note, readyAt, createdAt`.
+- `POST /notifications/{id}/received` (WAITER): `CREATED → RECEIVED` y responde la notificación. Repetirla, o hacerla sobre una ya `ATTENDED`, no cambia nada y responde `200` con el estado actual; una notificación ajena o inexistente es `404` sin `code`.
+- `GET /waiter/ready-items` (WAITER): platos `READY` de sus cuentas no cerradas, del más antiguo al más nuevo, con `itemId, commandId, accountId, table, product, quantity, note, readyAt, notificationId, notificationStatus`. Incluye los de venta directa (sin notificación, esos dos campos en `null`). Se calcula del estado de los platos y no depende del canal (E6-4).
+- Eventos emitidos: `item.ready` (mesero responsable; `id` = `eventSeq`; datos `notificationId, itemId, table, product, quantity, note, commandId, accountId, readyAt`), `kds.item.updated` (cocina y administrador; en cada cambio de estado) y `kds.command.created` (cocina; `commandId, sequence, sentAt, table, items[{id, product, quantity, note}]`, sin precios; solo si la comanda tiene platos de cocina). `command.complete` queda fuera (E6-6). `kds.item.cancelled` se emite desde T7 (ver §4); las consultas de T6 ya excluyen los platos `CANCELLED`.
 
 ### 7.2 Catálogo de eventos
 
 | Evento | Destinatario | Payload mínimo |
 |---|---|---|
-| `item.ready` | Mesero responsable | `notification_id, item_id, table, product, quantity, note` |
-| `command.complete` | Mesero responsable | `notification_id, command_id, table, sequence` (solo comandas con ≥2 platos) |
-| `kds.command.created` | KITCHEN | `command_id, table, items[{id, product, quantity, note}]` (sin precios) |
-| `kds.item.cancelled` | KITCHEN y el mesero responsable del plato (`account.waiter_id`) | `item_id, table` (un plato `READY` cancelado descarta su notificación pendiente; ver §7.3) |
-| `kds.item.updated` | KITCHEN, ADMIN | `item_id, status` (sincroniza tableros) |
-| `account.payment-requested` | CASHIER, ADMIN | `account_id, table, total` |
-| `account.closed` | WAITER responsable | `account_id, table` |
-| `table.changed` | todos los roles de sala | `table_id, status` |
+| `item.ready` | Mesero responsable | `notificationId, itemId, table, product, quantity, note` |
+| `command.complete` | Mesero responsable | `notificationId, commandId, table, sequence` (solo comandas con ≥2 platos) |
+| `kds.command.created` | KITCHEN | `commandId, table, items[{id, product, quantity, note}]` (sin precios) |
+| `kds.item.cancelled` | KITCHEN y el mesero responsable del plato (`account.waiter_id`) | `itemId, table` (un plato `READY` cancelado descarta su notificación pendiente; ver §7.3) |
+| `kds.item.updated` | KITCHEN, ADMIN | `itemId, status` (sincroniza tableros) |
+| `account.payment-requested` | CASHIER, ADMIN | `accountId, table, total` |
+| `account.closed` | WAITER responsable | `accountId, table` |
+| `table.changed` | todos los roles de sala | `tableId, status` |
 
 ### 7.3 Reglas del canal
 
@@ -225,7 +287,7 @@ data: {"notification_id":"ntf_77","item_id":"itm_2","table":4,"product":"Hamburg
 2. **Sin duplicados.** `UNIQUE(kind, command_item_id)` en `notification` + transición condicional (`409 STALE_STATE`).
 3. **Destinatario** = `account.waiter_id` al momento de pasar a `READY`. Si no hay conexión: la notificación queda `CREATED` (DP-12, aprobada para la Fase 5: sin escalamiento automático; la alerta se recupera al reconectar).
 4. **Estados:** `CREATED → RECEIVED → ATTENDED`.
-5. **Plato `READY` cancelado:** la notificación pendiente (`CREATED` o `RECEIVED`) se descarta y deja de mostrarse (no pasa a `ATTENDED`, no se agregan estados): no aparece en `GET /notifications` ni en `GET /waiter/ready-items`, y no se reenvía por `Last-Event-ID`. La cancelación se comunica con el evento existente `kds.item.cancelled`, sin crear otro. **Destinatario:** además de cocina, el mesero responsable, que es `account.waiter_id` de la cuenta a la que pertenece el plato (el mismo destinatario que recibió `item.ready`; la cuenta no cambia de responsable en la Fase 5). **Retiro sin recargar:** el cliente del mesero identifica la alerta por `item_id` (presente en `item.ready` y en `kds.item.cancelled`), quita el plato de "Listos" y retira su banner si estaba visible; si el `item_id` no corresponde a ninguna alerta ni plato que tenga, ignora el evento. Si el mesero no estaba conectado, no hace falta reenviar nada: al reconectar, `GET /waiter/ready-items` y `GET /notifications` ya excluyen el plato cancelado.
+5. **Plato `READY` cancelado:** la notificación pendiente (`CREATED` o `RECEIVED`) se descarta y deja de mostrarse (no pasa a `ATTENDED`, no se agregan estados): no aparece en `GET /notifications` ni en `GET /waiter/ready-items`, y no se reenvía por `Last-Event-ID`. La cancelación se comunica con el evento existente `kds.item.cancelled`, sin crear otro. **Destinatario:** además de cocina, el mesero responsable, que es `account.waiter_id` de la cuenta a la que pertenece el plato (el mismo destinatario que recibió `item.ready`; la cuenta no cambia de responsable en la Fase 5). **Retiro sin recargar:** el cliente del mesero identifica la alerta por `itemId` (presente en `item.ready` y en `kds.item.cancelled`), quita el plato de "Listos" y retira su banner si estaba visible; si el `itemId` no corresponde a ninguna alerta ni plato que tenga, ignora el evento. Si el mesero no estaba conectado, no hace falta reenviar nada: al reconectar, `GET /waiter/ready-items` y `GET /notifications` ya excluyen el plato cancelado.
 6. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican.
 
 ### 7.4 Limitaciones que el diseño reconoce

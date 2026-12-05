@@ -41,6 +41,24 @@ export const routes: Routes = [
         loadComponent: () => import('./features/tables/qr-sheet-page').then((m) => m.QrSheetPage),
       },
       {
+        path: 'cuentas',
+        title: 'Cuentas · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage),
+      },
+      {
+        path: 'cuentas/:id',
+        title: 'Cuenta · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/account-page').then((m) => m.AccountPage),
+      },
+      {
+        path: 'listos',
+        title: 'Listos · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/ready-page').then((m) => m.ReadyPage),
+      },
+      {
         path: 'inventario',
         title: 'Inventario · Monguí',
         data: { roles: ['ADMIN'] },

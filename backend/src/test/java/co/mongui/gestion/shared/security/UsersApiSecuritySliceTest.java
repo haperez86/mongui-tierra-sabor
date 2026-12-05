@@ -36,6 +36,15 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import co.mongui.gestion.accounts.application.AccountService;
+import co.mongui.gestion.accounts.application.CommandService;
+import co.mongui.gestion.accounts.application.ItemCancellationService;
+import co.mongui.gestion.accounts.application.ItemStatusService;
+import co.mongui.gestion.accounts.application.KitchenBoardService;
+import co.mongui.gestion.notifications.application.NotificationService;
+import co.mongui.gestion.notifications.application.StreamHub;
+import co.mongui.gestion.accounts.domain.ItemStatus;
+import co.mongui.gestion.accounts.domain.Account;
 import co.mongui.gestion.auth.application.ActiveUserAuthenticationConverter;
 import co.mongui.gestion.auth.application.AuthService;
 import co.mongui.gestion.inventory.application.AvailabilityService;
@@ -47,6 +56,7 @@ import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
 import co.mongui.gestion.shared.idempotency.IdempotencyService;
+import co.mongui.gestion.tables.application.TableOccupancy;
 import co.mongui.gestion.tables.application.TableResolveService;
 import co.mongui.gestion.tables.application.TableService;
 import co.mongui.gestion.users.application.UserService;
@@ -72,6 +82,31 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private AuthService authService;
+
+    // Cuentas y mesas ocupadas: los controladores de cuentas y de mesas los necesitan (no se prueban aquí).
+    @MockitoBean
+    private AccountService accountService;
+
+    @MockitoBean
+    private CommandService commandService;
+
+    @MockitoBean
+    private KitchenBoardService kitchenBoardService;
+
+    @MockitoBean
+    private ItemStatusService itemStatusService;
+
+    @MockitoBean
+    private ItemCancellationService itemCancellationService;
+
+    @MockitoBean
+    private NotificationService notificationService;
+
+    @MockitoBean
+    private StreamHub streamHub;
+
+    @MockitoBean
+    private TableOccupancy tableOccupancy;
 
     // El slice carga todos los controladores: los de menú necesitan sus servicios (no se prueban aquí).
     @MockitoBean
@@ -293,5 +328,180 @@ class UsersApiSecuritySliceTest {
         call(get("/api/v1/health"), null, null).andExpect(status().isOk());
         // Sin token pero con cuerpo inválido: llega al controlador (400), no se frena en seguridad (401).
         call(post("/api/v1/auth/login"), null, "{}").andExpect(status().isBadRequest());
+    }
+
+    // ---- Cuentas (E4): reglas de rol por ruta, sin base de datos
+
+    private static final String ACCOUNTS = "/api/v1/accounts";
+    private static final String OPEN_ACCOUNT = "{\"tableId\":1}";
+
+    private static AccountService.View aView() {
+        return new AccountService.View(new Account(1L, 1L, 5L, Instant.parse("2026-12-02T18:00:00Z")), 4, "Laura", 0);
+    }
+
+    @Test
+    @DisplayName("S6 cuentas: sin sesión 401; cocina 403 en todo; cajero y admin 403 al abrir y cambiar el estado; el servicio no se invoca")
+    void accountsDeniedRoles() throws Exception {
+        call(get(ACCOUNTS), null, null).andExpect(status().isUnauthorized());
+        call(post(ACCOUNTS), null, OPEN_ACCOUNT).andExpect(status().isUnauthorized());
+        call(post(ACCOUNTS + "/1/request-close"), null, null).andExpect(status().isUnauthorized());
+        call(post(ACCOUNTS + "/1/reopen"), null, null).andExpect(status().isUnauthorized());
+
+        call(get(ACCOUNTS), as("KITCHEN"), null).andExpect(status().isForbidden());
+        call(get(ACCOUNTS + "/1"), as("KITCHEN"), null).andExpect(status().isForbidden());
+        call(post(ACCOUNTS), as("KITCHEN"), OPEN_ACCOUNT).andExpect(status().isForbidden());
+        for (String role : List.of("CASHIER", "ADMIN", "KITCHEN")) {
+            call(post(ACCOUNTS), as(role), OPEN_ACCOUNT).andExpect(status().isForbidden());
+            call(post(ACCOUNTS + "/1/request-close"), as(role), null).andExpect(status().isForbidden());
+            call(post(ACCOUNTS + "/1/reopen"), as(role), null).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    @DisplayName("S6 cuentas: el mesero abre y cambia el estado; mesero, cajero y admin listan y consultan")
+    void accountsAllowedRoles() throws Exception {
+        when(accountService.open(anyLong(), anyLong())).thenReturn(aView());
+        when(accountService.requestClose(anyLong(), anyLong())).thenReturn(aView());
+        when(accountService.reopen(anyLong(), anyLong())).thenReturn(aView());
+        when(accountService.list(any(), any())).thenReturn(List.of());
+        call(post(ACCOUNTS), as("WAITER"), OPEN_ACCOUNT).andExpect(status().isCreated());
+        call(post(ACCOUNTS + "/1/request-close"), as("WAITER"), null).andExpect(status().isOk());
+        call(post(ACCOUNTS + "/1/reopen"), as("WAITER"), null).andExpect(status().isOk());
+        for (String role : List.of("WAITER", "CASHIER", "ADMIN")) {
+            call(get(ACCOUNTS), as(role), null).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    @DisplayName("S6 cuentas: la autorización va antes que la validación del cuerpo (403 para cajero, 400 para el mesero)")
+    void accountsAuthorizationBeforeValidation() throws Exception {
+        call(post(ACCOUNTS), as("CASHIER"), "{}").andExpect(status().isForbidden());
+        call(post(ACCOUNTS), as("WAITER"), "{}").andExpect(status().isBadRequest());
+    }
+
+    // ---- Comandas (E5-1 a E5-3): reglas de rol, validación y cabecera, sin base de datos
+
+    private static final String COMMANDS = ACCOUNTS + "/1/commands";
+    private static final String SEND = "{\"items\":[{\"productId\":1,\"quantity\":2,\"note\":\"sin sal\"}]}";
+
+    private static RequestPostProcessor withKey(MockHttpServletRequestBuilder request) {
+        request.header("Idempotency-Key", "k-1");
+        return as("WAITER");
+    }
+
+    @Test
+    @DisplayName("S3 comandas: sin sesión 401; cajero, admin y cocina 403 aunque lleven clave; el servicio no se invoca")
+    void commandsDeniedRoles() throws Exception {
+        call(post(COMMANDS).header("Idempotency-Key", "k-1"), null, SEND).andExpect(status().isUnauthorized());
+        for (String role : List.of("CASHIER", "ADMIN", "KITCHEN")) {
+            call(post(COMMANDS).header("Idempotency-Key", "k-1"), as(role), SEND).andExpect(status().isForbidden());
+            call(post(COMMANDS), as(role), "{}").andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @DisplayName("S3 comandas: el mesero sin Idempotency-Key recibe 400; cuerpo sin platos, cantidad 0 o sin producto, 400")
+    void commandsValidation() throws Exception {
+        call(post(COMMANDS), as("WAITER"), SEND).andExpect(status().isBadRequest());
+        for (String bad : List.of("{}", "{\"items\":[]}", "{\"items\":[{\"productId\":1,\"quantity\":0}]}",
+                "{\"items\":[{\"productId\":1,\"quantity\":-2}]}", "{\"items\":[{\"quantity\":1}]}",
+                "{\"items\":[{\"productId\":1,\"quantity\":1.5}]}")) {
+            MockHttpServletRequestBuilder request = post(COMMANDS);
+            call(request, withKey(request), bad).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(commandService);
+    }
+
+    // ---- Cocina y platos (E5-4 a E5-6): reglas de rol y validación, sin base de datos
+
+    private static final String ITEM_STATUS = "/api/v1/items/7/status";
+    private static final String TRANSITION = "{\"from\":\"PENDING\",\"to\":\"IN_PREPARATION\"}";
+
+    @Test
+    @DisplayName("S6 tablero de cocina: solo cocina y administrador; mesero y cajero 403; sin sesión 401")
+    void kitchenBoardRoles() throws Exception {
+        when(kitchenBoardService.board()).thenReturn(new KitchenBoardService.Board(Instant.parse("2026-12-02T18:00:00Z"), List.of()));
+        call(get("/api/v1/kitchen/board"), null, null).andExpect(status().isUnauthorized());
+        for (String role : List.of("WAITER", "CASHIER")) {
+            call(get("/api/v1/kitchen/board"), as(role), null).andExpect(status().isForbidden());
+        }
+        for (String role : List.of("KITCHEN", "ADMIN")) {
+            call(get("/api/v1/kitchen/board"), as(role), null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tickets").isArray());
+        }
+    }
+
+    @Test
+    @DisplayName("S6 cambio de estado de un plato: solo cocina y mesero; admin y cajero 403; sin sesión 401")
+    void itemStatusRoles() throws Exception {
+        when(itemStatusService.change(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(new ItemStatusService.Changed(7, ItemStatus.IN_PREPARATION, null));
+        call(patch(ITEM_STATUS), null, TRANSITION).andExpect(status().isUnauthorized());
+        for (String role : List.of("ADMIN", "CASHIER")) {
+            call(patch(ITEM_STATUS), as(role), TRANSITION).andExpect(status().isForbidden());
+        }
+        for (String role : List.of("KITCHEN", "WAITER")) {
+            call(patch(ITEM_STATUS), as(role), TRANSITION).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("IN_PREPARATION"));
+        }
+    }
+
+    @Test
+    @DisplayName("S6 cambio de estado: falta from o to, o un estado desconocido → 400; la autorización va antes que la validación")
+    void itemStatusValidation() throws Exception {
+        for (String bad : List.of("{}", "{\"from\":\"PENDING\"}", "{\"to\":\"READY\"}",
+                "{\"from\":\"PENDING\",\"to\":\"COOKED\"}")) {
+            call(patch(ITEM_STATUS), as("KITCHEN"), bad).andExpect(status().isBadRequest());
+        }
+        call(patch(ITEM_STATUS), as("CASHIER"), "{}").andExpect(status().isForbidden());
+    }
+
+    // ---- Alertas (E6-1, E6-2, E6-4): reglas de rol de la recuperación y del canal
+
+    @Test
+    @DisplayName("S6 recuperación del mesero: solo WAITER; admin, cajero y cocina 403; sin sesión 401")
+    void notificationRoles() throws Exception {
+        for (var request : List.of(get("/api/v1/notifications"), get("/api/v1/waiter/ready-items"),
+                post("/api/v1/notifications/7/received"))) {
+            call(request, null, null).andExpect(status().isUnauthorized());
+        }
+        for (String role : List.of("ADMIN", "CASHIER", "KITCHEN")) {
+            call(get("/api/v1/notifications"), as(role), null).andExpect(status().isForbidden());
+            call(get("/api/v1/waiter/ready-items"), as(role), null).andExpect(status().isForbidden());
+            call(post("/api/v1/notifications/7/received"), as(role), null).andExpect(status().isForbidden());
+        }
+        call(get("/api/v1/notifications"), as("WAITER"), null).andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        call(get("/api/v1/waiter/ready-items"), as("WAITER"), null).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("S6 GET /notifications: un estado desconocido en el filtro → 400")
+    void notificationStatusFilterValidation() throws Exception {
+        call(get("/api/v1/notifications?status=CREATED,BOGUS"), as("WAITER"), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("S6 el canal exige sesión: sin ella 401")
+    void streamRequiresSession() throws Exception {
+        call(get("/api/v1/stream").accept("text/event-stream"), null, null).andExpect(status().isUnauthorized());
+    }
+
+    // ---- Cancelación de un plato (E5-7): reglas de rol por ruta
+
+    @Test
+    @DisplayName("S14 cancelar un plato: solo el mesero y el administrador; cajero y cocina 403; sin sesión 401")
+    void cancelItemRoles() throws Exception {
+        when(itemCancellationService.cancel(anyLong(), anyLong(), any()))
+                .thenReturn(new ItemCancellationService.Cancelled(7, ItemStatus.CANCELLED, 3));
+        call(post("/api/v1/items/7/cancel"), null, null).andExpect(status().isUnauthorized());
+        for (String role : List.of("CASHIER", "KITCHEN")) {
+            call(post("/api/v1/items/7/cancel"), as(role), null).andExpect(status().isForbidden());
+        }
+        for (String role : List.of("WAITER", "ADMIN")) {
+            call(post("/api/v1/items/7/cancel"), as(role), null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.accountVersion").value(3));
+        }
     }
 }

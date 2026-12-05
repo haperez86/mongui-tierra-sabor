@@ -3,8 +3,9 @@ export interface DiningTable {
   readonly number: number;
   readonly capacity: number;
   readonly active: boolean;
-  /** FREE or INACTIVE; "occupied" arrives with the accounts phase. */
-  readonly status: 'FREE' | 'INACTIVE';
+  readonly status: 'FREE' | 'OCCUPIED' | 'INACTIVE';
+  /** Present when the table is occupied and the role may see who has it (waiter, cashier). */
+  readonly account?: { readonly waiter?: { readonly id: number; readonly name: string } };
 }
 
 /** Access of a table, administrator only: the QR content and the current backup PIN. */

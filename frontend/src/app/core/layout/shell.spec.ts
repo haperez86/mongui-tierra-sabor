@@ -3,6 +3,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
+import { AlertsService } from '../alerts/alerts.service';
+import { SSE_FETCH } from '../alerts/alerts.service';
 import { Role } from '../auth/role';
 import { storeTestSession } from '../auth/testing';
 import { Shell } from './shell';
@@ -27,6 +29,8 @@ describe('Shell', () => {
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        // The live channel never reaches the network in these tests: it hangs until aborted.
+        { provide: SSE_FETCH, useValue: () => new Promise<Response>(() => undefined) },
       ],
     });
     fixture = TestBed.createComponent(Shell);
@@ -48,12 +52,33 @@ describe('Shell', () => {
   it.each<[Role, string[]]>([
     ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Inventario', 'Usuarios']],
     ['CASHIER', ['Inicio', 'Menú', 'Mesas']],
-    ['WAITER', ['Inicio', 'Menú', 'Mesas']],
+    ['WAITER', ['Inicio', 'Menú', 'Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Inicio', 'Menú']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {
     await create(role);
     expect(navLabels()).toEqual(labels);
     expect(root.querySelectorAll('nav')).toHaveLength(1); // same list for drawer and sidebar: no destination is lost
+  });
+
+  it('starts the live alerts for a waiter and never for another role', async () => {
+    await create('WAITER');
+    expect(TestBed.inject(AlertsService).connection()).not.toBe('offline');
+    TestBed.resetTestingModule();
+    await create('KITCHEN');
+    expect(TestBed.inject(AlertsService).connection()).toBe('offline');
+  });
+
+  it('stops the live alerts when the waiter logs out', async () => {
+    await create('WAITER');
+    $('[data-testid="logout"]')?.click();
+    await settle();
+    expect(TestBed.inject(AlertsService).connection()).toBe('offline');
+  });
+
+  it('shows the banner area and no ready badge while nothing is ready', async () => {
+    await create('WAITER');
+    expect($('[data-testid="ready-badge"]')).toBeNull();
+    expect($('[data-testid="sound-note"]')).not.toBeNull();
   });
 
   it('shows the signed-in user, the role label and initials', async () => {
@@ -124,7 +149,7 @@ describe('Shell', () => {
       expect(focus).toHaveBeenCalled();
     });
 
-    it('closes when the backdrop or the close button is pressed', async () => {
+    it('closes when the backdrop or the same button (now an X) is pressed', async () => {
       await create('ADMIN');
       $('[data-testid="menu-button"]')!.click();
       fixture.detectChanges();
@@ -134,9 +159,13 @@ describe('Shell', () => {
 
       $('[data-testid="menu-button"]')!.click();
       fixture.detectChanges();
-      $('[data-testid="drawer-close"]')!.click();
+      const menu = $('[data-testid="menu-button"]')!;
+      expect(menu.getAttribute('aria-label')).toBe('Cerrar menú');
+      expect($('[data-testid="drawer-close"]')).toBeNull();
+      menu.click();
       fixture.detectChanges();
       expect(fixture.componentInstance.drawerOpen()).toBe(false);
+      expect(menu.getAttribute('aria-label')).toBe('Abrir menú');
     });
 
     it('toggles with the hamburger and closes after navigating', async () => {

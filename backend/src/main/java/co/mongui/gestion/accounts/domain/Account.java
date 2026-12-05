@@ -1,0 +1,131 @@
+package co.mongui.gestion.accounts.domain;
+
+import java.time.Instant;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+/**
+ * Cuenta de una mesa. El responsable ({@code waiterId}) es quien la abre. {@code version} NO es un control de
+ * concurrencia: es la versión de lo cobrable. Solo sube cuando cambia lo cobrable o el estado de la cuenta (comanda
+ * agregada, plato cancelado, solicitar cierre o reabrir); las transiciones de preparación y entrega no la suben. Las
+ * modificaciones concurrentes se serializan con el bloqueo de la fila de la cuenta.
+ */
+@Entity
+@Table(name = "account")
+public class Account {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "table_id", nullable = false, updatable = false)
+    private Long tableId;
+
+    @Column(name = "ticket_number", nullable = false, updatable = false)
+    private long ticketNumber;
+
+    @Column(name = "waiter_id", nullable = false, updatable = false)
+    private Long waiterId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccountStatus status;
+
+    @Column(name = "opened_at", nullable = false, updatable = false)
+    private Instant openedAt;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(nullable = false)
+    private long version;
+
+    protected Account() {
+    }
+
+    public Account(Long tableId, long ticketNumber, Long waiterId, Instant openedAt) {
+        this.tableId = tableId;
+        this.ticketNumber = ticketNumber;
+        this.waiterId = waiterId;
+        this.status = AccountStatus.OPEN;
+        this.openedAt = openedAt;
+        this.version = 1;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getTableId() {
+        return tableId;
+    }
+
+    public long getTicketNumber() {
+        return ticketNumber;
+    }
+
+    public Long getWaiterId() {
+        return waiterId;
+    }
+
+    public AccountStatus getStatus() {
+        return status;
+    }
+
+    public Instant getOpenedAt() {
+        return openedAt;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public boolean isResponsible(long userId) {
+        return waiterId == userId;
+    }
+
+    /** Una comanda nueva cambia lo cobrable: sube la versión. Solo una cuenta {@code OPEN} admite comandas (RN-03). */
+    public void registerCommand() {
+        if (status != AccountStatus.OPEN) {
+            throw new IllegalStateException("Solo una cuenta OPEN admite comandas: " + status);
+        }
+        version++;
+    }
+
+    /** Cancelar un plato cambia lo cobrable: sube la versión. Solo una cuenta {@code OPEN} admite cancelaciones (Q1). */
+    public void registerCancellation() {
+        if (status != AccountStatus.OPEN) {
+            throw new IllegalStateException("Solo una cuenta OPEN admite cancelaciones: " + status);
+        }
+        version++;
+    }
+
+    /** {@code OPEN → PAYMENT_REQUESTED}: cambia el estado de la cuenta, así que sube la versión de lo cobrable. */
+    public void requestClose() {
+        if (status != AccountStatus.OPEN) {
+            throw new IllegalStateException("Solo una cuenta OPEN pasa a PAYMENT_REQUESTED: " + status);
+        }
+        status = AccountStatus.PAYMENT_REQUESTED;
+        version++;
+    }
+
+    /** {@code PAYMENT_REQUESTED → OPEN}: vuelve a admitir comandas; sube la versión. */
+    public void reopen() {
+        if (status != AccountStatus.PAYMENT_REQUESTED) {
+            throw new IllegalStateException("Solo una cuenta PAYMENT_REQUESTED se reabre: " + status);
+        }
+        status = AccountStatus.OPEN;
+        version++;
+    }
+}

@@ -5,7 +5,7 @@ describe('navigation items', () => {
   it.each<[Role, string[]]>([
     ['ADMIN', ['inicio', 'menu', 'mesas', 'inventario', 'usuarios']],
     ['CASHIER', ['inicio', 'menu', 'mesas']],
-    ['WAITER', ['inicio', 'menu', 'mesas']],
+    ['WAITER', ['inicio', 'menu', 'mesas', 'cuentas', 'listos']],
     ['KITCHEN', ['inicio', 'menu']],
   ])('%s sees %j', (role, paths) => {
     expect(navItemsFor(role).map((i) => i.path)).toEqual(paths);
@@ -16,7 +16,7 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'mesas', 'inventario', 'usuarios']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'mesas', 'cuentas', 'listos', 'inventario', 'usuarios']);
   });
 
   it('uses the per-role label when there is one, the default otherwise', () => {

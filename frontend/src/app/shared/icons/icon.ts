@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario';
+export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -15,6 +15,10 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   mesa: ['M3 9h18', 'M5 9v10', 'M19 9v10', 'M9 9v5', 'M15 9v5'],
   // Open box: lid line, body and a front slot.
   inventario: ['M3 8l9-4 9 4-9 4-9-4z', 'M3 8v9l9 4 9-4V8', 'M12 12v9'],
+  // Bell: dome with a clapper.
+  bell: ['M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17z', 'M10 20a2 2 0 0 0 4 0'],
+  // Receipt: a sheet with a zigzag foot and two text lines.
+  cuenta: ['M6 3h12v18l-3-2-3 2-3-2-3 2V3z', 'M9 8h6', 'M9 12h6'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 

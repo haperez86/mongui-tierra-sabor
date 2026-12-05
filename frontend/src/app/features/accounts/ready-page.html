@@ -1,0 +1,40 @@
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Mesero</p>
+    <h1>Listos</h1>
+  </div>
+  <div class="head-actions">
+    <span class="pill" [class.info]="alerts.connection() === 'online'" [class.busy]="alerts.connection() !== 'online'" data-testid="connection">
+      {{ alerts.connection() === 'online' ? 'En vivo' : alerts.connection() === 'connecting' ? 'Conectando…' : 'Sin conexión' }}
+    </span>
+    <button type="button" class="btn small" data-testid="refresh" (click)="alerts.refresh()">Actualizar</button>
+  </div>
+</header>
+
+@if (error()) {
+  <p class="form-error" role="alert" data-testid="ready-error">{{ error() }}</p>
+}
+
+@if (alerts.ready().length === 0) {
+  <p class="muted" data-testid="ready-empty">No hay platos listos por entregar.</p>
+} @else {
+  <ul class="list">
+    @for (r of alerts.ready(); track r.itemId) {
+      <li class="card ready" data-testid="ready-item">
+        <div class="ready-main">
+          <b>Mesa {{ r.table }}</b>
+          <span class="dish">{{ r.product }} ×{{ r.quantity }}</span>
+          @if (r.note) {
+            <span class="muted">Observación: {{ r.note }}</span>
+          }
+        </div>
+        <div class="ready-actions">
+          <a class="btn small" [routerLink]="['/cuentas', r.accountId]">Ver cuenta</a>
+          <button type="button" class="btn small primary" data-testid="deliver" [disabled]="busyId() === r.itemId" (click)="deliver(r.itemId)">
+            Entregado
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+}

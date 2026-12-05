@@ -1,0 +1,28 @@
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Mesero</p>
+    <h1>Cuentas</h1>
+  </div>
+  <button type="button" class="btn small" data-testid="refresh" (click)="load()">Actualizar</button>
+</header>
+
+@if (error()) {
+  <p class="form-error" role="alert" data-testid="accounts-error">{{ error() }}</p>
+} @else if (loading()) {
+  <p class="muted">Cargando cuentas…</p>
+} @else if (items().length === 0) {
+  <p class="muted" data-testid="accounts-empty">No tienes cuentas abiertas. Abre una desde Mesas.</p>
+} @else {
+  <ul class="list">
+    @for (a of items(); track a.id) {
+      <li>
+        <a class="card account" data-testid="account-row" [routerLink]="['/cuentas', a.id]">
+          <b>Mesa {{ a.tableNumber }}</b>
+          <span class="muted">Ticket {{ a.ticketNumber }}</span>
+          <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'">{{ labels[a.status] }}</span>
+          <span class="total">{{ money(a.total) }}</span>
+        </a>
+      </li>
+    }
+  </ul>
+}

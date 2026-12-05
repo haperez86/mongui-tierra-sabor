@@ -1,0 +1,130 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { AlertsService } from '../../core/alerts/alerts.service';
+import { AccountDetail } from './accounts.model';
+import { ACCOUNTS_URL, ITEMS_URL } from './accounts.service';
+import { AccountPage } from './account-page';
+
+const DETAIL: AccountDetail = {
+  id: 5, ticketNumber: 12, table: { id: 3, number: 4 }, status: 'OPEN', waiterId: 1, waiterName: 'Laura Gómez',
+  openedAt: '2026-12-02T18:00:00Z', version: 2, total: 25000,
+  commands: [{
+    id: 9, sequence: 1, sentAt: '2026-12-02T18:05:00Z',
+    items: [
+      { id: 22, product: 'Papas fritas', quantity: 1, unitPrice: 7000, note: 'sin sal', status: 'READY' },
+      { id: 23, product: 'Trucha', quantity: 2, unitPrice: 9000, note: null, status: 'IN_PREPARATION' },
+    ],
+  }],
+};
+const URL = `${ACCOUNTS_URL}/5`;
+
+describe('AccountPage', () => {
+  const refresh = vi.fn(() => Promise.resolve());
+  let fixture: ComponentFixture<AccountPage>;
+  let root: HTMLElement;
+  let http: HttpTestingController;
+  const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  };
+  const $ = (s: string) => root.querySelector<HTMLElement>(s);
+
+  async function create(detail: AccountDetail = DETAIL): Promise<void> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: AlertsService, useValue: { refresh, readyCount: signal(0) } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AccountPage);
+    fixture.componentRef.setInput('id', '5');
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+    http.expectOne(URL).flush(detail);
+    await settle();
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows the account, its commands, dishes with state, observation and total', async () => {
+    await create();
+    expect(root.textContent).toContain('Mesa 4');
+    expect(root.textContent).toContain('Comanda 1');
+    const items = root.querySelectorAll('[data-testid="account-item"]');
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain('Papas fritas ×1');
+    expect(items[0].textContent).toContain('Observación: sin sal');
+    expect(items[0].textContent).toContain('Listo');
+    expect(items[1].textContent).toContain('En preparación');
+    expect($('[data-testid="account-total"]')?.textContent).toMatch(/25\.000/);
+  });
+
+  it('offers "Entregado" only on READY dishes and patches READY → DELIVERED', async () => {
+    await create();
+    expect(root.querySelectorAll('[data-testid="deliver"]')).toHaveLength(1);
+    $('[data-testid="deliver"]')?.click();
+    const req = http.expectOne(`${ITEMS_URL}/22/status`);
+    expect(req.request.body).toEqual({ from: 'READY', to: 'DELIVERED' });
+    req.flush({ id: 22, status: 'DELIVERED' });
+    await settle();
+    http.expectOne(URL).flush({ ...DETAIL, commands: [{ ...DETAIL.commands[0], items: [{ ...DETAIL.commands[0].items[0], status: 'DELIVERED' }, DETAIL.commands[0].items[1]] }] });
+    await settle();
+    expect(refresh).toHaveBeenCalled();
+    expect(root.querySelectorAll('[data-testid="deliver"]')).toHaveLength(0);
+  });
+
+  it('asks for confirmation before requesting the close, then posts request-close', async () => {
+    await create();
+    $('[data-testid="request-close"]')?.click();
+    await settle();
+    http.expectNone(`${URL}/request-close`);
+    $('[data-testid="confirm-close"]')?.click();
+    const req = http.expectOne(`${URL}/request-close`);
+    expect(req.request.method).toBe('POST');
+    req.flush({});
+    await settle();
+    http.expectOne(URL).flush({ ...DETAIL, status: 'PAYMENT_REQUESTED' });
+    await settle();
+    expect($('[data-testid="account-status"]')?.textContent).toContain('Cierre solicitado');
+    expect($('[data-testid="add-items"]')).toBeNull();
+    expect($('[data-testid="reopen"]')).not.toBeNull();
+  });
+
+  it('reopens an account with a requested close', async () => {
+    await create({ ...DETAIL, status: 'PAYMENT_REQUESTED' });
+    $('[data-testid="reopen"]')?.click();
+    http.expectOne(`${URL}/reopen`).flush({});
+    await settle();
+    http.expectOne(URL).flush(DETAIL);
+    await settle();
+    expect($('[data-testid="add-items"]')).not.toBeNull();
+  });
+
+  it('shows the server message when an action is refused', async () => {
+    await create();
+    $('[data-testid="deliver"]')?.click();
+    http.expectOne(`${ITEMS_URL}/22/status`).flush({ detail: 'Solo el mesero responsable.', code: 'NOT_RESPONSIBLE' }, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect($('[data-testid="action-error"]')?.textContent).toContain('Solo el mesero responsable');
+  });
+
+  it('opens the order dialog from "Agregar platos"', async () => {
+    await create();
+    expect($('app-order-dialog')).toBeNull();
+    $('[data-testid="add-items"]')?.click();
+    await settle();
+    expect($('app-order-dialog')).not.toBeNull();
+    // The dialog loads the menu on its own.
+    http.expectOne('/api/v1/products').flush([]);
+  });
+
+  it('says there are no commands yet', async () => {
+    await create({ ...DETAIL, commands: [], total: 0 });
+    expect($('[data-testid="no-commands"]')).not.toBeNull();
+  });
+});

@@ -1,7 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { ACCOUNTS_URL } from '../accounts/accounts.service';
 import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { CAPACITY_INVALID, NUMBER_INVALID } from './table-form';
@@ -324,6 +326,74 @@ describe('TablesPage', () => {
     it('the PIN field is a password field, so it is not shown over the shoulder', async () => {
       await create('WAITER', [T1]);
       expect(($('[data-testid="identify-pin"]') as HTMLInputElement).type).toBe('password');
+    });
+
+    describe('open account', () => {
+      let navigate: ReturnType<typeof vi.spyOn>;
+
+      async function identified(): Promise<void> {
+        navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        await create('WAITER', [T1, T2]);
+        await type('[data-testid="identify-number"]', '2');
+        await type('[data-testid="identify-pin"]', '4821');
+        await click('[data-testid="identify-submit"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/resolve`).flush(RESOLVED);
+        await settle();
+        fixture.detectChanges();
+      }
+
+      it('opens the account of the identified table and goes to it', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        const post = http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL);
+        expect(post.request.body).toEqual({ tableId: 2 });
+        post.flush({ id: 5, tableId: 2 }, { status: 201, statusText: 'Created' });
+        await settle();
+        expect(navigate).toHaveBeenCalledWith(['/cuentas', 5]);
+      });
+
+      it('if the table already has an account of mine, goes to it instead of failing', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa ya está ocupada.', code: 'TABLE_OCCUPIED' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        http.expectOne((r) => r.method === 'GET' && r.url === ACCOUNTS_URL).flush([{ id: 8, tableId: 2 }]);
+        await settle();
+        expect(navigate).toHaveBeenCalledWith(['/cuentas', 8]);
+      });
+
+      it('if the account belongs to another waiter, shows the server message', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa ya está ocupada.', code: 'TABLE_OCCUPIED' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        http.expectOne((r) => r.method === 'GET' && r.url === ACCOUNTS_URL).flush([]);
+        await settle();
+        fixture.detectChanges();
+        expect(text('[data-testid="open-account-error"]')).toBe('La mesa ya está ocupada.');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('shows the message of an inactive table', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa está inactiva.', code: 'TABLE_INACTIVE' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        fixture.detectChanges();
+        expect(text('[data-testid="open-account-error"]')).toBe('La mesa está inactiva.');
+      });
+    });
+  });
+
+  describe('occupied tables', () => {
+    it('shows "Ocupada" with the waiter name', async () => {
+      const busy: DiningTable = { ...T1, status: 'OCCUPIED', account: { waiter: { id: 4, name: 'Laura Gómez' } } };
+      await create('WAITER', [busy, T2]);
+      expect(all('[data-testid="table-status"]').map((e) => e.textContent?.trim())).toEqual(['Ocupada', 'Libre']);
+      expect(text('[data-testid="table-waiter"]')).toBe('Laura Gómez');
     });
   });
 });

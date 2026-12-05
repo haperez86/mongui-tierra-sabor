@@ -1,6 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
+import { problemCode } from '../../shared/forms/problem-code';
+import { AccountsService } from '../accounts/accounts.service';
 import { MAX_TABLE_NUMBER } from './tables.model';
 import { TablesService } from './tables.service';
 
@@ -18,6 +21,8 @@ type Mode = 'qr' | 'pin';
 })
 export class IdentifyPanel {
   readonly #service = inject(TablesService);
+  readonly #accounts = inject(AccountsService);
+  readonly #router = inject(Router);
 
   protected readonly mode = signal<Mode>('pin');
   protected readonly qr = signal('');
@@ -56,6 +61,41 @@ export class IdentifyPanel {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Opens the account of the identified table; if it is already mine, goes to it (E5-1). */
+  protected async openAccount(): Promise<void> {
+    const table = this.current()?.table;
+    if (!table || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const account = await this.#accounts.open(table.id);
+      await this.#router.navigate(['/cuentas', account.id]);
+    } catch (e) {
+      if (problemCode(e) === 'TABLE_OCCUPIED') {
+        await this.#goToOwnAccount(table.id, problemMessage(e, 'La mesa ya tiene una cuenta abierta.'));
+      } else {
+        this.error.set(problemMessage(e, 'No se pudo abrir la cuenta.'));
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async #goToOwnAccount(tableId: number, serverMessage: string): Promise<void> {
+    try {
+      const mine = (await this.#accounts.list()).find((a) => a.tableId === tableId);
+      if (mine) {
+        await this.#router.navigate(['/cuentas', mine.id]);
+        return;
+      }
+    } catch {
+      // Fall through to the server message.
+    }
+    this.error.set(serverMessage);
   }
 
   protected forget(): void {

@@ -70,7 +70,7 @@ export interface ApiTable {
   number: number;
   capacity: number;
   active: boolean;
-  status: 'FREE' | 'INACTIVE';
+  status: 'FREE' | 'OCCUPIED' | 'INACTIVE';
 }
 
 export const TABLES: ApiTable[] = [
@@ -148,6 +148,63 @@ const accessOf = (t: ApiTable, version: number, pinVersion: number) => ({
   pinLockedUntil: null,
 });
 
+export interface ApiAccountItem {
+  id: number;
+  product: string;
+  quantity: number;
+  unitPrice: number;
+  note: string | null;
+  status: 'PENDING' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+}
+
+/** One open account (table 4) with a READY dish whose "¡Pedido listo!" alert is pending; long values prove wrapping at 360 px. */
+function accountsSeed() {
+  const account = {
+    id: 5,
+    ticketNumber: 12,
+    tableId: 4,
+    tableNumber: 4,
+    status: 'OPEN' as 'OPEN' | 'PAYMENT_REQUESTED',
+    waiterId: 1,
+    waiterName: 'Usuario de prueba',
+    openedAt: '2026-12-02T18:00:00Z',
+    version: 2,
+    total: 36500,
+  };
+  const items: ApiAccountItem[] = [
+    { id: 22, product: 'Sandwichdepollodesmechadoconaguacatetocinetacrocante y queso', quantity: 1, unitPrice: 29500, note: 'sin sal y con la salsa aparte, por favor', status: 'READY' },
+    { id: 23, product: 'Café de origen', quantity: 1, unitPrice: 7000, note: null, status: 'IN_PREPARATION' },
+  ];
+  const detail = {
+    ...account,
+    table: { id: 4, number: 4 },
+    commands: [{ id: 9, sequence: 1, sentAt: '2026-12-02T18:05:00Z', items }],
+  };
+  const notifications = [
+    { id: 77, status: 'CREATED' as 'CREATED' | 'RECEIVED' | 'ATTENDED', eventSeq: 214, itemId: 22, commandId: 9, accountId: 5, table: 4, product: items[0].product, quantity: 1, note: items[0].note, readyAt: '2026-12-02T18:09:40Z' },
+  ];
+  return {
+    accounts: [account] as (typeof account)[],
+    details: new Map<number, typeof detail>([[5, detail]]),
+    notifications,
+    nextId: 100,
+    nextItemId: 1000,
+    readyItems() {
+      const out: unknown[] = [];
+      for (const d of this.details.values()) {
+        for (const c of d.commands) {
+          for (const i of c.items) {
+            if (i.status !== 'READY') continue;
+            const n = this.notifications.find((x) => x.itemId === i.id);
+            out.push({ itemId: i.id, commandId: c.id, accountId: d.id, table: d.table.number, product: i.product, quantity: i.quantity, note: i.note, readyAt: '2026-12-02T18:09:40Z', notificationId: n?.id ?? null, notificationStatus: n?.status ?? null });
+          }
+        }
+      }
+      return out;
+    },
+  };
+}
+
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Administrador',
   CASHIER: 'Cajero',
@@ -179,6 +236,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
+  const acc = accountsSeed();
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -404,6 +462,70 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
         inventory.links = inventory.links.filter((l) => l.productId !== Number(linkRoute[1]));
         return route.fulfill({ status: 204 });
       }
+    }
+    // ---- waiter: accounts, commands, items, live channel (stateful per page)
+    if (path.endsWith('/stream') && method === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3000\n\n:ok\n\n' });
+    }
+    if (path.endsWith('/notifications') && method === 'GET') {
+      return json(200, acc.notifications.filter((n) => n.status !== 'ATTENDED'));
+    }
+    const received = path.match(/\/notifications\/(\d+)\/received$/);
+    if (received && method === 'POST') {
+      const n = acc.notifications.find((x) => x.id === Number(received[1]));
+      if (n) n.status = 'RECEIVED';
+      return json(200, n ?? {});
+    }
+    if (path.endsWith('/waiter/ready-items') && method === 'GET') {
+      return json(200, acc.readyItems());
+    }
+    if (path.endsWith('/accounts') && method === 'GET') {
+      return json(200, acc.accounts);
+    }
+    if (path.endsWith('/accounts') && method === 'POST') {
+      const body = request.postDataJSON();
+      const created = { ...acc.accounts[0], id: acc.nextId++, tableId: body.tableId, tableNumber: body.tableId, total: 0, ticketNumber: acc.nextId };
+      acc.accounts.push(created);
+      acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
+      return json(201, created);
+    }
+    const accountRoute = path.match(/\/accounts\/(\d+)(?:\/(request-close|reopen|commands))?$/);
+    if (accountRoute) {
+      const detail = acc.details.get(Number(accountRoute[1]));
+      if (!detail) return json(404, { status: 404, detail: 'No existe la cuenta.' });
+      if (!accountRoute[2] && method === 'GET') return json(200, detail);
+      if (accountRoute[2] === 'request-close' && method === 'POST') {
+        detail.status = 'PAYMENT_REQUESTED';
+        return json(200, detail);
+      }
+      if (accountRoute[2] === 'reopen' && method === 'POST') {
+        detail.status = 'OPEN';
+        return json(200, detail);
+      }
+      if (accountRoute[2] === 'commands' && method === 'POST') {
+        const body = request.postDataJSON();
+        const sequence = detail.commands.length + 1;
+        const items = body.items.map((l: { productId: number; quantity: number; note?: string }) => {
+          const product = menu.products.find((x) => x.id === l.productId);
+          return { id: acc.nextItemId++, product: product?.name ?? '?', quantity: l.quantity, unitPrice: product?.price ?? 0, note: l.note ?? null, status: 'PENDING' as ApiAccountItem['status'] };
+        });
+        detail.commands.push({ id: acc.nextId++, sequence, sentAt: new Date().toISOString(), items });
+        detail.total += items.reduce((sum: number, i: { unitPrice: number; quantity: number }) => sum + i.unitPrice * i.quantity, 0);
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 1, sequence, accountVersion: 1, items: items.map((i: { id: number }) => ({ id: i.id, status: 'PENDING' })) }) });
+      }
+    }
+    const itemStatus = path.match(/\/items\/(\d+)\/status$/);
+    if (itemStatus && method === 'PATCH') {
+      const id = Number(itemStatus[1]);
+      for (const d of acc.details.values()) {
+        for (const c of d.commands) {
+          const item = c.items.find((i) => i.id === id);
+          if (item) item.status = 'DELIVERED';
+        }
+      }
+      const n = acc.notifications.find((x) => x.itemId === id);
+      if (n) n.status = 'ATTENDED';
+      return json(200, { id, status: 'DELIVERED' });
     }
     return json(404, { status: 404, detail: 'No mock for ' + path });
   });

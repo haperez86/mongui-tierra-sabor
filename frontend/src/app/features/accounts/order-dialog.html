@@ -1,0 +1,84 @@
+<app-dialog [title]="'Agregar platos · Mesa ' + tableNumber()" [busy]="busy()" (closed)="closed.emit()">
+  <div class="order">
+    <section class="menu" aria-labelledby="menu-title">
+      <h3 id="menu-title" class="part-title">Carta</h3>
+      @if (products.error()) {
+        <p class="form-error" role="alert" data-testid="menu-error">No se pudo cargar la carta.</p>
+      } @else if (products.isLoading()) {
+        <p class="muted">Cargando la carta…</p>
+      } @else if (groups().length === 0) {
+        <p class="muted" data-testid="menu-empty">La carta no tiene productos disponibles.</p>
+      }
+      @for (group of groups(); track group.name) {
+        <h4 class="group-name">{{ group.name }}</h4>
+        <ul class="products">
+          @for (p of group.products; track p.id) {
+            <li>
+              <button type="button" class="product" data-testid="add-product" [attr.aria-label]="'Agregar ' + p.name" (click)="cart().add(p)">
+                <span class="product-name">{{ p.name }}</span>
+                <span class="product-price">{{ money(p.price ?? 0) }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="cart" aria-labelledby="cart-title">
+      <h3 id="cart-title" class="part-title">Pedido</h3>
+      @if (cart().isEmpty()) {
+        <p class="muted" data-testid="cart-empty">Toca un plato de la carta para agregarlo.</p>
+      } @else {
+        <ul class="lines">
+          @for (line of cart().lines(); track line.lid) {
+            <li class="line" data-testid="cart-line">
+              <div class="line-head">
+                <b class="line-name" data-testid="line-name">{{ line.name }}</b>
+                <span class="line-price">{{ money(line.unitPrice * line.quantity) }}</span>
+              </div>
+              <div class="line-controls">
+                <div class="stepper" role="group" [attr.aria-label]="'Cantidad de ' + line.name">
+                  <button type="button" class="icon-btn" data-testid="qty-minus" [attr.aria-label]="'Quitar una porción de ' + line.name" (click)="cart().setQuantity(line.lid, line.quantity - 1)">−</button>
+                  <span class="qty" data-testid="line-quantity" aria-live="polite">{{ line.quantity }}</span>
+                  <button type="button" class="icon-btn" data-testid="qty-plus" [attr.aria-label]="'Agregar una porción de ' + line.name" (click)="cart().setQuantity(line.lid, line.quantity + 1)">+</button>
+                </div>
+                <button type="button" class="btn small danger" data-testid="remove-line" [attr.aria-label]="'Quitar ' + line.name + ' del pedido'" (click)="cart().remove(line.lid)">Quitar</button>
+              </div>
+              <div class="field">
+                <label [for]="'note-' + line.lid">Observación (opcional)</label>
+                <input
+                  [id]="'note-' + line.lid"
+                  type="text"
+                  autocomplete="off"
+                  data-testid="line-note"
+                  [attr.maxlength]="maxNote"
+                  [value]="line.note"
+                  (input)="cart().setNote(line.lid, noteOf($event))"
+                />
+                <small class="muted">{{ line.note.length }}/{{ maxNote }}</small>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    @if (!online()) {
+      <p class="form-error" role="alert" data-testid="offline-notice">{{ offlineMessage }}</p>
+    }
+    @if (error()) {
+      <p class="form-error" role="alert" data-testid="send-error">{{ error() }}</p>
+    }
+  </div>
+
+  <div dialogActions class="actions">
+    <div class="total">
+      <span class="muted">{{ cart().count() }} {{ cart().count() === 1 ? 'porción' : 'porciones' }}</span>
+      <b data-testid="cart-total">{{ money(cart().total()) }}</b>
+    </div>
+    <button type="button" class="btn" data-testid="close-order" [disabled]="busy()" (click)="closed.emit()">Cerrar</button>
+    <button type="button" class="btn primary" data-testid="send-command" [disabled]="!canSend()" (click)="send()">
+      {{ busy() ? 'Enviando…' : 'Enviar comanda' }}
+    </button>
+  </div>
+</app-dialog>

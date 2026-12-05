@@ -51,6 +51,25 @@
   font-size: 14px;
 }
 
+// Open drawer: the top bar (a stacking context at z-index 20) rises above the drawer (50) so the hamburger button,
+// now an X, stays visible and tappable on top of it. The bar itself turns transparent and click-through; only the
+// button keeps receiving taps, and the title and avatar hide so they do not overlap the drawer.
+.app.drawer-open .topbar {
+  z-index: 60;
+  background: transparent;
+  border-bottom-color: transparent;
+  pointer-events: none;
+
+  .crumb,
+  .avatar {
+    visibility: hidden;
+  }
+
+  .menu-btn {
+    pointer-events: auto;
+  }
+}
+
 .backdrop {
   position: fixed;
   inset: 0;
@@ -67,7 +86,8 @@
   gap: 20px;
   width: min(320px, 86vw);
   height: 100dvh;
-  padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  // Starts below the top bar strip: the hamburger (turned X) stays above the drawer in that strip.
+  padding: calc(var(--top-height) + var(--safe-top)) 16px calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--sidebar-bg);
@@ -190,10 +210,6 @@
     transform: none;
     visibility: visible;
     transition: none;
-
-    .close-btn {
-      display: none;
-    }
   }
 
   .backdrop {
@@ -251,4 +267,19 @@
       }
     }
   }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: #1f7a3a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
 }

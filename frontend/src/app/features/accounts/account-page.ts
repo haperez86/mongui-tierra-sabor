@@ -1,0 +1,90 @@
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { problemMessage } from '../../core/http/problem';
+import { AlertsService } from '../../core/alerts/alerts.service';
+import { ACCOUNT_STATUS_LABELS, AccountDetail, ITEM_STATUS_LABELS, SendResult, formatCop } from './accounts.model';
+import { AccountsService } from './accounts.service';
+import { OrderDialog } from './order-dialog';
+
+/** Account detail: commands and dishes with their state, deliver, request close / reopen, add dishes. */
+@Component({
+  selector: 'app-account-page',
+  imports: [RouterLink, OrderDialog],
+  templateUrl: './account-page.html',
+  styleUrl: './account-page.scss',
+})
+export class AccountPage implements OnInit {
+  /** Bound from the route `cuentas/:id`. */
+  readonly id = input.required<string>();
+
+  readonly #accounts = inject(AccountsService);
+  readonly #alerts = inject(AlertsService);
+
+  protected readonly account = signal<AccountDetail | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly error = signal('');
+  protected readonly actionError = signal('');
+  protected readonly busy = signal(false);
+  protected readonly confirmingClose = signal(false);
+  protected readonly ordering = signal(false);
+  protected readonly accountLabels = ACCOUNT_STATUS_LABELS;
+  protected readonly itemLabels = ITEM_STATUS_LABELS;
+  protected readonly money = formatCop;
+  protected readonly canOrder = computed(() => this.account()?.status === 'OPEN');
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      this.account.set(await this.#accounts.detail(Number(this.id())));
+    } catch (e) {
+      this.error.set(problemMessage(e, 'No se pudo cargar la cuenta.'));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected async deliver(itemId: number): Promise<void> {
+    await this.#act(async () => {
+      await this.#accounts.deliver(itemId);
+      await this.#alerts.refresh();
+      await this.load();
+    }, 'No se pudo marcar como entregado.');
+  }
+
+  protected async requestClose(): Promise<void> {
+    await this.#act(async () => {
+      await this.#accounts.requestClose(Number(this.id()));
+      this.confirmingClose.set(false);
+      await this.load();
+    }, 'No se pudo solicitar el cierre.');
+  }
+
+  protected async reopen(): Promise<void> {
+    await this.#act(async () => {
+      await this.#accounts.reopen(Number(this.id()));
+      await this.load();
+    }, 'No se pudo reabrir la cuenta.');
+  }
+
+  protected onSent(_: SendResult): void {
+    this.ordering.set(false);
+    void this.load();
+  }
+
+  async #act(action: () => Promise<void>, fallback: string): Promise<void> {
+    this.busy.set(true);
+    this.actionError.set('');
+    try {
+      await action();
+    } catch (e) {
+      this.actionError.set(problemMessage(e, fallback));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

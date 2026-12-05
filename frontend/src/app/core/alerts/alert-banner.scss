@@ -1,0 +1,53 @@
+.banner {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.alert {
+  padding: 14px 16px;
+  border-radius: var(--radius-btn);
+  background: #1f7a3a;
+  color: #fff;
+  animation: pop 0.4s ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.alert-title {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.alert-body,
+.alert-note {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sound-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+// Opacity only: a transform would shrink the buttons below the 44 px tap target while it runs.
+@keyframes pop {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}

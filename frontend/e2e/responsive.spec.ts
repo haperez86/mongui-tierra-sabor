@@ -12,7 +12,7 @@ import {
 } from './fixtures';
 
 const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/inventario', '/usuarios'];
-const NAV_WAITER = ['/inicio', '/menu', '/mesas'];
+const NAV_WAITER = ['/inicio', '/menu', '/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
   await mockApi(page, 'ADMIN');
@@ -73,7 +73,6 @@ test.describe('shell and /inicio', () => {
     if (isDesktop(page)) {
       await expect(sidebar).toBeVisible();
       await expect(hamburger).toBeHidden();
-      await expect(page.getByTestId('drawer-close')).toBeHidden();
     } else {
       await expect(sidebar).toBeHidden();
       await expect(hamburger).toBeVisible();
@@ -117,6 +116,35 @@ test.describe('shell and /inicio', () => {
     // Tap the visible strip of the backdrop to the right of the drawer.
     await page.getByTestId('drawer-backdrop').click({ position: { x: (page.viewportSize()!.width) - 4, y: 300 } });
     await expect(sidebar).toBeHidden();
+  });
+
+  test('the hamburger turns into an X above the open drawer, keeps a 44px target and closes it', async ({ page }) => {
+    test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
+    await openAdmin(page, '/inicio');
+    const hamburger = page.getByTestId('menu-button');
+    await expect(hamburger).toHaveAccessibleName('Abrir menú');
+
+    await hamburger.click();
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    await expect.poll(async () => (await page.getByTestId('sidebar').boundingBox())?.x).toBe(0);
+    await expect(hamburger).toHaveAccessibleName('Cerrar menú');
+    await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
+    const box = (await hamburger.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    // The button is what a tap at its centre reaches (not covered by the drawer or the backdrop), and it sits over the drawer.
+    const onTop = await page.evaluate(() => {
+      const r = document.querySelector('[data-testid=menu-button]')!.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!hit?.closest('[data-testid=menu-button]');
+    });
+    expect(onTop).toBe(true);
+    expect(box.x + box.width).toBeLessThanOrEqual((await page.getByTestId('sidebar').boundingBox())!.width);
+
+    await hamburger.click();
+    await expect(page.getByTestId('sidebar')).toBeHidden();
+    await expect(hamburger).toHaveAccessibleName('Abrir menú');
+    await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('navigating from the drawer closes it', async ({ page }) => {

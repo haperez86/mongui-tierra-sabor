@@ -54,9 +54,12 @@
               <td class="cell-name"><b data-testid="table-number">Mesa {{ t.number }}</b></td>
               <td data-label="Capacidad" data-testid="table-capacity">{{ t.capacity }} personas</td>
               <td data-label="Estado">
-                <span [class]="t.active ? 'pill' : 'pill danger'" data-testid="table-status">
-                  {{ t.active ? 'Libre' : 'Inactiva' }}
+                <span [class]="!t.active ? 'pill danger' : t.status === 'OCCUPIED' ? 'pill busy' : 'pill'" data-testid="table-status">
+                  {{ !t.active ? 'Inactiva' : t.status === 'OCCUPIED' ? 'Ocupada' : 'Libre' }}
                 </span>
+                @if (t.status === 'OCCUPIED' && t.account?.waiter; as w) {
+                  <small class="muted" data-testid="table-waiter">{{ w.name }}</small>
+                }
               </td>
               @if (isAdmin()) {
                 <td class="cell-actions wrap">

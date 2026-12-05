@@ -3,8 +3,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -14,6 +12,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AlertBanner } from '../alerts/alert-banner';
+import { AlertsService } from '../alerts/alerts.service';
 import { BrandLogo } from '../../shared/brand/brand-logo';
 import { Icon } from '../../shared/icons/icon';
 import { lockScroll } from '../../shared/scroll-lock';
@@ -43,13 +43,14 @@ function initialCollapsed(): boolean {
 
 /**
  * App shell. Below 1024px: top bar with a hamburger and an off-canvas drawer (backdrop, focus trap, Escape,
- * `aria-expanded`, body scroll lock). From 1024px: persistent sidebar that can be collapsed to an icon rail
+ * `aria-expanded`, body scroll lock). While the drawer is open the same hamburger button stays above it as the close (X)
+ * button. From 1024px: persistent sidebar that can be collapsed to an icon rail
  * (remembered per browser; collapsed by default below 1280px). One nav list feeds both, so every destination is
  * reachable at every size.
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, BrandLogo, CdkTrapFocus],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, BrandLogo, CdkTrapFocus, AlertBanner],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   host: { '(document:keydown.escape)': 'onEscape()' },
@@ -57,7 +58,9 @@ function initialCollapsed(): boolean {
 export class Shell {
   readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
-  readonly #injector = inject(Injector);
+  readonly #alerts = inject(AlertsService);
+
+  protected readonly readyCount = this.#alerts.readyCount;
 
   protected readonly user = this.#auth.user;
   protected readonly roleLabel = computed(() => ROLE_LABELS[this.#auth.role() ?? 'ADMIN']);
@@ -80,7 +83,6 @@ export class Shell {
   readonly #desktop = signal(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches);
   protected readonly logoSize = computed(() => (this.#desktop() && this.collapsed() ? 44 : 96));
   protected readonly menuBtn = viewChild<ElementRef<HTMLButtonElement>>('menuBtn');
-  protected readonly closeBtn = viewChild<ElementRef<HTMLButtonElement>>('closeBtn');
 
   readonly #url = toSignal(
     this.#router.events.pipe(
@@ -96,6 +98,16 @@ export class Shell {
   });
 
   constructor() {
+    // Waiters get the real-time alerts while the shell is open; any other role never opens the stream.
+    effect(() => {
+      if (this.#auth.role() === 'WAITER' && this.#auth.user()) {
+        this.#alerts.start();
+      } else {
+        this.#alerts.stop();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.#alerts.stop());
+
     // Scroll lock follows the drawer; released if the shell is destroyed while open.
     let release: (() => void) | null = null;
     effect(() => {
@@ -130,9 +142,8 @@ export class Shell {
       this.closeDrawer();
       return;
     }
+    // The hamburger is the same control and stays focused: it turns into the close button above the drawer.
     this.drawerOpen.set(true);
-    // Move focus into the drawer once it is rendered visible.
-    afterNextRender(() => this.closeBtn()?.nativeElement.focus(), { injector: this.#injector });
   }
 
   protected toggleCollapsed(): void {
@@ -159,6 +170,7 @@ export class Shell {
   }
 
   protected logout(): void {
+    this.#alerts.stop();
     this.#auth.logout();
     this.drawerOpen.set(false);
     void this.#router.navigateByUrl('/login');

@@ -1,0 +1,66 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Account } from './accounts.model';
+import { ACCOUNTS_URL } from './accounts.service';
+import { AccountsPage } from './accounts-page';
+
+let current: () => void = () => undefined;
+const settle = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  current();
+};
+const ACCOUNT: Account = {
+  id: 5, ticketNumber: 12, tableId: 3, tableNumber: 4, status: 'OPEN', waiterId: 1, waiterName: 'Laura Gómez',
+  openedAt: '2026-12-02T18:00:00Z', version: 2, total: 25000,
+};
+
+describe('AccountsPage', () => {
+  let root: HTMLElement;
+  let fixture: ComponentFixture<AccountsPage>;
+  let http: HttpTestingController;
+
+  async function create(): Promise<void> {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AccountsPage);
+    root = fixture.nativeElement;
+    current = () => fixture.detectChanges();
+    fixture.detectChanges();
+    await settle();
+  }
+  const $ = (s: string) => root.querySelector<HTMLElement>(s);
+
+  it('lists the accounts with table, ticket, state and total, linking to the detail', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT, { ...ACCOUNT, id: 6, tableNumber: 7, status: 'PAYMENT_REQUESTED' }]);
+    await settle();
+    const rows = root.querySelectorAll('[data-testid="account-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Mesa 4');
+    expect(rows[0].textContent).toContain('Ticket 12');
+    expect(rows[0].textContent).toContain('Abierta');
+    expect(rows[0].textContent).toMatch(/25\.000/);
+    expect(rows[0].getAttribute('href')).toBe('/cuentas/5');
+    expect(rows[1].textContent).toContain('Cierre solicitado');
+  });
+
+  it('says so when the waiter has no open accounts', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([]);
+    await settle();
+    expect($('[data-testid="accounts-empty"]')).not.toBeNull();
+  });
+
+  it('shows an error and can retry', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush({ detail: 'Fallo' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect($('[data-testid="accounts-error"]')?.textContent).toContain('Fallo');
+    $('[data-testid="refresh"]')?.click();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(1);
+  });
+});

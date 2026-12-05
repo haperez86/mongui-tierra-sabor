@@ -121,7 +121,7 @@ Ejemplo — Mesa 4, cuenta #1041: comanda 1 = {Hamburguesa `IN_PREPARATION`, Pap
 | FA-06 | Dos meseros operan la misma mesa | El segundo recibe `409 TABLE_OCCUPIED` con el nombre del responsable. | DP-01 |
 | FA-07 | Dos usuarios modifican la cuenta a la vez | Bloqueo de fila al escribir; las adiciones de comandas se serializan (ambas válidas); transiciones del mismo plato: gana la primera, la segunda recibe `409 STALE_STATE`. | — |
 | FA-08 | Cobro mientras se agrega pedido | El cajero cobra con `expected_version`; si la cuenta cambió, `409 STALE_ACCOUNT` y debe revisar; si se cerró, el envío recibe `409 ACCOUNT_NOT_OPEN`. | — |
-| FA-09 | Doble clic en "Enviar" | Misma `Idempotency-Key` → una sola comanda; la segunda respuesta devuelve la original (`200`, `Idempotent-Replayed: true`). | — |
+| FA-09 | Doble clic en "Enviar" | Misma `Idempotency-Key` → una sola comanda; la segunda respuesta devuelve la original (`200`, `Idempotency-Replayed: true`). | — |
 | FA-10 | Mesero sin sesión/recargado | Al reabrir, lista "Listos" y notificaciones pendientes se cargan por REST. | — |
 
 ## 10. Criterios de aceptación (nivel MVP)
