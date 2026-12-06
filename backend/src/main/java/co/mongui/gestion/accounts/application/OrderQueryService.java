@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +29,10 @@ import co.mongui.gestion.users.infrastructure.AppUserRepository;
 
 /**
  * Supervisión de pedidos del administrador (Fase 7): las comandas enviadas en un rango de días de negocio con sus
- * platos, de la más reciente a la más antigua. Solo lectura. Cinco consultas por lote, sin una por comanda. Los filtros
- * de mesa y estado se aplican sobre el rango (de hasta {@value #MAX_DAYS} días), así que el tope de resultados no
- * oculta coincidencias: si se supera, {@code truncated} lo indica.
+ * platos, de la más reciente a la más antigua. Solo lectura. Los filtros de fecha, mesa y estado y el tope de
+ * {@value #MAX_RESULTS} resultados los aplica la base de datos (se piden {@code MAX_RESULTS + 1} para saber si hubo
+ * más: {@code truncated}); después, una consulta por lote de platos, cuentas, mesas y usuarios, sin una por comanda.
+ * El filtro corre sobre todo el rango (hasta {@value #MAX_DAYS} días), así que el tope no oculta coincidencias.
  */
 @Service
 public class OrderQueryService {
@@ -82,8 +84,13 @@ public class OrderQueryService {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "El rango admite máximo " + MAX_DAYS + " días.");
         }
-        List<Command> found = commands.findSentBetween(start.atStartOfDay(businessZone).toInstant(),
-                end.plusDays(1).atStartOfDay(businessZone).toInstant());
+        // Mesa y estado se filtran en la base de datos y se pide un resultado más que el tope: si llega, hay más.
+        List<Command> fetched = commands.searchSent(start.atStartOfDay(businessZone).toInstant(),
+                end.plusDays(1).atStartOfDay(businessZone).toInstant(), tableNumber == null,
+                tableNumber == null ? 0 : tableNumber, status == null, status == null ? ItemStatus.PENDING : status,
+                PageRequest.of(0, MAX_RESULTS + 1));
+        boolean truncated = fetched.size() > MAX_RESULTS;
+        List<Command> found = truncated ? fetched.subList(0, MAX_RESULTS) : fetched;
         if (found.isEmpty()) {
             return new Result(List.of(), false);
         }
@@ -99,13 +106,11 @@ public class OrderQueryService {
                 .findAllById(accountById.values().stream().map(Account::getWaiterId).distinct().toList()).stream()
                 .collect(Collectors.toMap(AppUser::getId, u -> u));
 
-        List<OrderView> matches = found.stream().map(c -> {
+        List<OrderView> orders = found.stream().map(c -> {
             Account account = accountById.get(c.getAccountId());
             return new OrderView(c, account, tableById.get(account.getTableId()).getNumber(),
                     waiterById.get(account.getWaiterId()).getFullName(), byCommand.getOrDefault(c.getId(), List.of()));
-        }).filter(o -> tableNumber == null || o.tableNumber() == tableNumber)
-                .filter(o -> status == null || o.items().stream().anyMatch(i -> i.getStatus() == status)).toList();
-        boolean truncated = matches.size() > MAX_RESULTS;
-        return new Result(truncated ? matches.subList(0, MAX_RESULTS) : matches, truncated);
+        }).toList();
+        return new Result(orders, truncated);
     }
 }
