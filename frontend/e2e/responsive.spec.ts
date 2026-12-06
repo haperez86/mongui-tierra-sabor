@@ -22,17 +22,10 @@ async function openAdmin(page: import('@playwright/test').Page, path: string): P
 
 /** Reads the destinations reachable from the shell navigation at the current viewport. */
 async function reachableDestinations(page: import('@playwright/test').Page): Promise<string[]> {
-  if (!isDesktop(page)) {
-    await page.getByTestId('menu-button').click();
-    await expect(page.getByTestId('sidebar')).toBeVisible();
-  }
-  const links = page.getByTestId('nav-link');
+  // Below 1024px the sections are in the bottom bar (the drawer is the secondary menu); from 1024px, in the sidebar.
+  const links = page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link');
   await expect(links.first()).toBeVisible();
   const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-  if (!isDesktop(page)) {
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sidebar')).toBeHidden();
-  }
   return hrefs as string[];
 }
 
@@ -66,32 +59,42 @@ test.describe('shell and /inicio', () => {
     await snap(page, testInfo, 'inicio');
   });
 
-  test('desktop shows the sidebar without hamburger; below 1024 px the drawer is hidden behind a hamburger', async ({ page }) => {
+  test('desktop shows the sidebar and its collapse button; below 1024 px there is no hamburger and the avatar opens the user panel', async ({ page }) => {
     await openAdmin(page, '/inicio');
     const sidebar = page.getByTestId('sidebar');
-    const hamburger = page.getByTestId('menu-button');
+    const avatar = page.getByTestId('user-menu-button');
+    // The hamburger no longer exists at any size: the sections are in the sidebar (desktop) or the bottom bar (below 1024 px).
+    await expect(page.getByTestId('menu-button')).toHaveCount(0);
     if (isDesktop(page)) {
       await expect(sidebar).toBeVisible();
-      await expect(hamburger).toBeHidden();
+      await expect(page.getByTestId('collapse-button')).toBeVisible();
+      await expect(avatar).toBeHidden();
     } else {
       await expect(sidebar).toBeHidden();
-      await expect(hamburger).toBeVisible();
-      await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByTestId('collapse-button')).toBeHidden();
+      await expect(avatar).toBeVisible();
+      await expect(avatar).toHaveAttribute('aria-expanded', 'false');
     }
   });
 
-  test('drawer: opens with every nav item, locks the page scroll, closes with Escape (focus returns) and with the backdrop', async ({ page }, testInfo) => {
+  test('drawer (secondary menu): opens with the profile and sign out, locks the page scroll, closes with Escape (focus returns) and with the backdrop', async ({ page }, testInfo) => {
     test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
     await openAdmin(page, '/inicio');
-    const hamburger = page.getByTestId('menu-button');
+    const avatar = page.getByTestId('user-menu-button');
     const sidebar = page.getByTestId('sidebar');
 
-    await hamburger.click();
+    await avatar.click();
     await expect(sidebar).toBeVisible();
-    await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
-    // Wait for the slide-in to finish before measuring.
-    await expect.poll(async () => (await sidebar.boundingBox())?.x).toBe(0);
-    await expect(page.getByTestId('nav-link')).toHaveCount(NAV_ADMIN.length);
+    await expect(avatar).toHaveAttribute('aria-expanded', 'true');
+    // The panel opens from the right, under the avatar; wait for the slide-in to finish before measuring.
+    await expect
+      .poll(async () => {
+        const box = (await sidebar.boundingBox())!;
+        return Math.round(box.x + box.width);
+      })
+      .toBe(page.viewportSize()!.width);
+    // The sections live in the bottom bar: the drawer does not repeat them.
+    await expect(page.getByTestId('nav-link').first()).toBeHidden();
     await expect(page.getByTestId('user-name')).toBeVisible();
     await expect(page.getByTestId('logout')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
@@ -107,70 +110,101 @@ test.describe('shell and /inicio', () => {
 
     await page.keyboard.press('Escape');
     await expect(sidebar).toBeHidden();
-    await expect(hamburger).toBeFocused();
-    await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+    await expect(avatar).toBeFocused();
+    await expect(avatar).toHaveAttribute('aria-expanded', 'false');
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
 
-    await hamburger.click();
+    await avatar.click();
     await expect(sidebar).toBeVisible();
-    // Tap the visible strip of the backdrop to the right of the drawer.
-    await page.getByTestId('drawer-backdrop').click({ position: { x: (page.viewportSize()!.width) - 4, y: 300 } });
+    // Tap the visible strip of the backdrop to the left of the panel.
+    await page.getByTestId('drawer-backdrop').click({ position: { x: 4, y: 300 } });
     await expect(sidebar).toBeHidden();
   });
 
-  test('the hamburger turns into an X above the open drawer, keeps a 44px target and closes it', async ({ page }) => {
+  test('the user panel has its own 44px close button, and the avatar keeps a 44px target', async ({ page }) => {
     test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
     await openAdmin(page, '/inicio');
-    const hamburger = page.getByTestId('menu-button');
-    await expect(hamburger).toHaveAccessibleName('Abrir menú');
+    const avatar = page.getByTestId('user-menu-button');
+    await expect(avatar).toHaveAccessibleName('Abrir menú de usuario');
+    const avatarBox = (await avatar.boundingBox())!;
+    expect(avatarBox.width).toBeGreaterThanOrEqual(44);
+    expect(avatarBox.height).toBeGreaterThanOrEqual(44);
 
-    await hamburger.click();
+    await avatar.click();
     await expect(page.getByTestId('sidebar')).toBeVisible();
-    await expect.poll(async () => (await page.getByTestId('sidebar').boundingBox())?.x).toBe(0);
-    await expect(hamburger).toHaveAccessibleName('Cerrar menú');
-    await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
-    const box = (await hamburger.boundingBox())!;
+    await expect(avatar).toHaveAccessibleName('Cerrar menú de usuario');
+    const close = page.getByTestId('drawer-close');
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await close.boundingBox())!.x + (await close.boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    const box = (await close.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
-    // The button is what a tap at its centre reaches (not covered by the drawer or the backdrop), and it sits over the drawer.
-    const onTop = await page.evaluate(() => {
-      const r = document.querySelector('[data-testid=menu-button]')!.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return !!hit?.closest('[data-testid=menu-button]');
-    });
-    expect(onTop).toBe(true);
-    expect(box.x + box.width).toBeLessThanOrEqual((await page.getByTestId('sidebar').boundingBox())!.width);
 
-    await hamburger.click();
+    await close.click();
     await expect(page.getByTestId('sidebar')).toBeHidden();
-    await expect(hamburger).toHaveAccessibleName('Abrir menú');
-    await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+    await expect(avatar).toBeFocused();
+    await expect(avatar).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('navigating from the drawer closes it', async ({ page }) => {
-    test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
+  test('bottom bar: fixed and visible on phones and tablets, with every section of the role, and navigates', async ({ page }) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
     await openAdmin(page, '/inicio');
-    await page.getByTestId('menu-button').click();
-    await page.getByTestId('nav-link').filter({ hasText: 'Usuarios' }).click();
+    const bar = page.getByTestId('bottom-nav');
+    await expect(bar).toBeVisible();
+    await expect(page.getByTestId('bottom-nav-link')).toHaveCount(NAV_ADMIN.length);
+    expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+    await page.getByTestId('bottom-nav-link').filter({ hasText: 'Usuarios' }).click();
     await expect(page).toHaveURL(/\/usuarios$/);
-    await expect(page.getByTestId('sidebar')).toBeHidden();
+    await expect(bar).toBeVisible();
   });
 
-  test('choosing the page already open also closes the drawer, and the active section is highlighted', async ({ page }) => {
-    test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
-    await openAdmin(page, '/mesas');
-    await page.getByTestId('menu-button').click();
+  test('bottom bar on /inventario: stays at the bottom of the viewport at the top and at the end of the scroll, and never covers the content', async ({ page }) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
+    await openAdmin(page, '/inventario');
+    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Inventario' })).toHaveClass(/active/);
+    const bar = page.getByTestId('bottom-nav');
+    const viewportHeight = page.viewportSize()!.height;
+    const atBottom = async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height);
+
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    expect(await atBottom()).toBe(viewportHeight);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    expect(await atBottom()).toBe(viewportHeight);
+    // At the end of the page the last visible content sits above the bar, not under it.
+    const lastContentBottom = await page.evaluate(() => {
+      const items = Array.from(document.querySelectorAll('main *')).filter((e) => (e as HTMLElement).offsetParent !== null);
+      return Math.max(...items.map((e) => e.getBoundingClientRect().bottom));
+    });
+    expect(lastContentBottom).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+    await expectNoHorizontalOverflow(page, 'inventario with bottom bar');
+    await expectTouchTargets(page, 'inventario with bottom bar');
+  });
+
+  test('the bottom bar is not shown on desktop, where the sidebar lists the sections', async ({ page }) => {
+    test.skip(!isDesktop(page), 'only checks desktop');
+    await openAdmin(page, '/inventario');
+    await expect(page.getByTestId('bottom-nav')).toBeHidden();
     await expect(page.getByTestId('sidebar')).toBeVisible();
-    const current = page.getByTestId('nav-link').filter({ hasText: 'Mesas' });
+    await expect(page.getByTestId('nav-link')).toHaveCount(NAV_ADMIN.length);
+  });
+
+  test('bottom bar: the open section is highlighted, choosing it again keeps working, and the avatar opens the user panel with the profile and sign out', async ({ page }) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
+    await openAdmin(page, '/mesas');
+    const current = page.getByTestId('bottom-nav-link').filter({ hasText: 'Mesas' });
     await expect(current).toHaveClass(/active/);
     await expect(current).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' })).not.toHaveClass(/active/);
     await current.click();
     await expect(page).toHaveURL(/\/mesas$/);
-    await expect(page.getByTestId('sidebar')).toBeHidden();
-    // The menu still works afterwards: it reopens and reaches another section.
-    await page.getByTestId('menu-button').click();
-    await page.getByTestId('nav-link').filter({ hasText: 'Menú' }).click();
+    await page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' }).click();
     await expect(page).toHaveURL(/\/menu$/);
+    // The drawer is the secondary menu: profile and sign out, and it closes after use.
+    await page.getByTestId('user-menu-button').click();
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    await expect(page.getByTestId('logout')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('sidebar')).toBeHidden();
   });
 

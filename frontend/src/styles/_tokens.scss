@@ -72,6 +72,7 @@
   --side-width: 252px;
   --side-rail-width: 84px;
   --top-height: 60px;
+  --bottom-nav-height: 64px; // mobile and tablet bottom navigation bar, without the safe area
   --page-pad: 16px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);

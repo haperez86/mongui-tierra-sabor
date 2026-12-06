@@ -1,18 +1,6 @@
 <div class="app" [class.collapsed]="collapsed()" [class.drawer-open]="drawerOpen()">
   <header class="topbar">
     <button
-      #menuBtn
-      type="button"
-      class="icon-btn menu-btn"
-      data-testid="menu-button"
-      [attr.aria-label]="drawerOpen() ? 'Cerrar menú' : 'Abrir menú'"
-      aria-controls="app-sidebar"
-      [attr.aria-expanded]="drawerOpen()"
-      (click)="toggleDrawer()"
-    >
-      <app-icon [name]="drawerOpen() ? 'close' : 'menu'" [size]="22" />
-    </button>
-    <button
       type="button"
       class="icon-btn collapse-btn"
       data-testid="collapse-button"
@@ -24,7 +12,19 @@
       <app-icon name="menu" [size]="22" />
     </button>
     <span class="crumb" data-testid="page-title">{{ title() }}</span>
-    <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+    <!-- Phones and tablets: the avatar opens the user panel (profile and sign out); the sections are in the bottom bar. -->
+    <button
+      #menuBtn
+      type="button"
+      class="avatar avatar-btn"
+      data-testid="user-menu-button"
+      [attr.aria-label]="drawerOpen() ? 'Cerrar menú de usuario' : 'Abrir menú de usuario'"
+      aria-controls="app-sidebar"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="toggleDrawer()"
+    >
+      {{ initials() }}
+    </button>
   </header>
 
   @if (drawerOpen()) {
@@ -40,6 +40,15 @@
   >
     <div class="side-head">
       <app-brand-logo [size]="logoSize()" />
+      <button
+        type="button"
+        class="icon-btn drawer-close"
+        data-testid="drawer-close"
+        aria-label="Cerrar menú de usuario"
+        (click)="closeDrawer(true)"
+      >
+        <app-icon name="close" [size]="22" />
+      </button>
     </div>
 
     <nav class="nav" aria-label="Menú principal">
@@ -78,4 +87,21 @@
     <app-alert-banner />
     <router-outlet />
   </main>
+
+  <nav class="bottom-nav" data-testid="bottom-nav" aria-label="Navegación principal">
+    @for (item of items(); track item.path) {
+      <a
+        [routerLink]="item.path"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        data-testid="bottom-nav-link"
+      >
+        <span class="bn-icon"><app-icon [name]="item.icon" [size]="22" /></span>
+        <span class="bn-label">{{ item.label }}</span>
+        @if (item.readyBadge && readyCount() > 0) {
+          <span class="badge" data-testid="bottom-ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
+        }
+      </a>
+    }
+  </nav>
 </div>

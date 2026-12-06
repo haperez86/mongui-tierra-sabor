@@ -6,7 +6,8 @@
   z-index: 80;
   left: calc(12px + var(--safe-left));
   right: calc(12px + var(--safe-right));
-  bottom: calc(12px + var(--safe-bottom));
+  // Above the bottom navigation bar.
+  bottom: calc(12px + var(--bottom-nav-height) + var(--safe-bottom));
   display: grid;
   gap: 8px;
   pointer-events: none;
