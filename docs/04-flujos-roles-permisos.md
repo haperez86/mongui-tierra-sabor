@@ -45,7 +45,8 @@ flowchart TD
 ```
 
 **Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, administración de la caja (abrir con base inicial, ingresos y egresos, arqueo, cierre e historial de turnos cerrados), cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
-**No puede:** abrir cuentas, marcar estados de cocina, cobrar.
+**Menú (Fase 7):** Dashboard, Cuentas, Pedidos, Caja, Arqueo de caja, Historial de caja, Menú, Inventario, Informes y Usuarios. Mesas y Cocina son accesos del Dashboard, no del menú lateral. En Cuentas y Pedidos solo supervisa: ve al mesero responsable y el detalle, sin acciones de mesero.
+**No puede:** abrir cuentas, solicitar cierre ni reabrir, marcar entregado, marcar estados de cocina, cobrar.
 
 ## 3. Mesero
 

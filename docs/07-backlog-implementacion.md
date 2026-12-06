@@ -23,6 +23,7 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 | E8 | Caja y arqueo | P1 | E7 |
 | E9 | Reportes y comprobante impreso/observación impresa | P2 | E5, E7 |
 | E10 | Web Push / robustez avanzada (DP-14/15) | P2 | E6 |
+| E11 | Paridad funcional del administrador (Fase 7) | P1 | E4, E7, E8 |
 
 ---
 
@@ -116,6 +117,16 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 |---|---|---|---|
 | E10-1 | Web Push para alertas con app en segundo plano *(DP-14)* | Service Worker; permiso; documentar limitaciones iOS | P2 |
 | E10-2 | Modo degradado sin conexión *(DP-15)* | Solo si el dueño lo exige | P2 |
+
+## E11 — Paridad funcional del administrador (Fase 7)
+| HU | Historia | Criterios | Estado |
+|---|---|---|---|
+| E11-1 | Supervisar cuentas y pedidos (7A) | `/cuentas` y `/pedidos` de solo lectura; `GET /orders` solo ADMIN; Mesas y Cocina como accesos del Dashboard | Hecho (pruebas unitarias y API simulada) |
+| E11-2 | Caja y Arqueo del administrador (7B) | `/caja` y `/arqueo` solo ADMIN; CASHIER 403 en caja; el cajero cobra con la caja abierta por el ADMIN | Hecho (ídem) |
+| E11-3 | Historial de caja (7C) | `/arqueo/historial`, `GET /cash-sessions` y `/{id}` solo ADMIN, paginado | Hecho (ídem) |
+| E11-4 | Referencia de pago digital | Ver `docs/14` §5, decisión 5 | **Pendiente (evolución posterior)** |
+
+Ninguna de estas historias se validó contra PostgreSQL real.
 
 ## Definición de hecho (propuesta)
 Código + pruebas automáticas (incluidas las de concurrencia de E0-3) + actualización de `02`/`06` + criterio `CA-` verificado + sin migraciones sobre datos de La Cava.

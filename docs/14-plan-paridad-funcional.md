@@ -51,10 +51,10 @@ Se implementan con el criterio indicado en la columna "Propuesta" y quedan marca
 | # | Tema | Filas | Situación | Propuesta |
 |---|---|---|---|---|
 | 1 | **Vencimientos y lotes** | E16–E18, A8 | Respuesta ambigua: "no, necesita de vencimiento, basta con la cantidad por producto". Se interpretó como "no necesita" | Mantener inventario por cantidad. Confirmar |
-| 2 | **Quién opera la caja** | G8, A10 | `docs/02` M9 dice cajero y administrador; La Cava deja la operación solo al administrador (D52) | El cajero opera su turno; el administrador consulta y ve el historial |
+| 2 | **Quién opera la caja** | G8, A10 | `docs/02` M9 decía cajero y administrador; La Cava deja la operación solo al administrador (D52) | **Resuelta en la Fase 7B/7C:** el administrador abre, opera, arquea, cierra y ve el historial; el cajero solo cobra con la caja abierta por el administrador |
 | 3 | **Base inicial de caja** | G1 | La Cava exige mayor que 0; la demo acepta 0 | Mantener 0 o más, con aviso si es 0 |
 | 4 | **Pago combinado** (varios medios en una cuenta) | F3 | La Cava lo prohíbe (D14, D77); Monguí lo permite y lo implementó | Mantener; no es división de cuenta. Confirmar |
-| 5 | **Referencia en Nequi y Daviplata** | F4 | La Cava la exige por supuesto (D77), no por requisito del negocio | Exigirla en transferencia, Nequi y Daviplata |
+| 5 | **Referencia en Nequi y Daviplata** | F4 | La Cava la exige por supuesto (D77), no por requisito del negocio | **Requisito aprobado, pendiente de implementar (evolución posterior):** Nequi, Daviplata y transferencia bancaria guardan el número de referencia de la transacción, asociado al método y al valor pagado de esa línea; el efectivo no requiere referencia; la referencia de tarjeta es opcional, si aplica; se conserva el pago combinado con varios métodos (cada línea con su propia referencia). Hoy el módulo de pagos **no** la guarda |
 | 6 | **Anular una venta de bebida** | E15 | Una bebida nace entregada; no hay forma de anularla ni de devolver existencia | Definir quién puede anularla y con qué motivo (RN-10, DP-04) |
 | 7 | **Resumen para el cajero** | A10, J10 | En La Cava el cajero ve el Resumen; en Monguí no | Resumen reducido (ventas, por cobrar, actividad) y sin alertas de inventario |
 | 8 | **Informe en Excel (.xlsx)** | J9 | La Cava lo genera; la demo ofrece CSV | Dejar CSV en la demo; Excel para la implementación real |
