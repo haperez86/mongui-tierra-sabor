@@ -186,6 +186,25 @@ describe('Shell', () => {
       expect($('[data-testid="page-title"]')?.textContent?.trim()).toBe('Usuarios');
     });
 
+    it('closes when the destination chosen is the page already open (the router emits no navigation for it)', async () => {
+      await create('ADMIN');
+      await TestBed.inject(Router).navigateByUrl('/usuarios');
+      await settle();
+      fixture.detectChanges();
+      $('[data-testid="menu-button"]')!.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.drawerOpen()).toBe(true);
+
+      const current = Array.from(fixture.nativeElement.querySelectorAll('[data-testid="nav-link"]')).find(
+        (el) => (el as HTMLElement).getAttribute('href') === '/usuarios',
+      ) as HTMLElement;
+      current.click();
+      await settle();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.drawerOpen()).toBe(false);
+      expect($('[data-testid="page-title"]')?.textContent?.trim()).toBe('Usuarios');
+    });
+
     it('logout clears the session and goes to /login', async () => {
       await create('ADMIN');
       $('[data-testid="logout"]')!.click();

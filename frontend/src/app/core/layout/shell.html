@@ -50,6 +50,7 @@
           ariaCurrentWhenActive="page"
           data-testid="nav-link"
           [attr.title]="collapsed() ? item.label : null"
+          (click)="closeDrawer()"
         >
           <app-icon [name]="item.icon" [size]="20" />
           <span class="label">{{ item.label }}</span>

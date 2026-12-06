@@ -120,7 +120,7 @@ export class Shell {
     });
     inject(DestroyRef).onDestroy(() => release?.());
 
-    // Navigating closes the drawer.
+    // Navigating closes the drawer. Choosing the page already open does not navigate, so the links also close it on click.
     this.#router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.drawerOpen.set(false));
 
     // Growing past the desktop breakpoint (rotation, resize) turns the drawer into the sidebar: drop its state.

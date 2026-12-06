@@ -156,6 +156,24 @@ test.describe('shell and /inicio', () => {
     await expect(page.getByTestId('sidebar')).toBeHidden();
   });
 
+  test('choosing the page already open also closes the drawer, and the active section is highlighted', async ({ page }) => {
+    test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
+    await openAdmin(page, '/mesas');
+    await page.getByTestId('menu-button').click();
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    const current = page.getByTestId('nav-link').filter({ hasText: 'Mesas' });
+    await expect(current).toHaveClass(/active/);
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    await current.click();
+    await expect(page).toHaveURL(/\/mesas$/);
+    await expect(page.getByTestId('sidebar')).toBeHidden();
+    // The menu still works afterwards: it reopens and reaches another section.
+    await page.getByTestId('menu-button').click();
+    await page.getByTestId('nav-link').filter({ hasText: 'Menú' }).click();
+    await expect(page).toHaveURL(/\/menu$/);
+    await expect(page.getByTestId('sidebar')).toBeHidden();
+  });
+
   test('the same destinations are reachable at every size (ADMIN)', async ({ page }) => {
     await openAdmin(page, '/inicio');
     expect(await reachableDestinations(page)).toEqual(NAV_ADMIN);
