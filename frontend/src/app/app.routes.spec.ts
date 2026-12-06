@@ -20,6 +20,8 @@ describe('routes', () => {
     expect(child('menu')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
     expect(child('mesas')?.data?.['roles']).toEqual(['ADMIN', 'WAITER', 'CASHIER']);
     expect(child('inventario')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('informes')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('informes')?.title).toBe('Informes · Monguí');
     expect(child('mesas/hoja-qr')?.data?.['roles']).toEqual(['ADMIN']);
   });
 

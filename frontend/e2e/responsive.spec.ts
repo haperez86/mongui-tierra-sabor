@@ -11,7 +11,7 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/cocina', '/inventario', '/usuarios'];
+const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'];
 const NAV_WAITER = ['/inicio', '/menu', '/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {

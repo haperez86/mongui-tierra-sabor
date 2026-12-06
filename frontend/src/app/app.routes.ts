@@ -77,6 +77,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/kitchen/kitchen-page').then((m) => m.KitchenPage),
       },
       {
+        path: 'informes',
+        title: 'Informes · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/reports/reports-page').then((m) => m.ReportsPage),
+      },
+      {
         path: 'inventario',
         title: 'Inventario · Monguí',
         data: { roles: ['ADMIN'] },

@@ -677,6 +677,28 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
         return json(200, closed);
       }
     }
+    // ---- admin: sales report (ADMIN only).
+    if (path.endsWith('/reports/sales') && method === 'GET') {
+      if (role !== 'ADMIN') {
+        return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      }
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const month = url.searchParams.get('month');
+      return json(200, {
+        period: { month: from ? null : (month ?? '2026-12'), from: from ?? '2026-12-01', to: to ?? '2026-12-31' },
+        accounts: 3,
+        collected: 100000,
+        averageTicket: 33333,
+        paymentMethods: [
+          { code: 'CASH', name: 'Efectivo', payments: 2, total: 60000 },
+          { code: 'NEQUI', name: 'Nequi', payments: 1, total: 40000 },
+          { code: 'CARD', name: 'Tarjeta', payments: 0, total: 0 },
+        ],
+        topProducts: [{ productId: 9, name: 'Bandeja paisa', units: 5, value: 75000 }],
+        kitchen: { dishes: 4, averageMinutes: 12.3, maxMinutes: 30 },
+      });
+    }
     // ---- cashier: accounts to collect and the payment (CASHIER only, like the backend)
     if (path.endsWith('/payment-methods') && method === 'GET') {
       return role === 'CASHIER' || role === 'ADMIN' ? json(200, PAYMENT_METHODS) : json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
