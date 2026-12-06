@@ -85,7 +85,7 @@ La misma forma devuelve cada elemento de `GET /accounts`. Campos: `ticketNumber`
 ```
 `product` y `unitPrice` son los valores congelados al enviar la comanda (RN-08). Los platos `CANCELLED` aparecen en la lista pero no suman al `total`.
 
-`POST /accounts/{id}/request-close` y `POST /accounts/{id}/reopen` no llevan cuerpo y devuelven `200` con la misma forma que `POST /accounts` (`status` nuevo y `version` + 1). Cada cambio de estado sube la `version` de lo cobrable. Con la cuenta en `PAYMENT_REQUESTED` no se admiten comandas (`409 ACCOUNT_NOT_OPEN`, desde que exista `POST /accounts/{id}/commands`) y la mesa sigue ocupada hasta que haya cobro. Las dos operaciones bloquean la fila de la cuenta: dos solicitudes simultáneas se serializan y la segunda recibe el error de estado.
+`POST /accounts/{id}/request-close` y `POST /accounts/{id}/reopen` no llevan cuerpo y devuelven `200` con la misma forma que `POST /accounts` (`status` nuevo y `version` + 1). Cada cambio de estado sube la `version` de lo cobrable. Con la cuenta en `PAYMENT_REQUESTED` no se admiten comandas (`409 ACCOUNT_NOT_OPEN`, implementado en T4: `POST /accounts/{id}/commands`) y la mesa sigue ocupada hasta que haya cobro. Las dos operaciones bloquean la fila de la cuenta: dos solicitudes simultáneas se serializan y la segunda recibe el error de estado.
 
 Errores de mesa y cuenta (`ProblemDetail`):
 
@@ -108,9 +108,9 @@ Errores de mesa y cuenta (`ProblemDetail`):
 |---|---|---|
 | `POST /accounts/{id}/commands` | WAITER responsable | Envía comanda. **`Idempotency-Key` obligatoria** |
 | `PATCH /items/{id}/status` | KITCHEN / WAITER | Transición de estado |
-| `POST /items/{id}/cancel` | Solo con la cuenta `OPEN` (con la cuenta en `PAYMENT_REQUESTED` o `CLOSED` no cancela ningún rol: `409 ACCOUNT_NOT_OPEN`); un plato `DELIVERED` o `CANCELLED` no se cancela por ningún rol: `403 TRANSITION_NOT_ALLOWED`. WAITER responsable (solo `PENDING`; en otro estado `409 REQUIRES_APPROVAL`); ADMIN (`PENDING`, `IN_PREPARATION` o `READY`, directo, sin motivo obligatorio ni flujo de aprobación; DP-04) | Cancela plato |
+| `POST /items/{id}/cancel` | WAITER responsable, ADMIN | Cancela plato. Solo con la cuenta `OPEN` (con la cuenta en `PAYMENT_REQUESTED` o `CLOSED` no cancela ningún rol: `409 ACCOUNT_NOT_OPEN`); un plato `DELIVERED` o `CANCELLED` no se cancela por ningún rol: `403 TRANSITION_NOT_ALLOWED`. WAITER responsable (solo `PENDING`; en otro estado `409 REQUIRES_APPROVAL`); ADMIN (`PENDING`, `IN_PREPARATION` o `READY`, directo, sin motivo obligatorio ni flujo de aprobación; DP-04) |
 | `GET /kitchen/board` | KITCHEN, ADMIN | Platos activos de cocina, **sin precios** |
-| `GET /kitchen/history?shift=current` | KITCHEN, ADMIN | Historial del turno |
+| `GET /kitchen/history?shift=current` | KITCHEN, ADMIN | Historial del turno *(fuera de la Fase 5: no implementado)* |
 
 `POST /accounts/1041/commands` — cabecera `Idempotency-Key: 6b1f…`
 ```json
@@ -260,7 +260,7 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 - Cliente: deduplica por `notificationId`; reconexión con *backoff* exponencial (3 s → 30 s) con *jitter*.
 
 **Implementado (T6).** Canal, notificación por plato y recuperación del mesero:
-- `GET /stream` (cualquier usuario autenticado, mismo `Authorization: Bearer` que el resto de la API). El navegador no puede poner esa cabecera en un `EventSource`: el cliente (T8 y T10) debe leer el canal con `fetch` y reenviar `Last-Event-ID` a mano. Abre con `retry: 3000`, latido `: heartbeat` cada 20 s y sin tiempo máximo de conexión. Al reconectar con `Last-Event-ID`, **solo un mesero** recibe primero lo que no vio: sus notificaciones con `eventSeq` posterior, sin atender y de platos no cancelados; un id no numérico se ignora. Sin `Last-Event-ID` no hay reenvío (el cliente usa `GET /notifications`).
+- `GET /stream` (cualquier usuario autenticado, mismo `Authorization: Bearer` que el resto de la API). El navegador no puede poner esa cabecera en un `EventSource`: el cliente (T8 y T10) debe leer el canal con `fetch` y reenviar `Last-Event-ID` a mano. Abre con `retry: 3000`, latido `: heartbeat` cada 20 s. El canal no tiene un tiempo máximo propio, pero se cierra según el ciclo de vida descrito más abajo (vencimiento del JWT, tope por usuario y desactivación). Al reconectar con `Last-Event-ID`, **solo un mesero** recibe primero lo que no vio: sus notificaciones con `eventSeq` posterior, sin atender y de platos no cancelados; un id no numérico se ignora. Sin `Last-Event-ID` no hay reenvío (el cliente usa `GET /notifications`).
 - `eventSeq` es la columna de identidad de `notification` (`event_seq`): crece sin retroceder en toda la tabla, por lo que dentro de cada destinatario también está ordenado. Limitación conocida: dos platos que pasan a `READY` casi a la vez reciben su número al insertar y pueden confirmarse en orden inverso; un cliente que reconectó justo entonces podría saltarse el de número menor. No se pierde: `GET /notifications` y `GET /waiter/ready-items` lo recuperan (regla 1 de §7.3).
 - Al pasar un plato de cocina a `READY` se crea **una** notificación `ITEM_READY` en `CREATED` para `account.waiter_id`, en la misma transacción del cambio de estado (si una falla, la otra se revierte). Se entrega por el canal solo tras confirmarse la transacción; un cambio rechazado (`409 STALE_STATE`, `403`) no crea ni emite nada. Los platos de venta directa nacen `READY` y no generan notificación (DP-02). Al pasar a `DELIVERED`, su notificación pasa a `ATTENDED` (CA-10).
 - `PATCH /items/{id}/status` a `READY` agrega `"notification": { "id", "status", "eventSeq", "recipient" }` (`recipient` es el nombre completo del responsable); en los demás cambios no hay `notification`.
@@ -268,6 +268,8 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 - `POST /notifications/{id}/received` (WAITER): `CREATED → RECEIVED` y responde la notificación. Repetirla, o hacerla sobre una ya `ATTENDED`, no cambia nada y responde `200` con el estado actual; una notificación ajena o inexistente es `404` sin `code`.
 - `GET /waiter/ready-items` (WAITER): platos `READY` de sus cuentas no cerradas, del más antiguo al más nuevo, con `itemId, commandId, accountId, table, product, quantity, note, readyAt, notificationId, notificationStatus`. Incluye los de venta directa (sin notificación, esos dos campos en `null`). Se calcula del estado de los platos y no depende del canal (E6-4).
 - Eventos emitidos: `item.ready` (mesero responsable; `id` = `eventSeq`; datos `notificationId, itemId, table, product, quantity, note, commandId, accountId, readyAt`), `kds.item.updated` (cocina y administrador; en cada cambio de estado) y `kds.command.created` (cocina; `commandId, sequence, sentAt, table, items[{id, product, quantity, note}]`, sin precios; solo si la comanda tiene platos de cocina). `command.complete`: ver "Aprobado para T8b" más abajo (E6-6, Unidad 1 implementada). `kds.item.cancelled` se emite desde T7 (ver §4); las consultas de T6 ya excluyen los platos `CANCELLED`.
+
+- **Ciclo de vida del canal (implementado, 2026-12-06; corrige el hallazgo M1 de la revisión independiente).** La sesión se valida una sola vez, al abrir el canal; por eso el servidor lo limita: (a) se cierra al vencer el JWT con el que se abrió, comprobado en cada latido de 20 s (puede sobrevivir hasta ~20 s al vencimiento; el cliente que reconecta con el token vencido recibe `401`); (b) cada usuario tiene como máximo **5** canales abiertos, y al abrir otro se cierra el más antiguo; (c) al desactivar a un usuario (`PATCH /users/{id}/active` con `false`) se cierran todos sus canales, una vez confirmado el cambio. No cambia ningún evento, ruta ni código de error. Límites conocidos: restablecer la contraseña no cierra canales y la API no tiene cambio de rol.
 
 **Aprobado para T8b (2026-12-05; Unidades 1 y 2 implementadas).** Cambios aditivos; la base de datos sigue siendo la fuente de verdad y no hay eventos, estados ni endpoints nuevos.
 - **Unidad 1, `command.complete` (E6-6, RN-06).** Se evalúa en la misma transacción (a) cuando un plato de cocina pasa a `READY` y (b) cuando se cancela un plato. Se cuentan los platos de la comanda con estado distinto de `CANCELLED` (cada fila de `command_item` es un plato; los de venta directa cuentan, porque nacen `READY`). Se genera **una sola vez** una notificación `COMMAND_COMPLETE` para `account.waiter_id` solo si quedan **al menos 2** platos activos y **todos** están `READY` o `DELIVERED`. Una comanda solo de venta directa nunca la genera (ninguna transición de cocina la dispara). Para no perder el resumen cuando dos platos pasan a `READY` a la vez, la evaluación bloquea antes la fila de la comanda; la unicidad `(kind, command_id)` impide duplicarla.
@@ -283,9 +285,9 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 
 | Evento | Destinatario | Payload mínimo |
 |---|---|---|
-| `item.ready` | Mesero responsable | `notificationId, itemId, table, product, quantity, note` |
+| `item.ready` | Mesero responsable | `notificationId, itemId, table, product, quantity, note, commandId, accountId, readyAt` (`id` = `eventSeq`) |
 | `command.complete` | Mesero responsable | `notificationId, commandId, accountId, table, sequence` (solo comandas con ≥2 platos activos todos `READY`/`DELIVERED`; `id` = `eventSeq`; T8b Unidad 1, implementado) |
-| `kds.command.created` | KITCHEN | `commandId, table, items[{id, product, quantity, note}]` (sin precios) |
+| `kds.command.created` | KITCHEN | `commandId, sequence, sentAt, table, items[{id, product, quantity, note}]` (sin precios; solo si hay platos de cocina) |
 | `kds.item.cancelled` | KITCHEN y el mesero responsable del plato (`account.waiter_id`) | `itemId, table` (un plato `READY` cancelado descarta su notificación pendiente; ver §7.3) |
 | `kds.item.updated` | KITCHEN, ADMIN | `itemId, status` y, con T8b Unidad 2 (implementado), `alert: { status, recipient }` opcional (sincroniza tableros y el estado de la alerta) |
 | `account.payment-requested` | CASHIER, ADMIN | `accountId, table, total` |
@@ -299,7 +301,7 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 3. **Destinatario** = `account.waiter_id` al momento de pasar a `READY`. Si no hay conexión: la notificación queda `CREATED` (DP-12, aprobada para la Fase 5: sin escalamiento automático; la alerta se recupera al reconectar).
 4. **Estados:** `CREATED → RECEIVED → ATTENDED`.
 5. **Plato `READY` cancelado:** la notificación pendiente (`CREATED` o `RECEIVED`) se descarta y deja de mostrarse (no pasa a `ATTENDED`, no se agregan estados): no aparece en `GET /notifications` ni en `GET /waiter/ready-items`, y no se reenvía por `Last-Event-ID`. La cancelación se comunica con el evento existente `kds.item.cancelled`, sin crear otro. **Destinatario:** además de cocina, el mesero responsable, que es `account.waiter_id` de la cuenta a la que pertenece el plato (el mismo destinatario que recibió `item.ready`; la cuenta no cambia de responsable en la Fase 5). **Retiro sin recargar:** el cliente del mesero identifica la alerta por `itemId` (presente en `item.ready` y en `kds.item.cancelled`), quita el plato de "Listos" y retira su banner si estaba visible; si el `itemId` no corresponde a ninguna alerta ni plato que tenga, ignora el evento. Si el mesero no estaba conectado, no hace falta reenviar nada: al reconectar, `GET /waiter/ready-items` y `GET /notifications` ya excluyen el plato cancelado.
-6. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican.
+6. **Límite de conexiones:** una pestaña activa por usuario es lo recomendado; varias reciben el mismo evento y deduplican. El servidor admite como máximo 5 canales por usuario: al abrir otro se cierra el más antiguo. El canal también se cierra al vencer el JWT y al desactivar al usuario (ver "Ciclo de vida del canal" en §7.1).
 7. **Resumen de comanda (T8b, aprobado):** es una notificación más (`kind = COMMAND_COMPLETE`) con las reglas 1, 2 y 3; se crea una vez por comanda (`UNIQUE(kind, command_id)`) y se evalúa con la fila de la comanda bloqueada. `ATTENDED` cuando todos los platos activos de la comanda están `DELIVERED`.
 
 ### 7.4 Limitaciones que el diseño reconoce
@@ -308,6 +310,12 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 - SSE solo funciona mientras la página está viva. Con el navegador en segundo plano o cerrado, los sistemas operativos suspenden la conexión.
 - **Alerta in-app ≠ notificación push.** Web Push (Service Worker + permiso del usuario) es una fase aparte, dependiente de plataforma (DP-14).
 - HTTP/1.1 limita ~6 conexiones por dominio por navegador; con HTTP/2 no es problema.
+- **Limitaciones conocidas de la revisión independiente (U4, 2026-12-05); documentadas, no corregidas y pendientes de decisión del dueño salvo donde se indica:**
+  - *M2 (riesgo aceptado temporalmente por el dueño):* el envío por el canal es síncrono y bloqueante desde el hilo que confirma la transacción; un cliente lento o a medio abrir podría retrasar esa petición y los latidos de los demás. Su impacto real no se ha probado.
+  - El reenvío por `Last-Event-ID` se calcula antes de registrar la conexión: un evento confirmado justo entre ambos pasos no entra en el reenvío ni se entrega en vivo. Se recupera con `GET /notifications` y `GET /waiter/ready-items`, que el cliente consulta al conectar.
+  - Los eventos `kds.*` no llevan `id` y se emiten tras confirmar desde hilos distintos, por lo que dos eventos del mismo plato pueden llegar en otro orden; los clientes de cocina y de mesero se corrigen recargando, y un `item.ready` tardío tras una cancelación puede dejar un banner hasta el siguiente refresco.
+  - Un resumen `COMMAND_COMPLETE` ya creado no se retira si después se cancela un plato; queda hasta que todos los platos activos estén `DELIVERED` (decisión de producto pendiente).
+  - **D1 sigue pendiente:** el cliente no usa el latido para detectar una conexión inactiva (ver la ficha de la Fase 5).
 
 ## 8. Trazabilidad con las reglas
 
