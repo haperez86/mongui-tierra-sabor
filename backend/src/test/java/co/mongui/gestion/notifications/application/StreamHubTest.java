@@ -95,4 +95,44 @@ class StreamHubTest {
         hub.disconnect(1);
         assertThat(hub.subscriberCount()).isEqualTo(1);
     }
+
+    /** Lo que el canal escribió a una conexión (aún sin cliente HTTP, el emisor lo guarda): texto de cada evento. */
+    private static String received(org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter) {
+        @SuppressWarnings("unchecked")
+        var sent = (java.util.Collection<org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter.DataWithMediaType>)
+                org.springframework.test.util.ReflectionTestUtils.getField(emitter, "earlySendAttempts");
+        var text = new StringBuilder();
+        sent.forEach(d -> text.append(d.getData()));
+        return text.toString();
+    }
+
+    @Test
+    @DisplayName("P3 un evento por rol llega solo a los usuarios de esos roles; uno por usuario llega solo a ese usuario")
+    void deliversByRoleAndByUserOnly() {
+        var kitchen = hub.subscribe(1, Role.KITCHEN, null, List.of());
+        var admin = hub.subscribe(2, Role.ADMIN, null, List.of());
+        var cashier = hub.subscribe(3, Role.CASHIER, null, List.of());
+        var laura = hub.subscribe(4, Role.WAITER, null, List.of());
+        var pedro = hub.subscribe(5, Role.WAITER, null, List.of());
+
+        hub.toRoles(java.util.Set.of(Role.KITCHEN, Role.ADMIN), new StreamHub.Event(null, "kds.item.updated", java.util.Map.of("itemId", 21)));
+        hub.toUser(4, new StreamHub.Event(null, "kds.item.cancelled", java.util.Map.of("itemId", 21)));
+
+        assertThat(received(kitchen)).contains("kds.item.updated").doesNotContain("kds.item.cancelled");
+        assertThat(received(admin)).contains("kds.item.updated").doesNotContain("kds.item.cancelled");
+        assertThat(received(cashier)).doesNotContain("kds.");
+        assertThat(received(laura)).contains("kds.item.cancelled").doesNotContain("kds.item.updated");
+        assertThat(received(pedro)).doesNotContain("kds.");
+    }
+
+    @Test
+    @DisplayName("P3 un usuario desconectado no recibe lo que se publica después")
+    void aDisconnectedUserReceivesNothingMore() {
+        var laura = hub.subscribe(4, Role.WAITER, null, List.of());
+        hub.disconnect(4);
+
+        hub.toUser(4, new StreamHub.Event(null, "item.ready", java.util.Map.of("itemId", 21)));
+
+        assertThat(received(laura)).doesNotContain("item.ready");
+    }
 }

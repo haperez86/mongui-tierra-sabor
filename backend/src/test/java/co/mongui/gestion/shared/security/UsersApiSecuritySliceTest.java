@@ -35,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -522,6 +523,22 @@ class UsersApiSecuritySliceTest {
     @DisplayName("S6 el canal exige sesión: sin ella 401")
     void streamRequiresSession() throws Exception {
         call(get("/api/v1/stream").accept("text/event-stream"), null, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("P3 el canal se abre con el rol real del usuario (la fuente de la distribución) y solo el mesero recupera lo perdido con Last-Event-ID")
+    void streamOpensWithTheCallersRole() throws Exception {
+        when(streamHub.subscribe(anyLong(), any(), any(), any())).thenAnswer(inv -> new SseEmitter(0L));
+        when(notificationService.replayAfter(anyLong(), anyLong())).thenReturn(List.of());
+
+        for (String role : List.of("ADMIN", "CASHIER", "WAITER", "KITCHEN")) {
+            call(get("/api/v1/stream").accept("text/event-stream").header("Last-Event-ID", "5"), as(role), null)
+                    .andExpect(status().isOk());
+            verify(streamHub).subscribe(anyLong(), org.mockito.ArgumentMatchers.eq(co.mongui.gestion.users.domain.Role.valueOf(role)),
+                    any(), any());
+        }
+        // la recuperación de notificaciones es solo del mesero: cocina, cajero y administrador no la reciben
+        verify(notificationService, org.mockito.Mockito.times(1)).replayAfter(anyLong(), org.mockito.ArgumentMatchers.eq(5L));
     }
 
     // ---- Cancelación de un plato (E5-7): reglas de rol por ruta
