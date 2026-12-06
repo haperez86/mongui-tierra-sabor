@@ -4,6 +4,8 @@ import java.time.LocalDate;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import co.mongui.gestion.cash.application.CashHistoryService;
 import co.mongui.gestion.cash.application.CashService;
 import co.mongui.gestion.shared.error.BusinessException;
+import co.mongui.gestion.shared.idempotency.IdempotencyService;
 import co.mongui.gestion.shared.security.CurrentUser;
 import co.mongui.gestion.users.domain.AppUser;
 import co.mongui.gestion.users.infrastructure.AppUserRepository;
@@ -34,14 +38,20 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/v1/cash-sessions")
 class CashController {
 
+    static final String MOVEMENT_OPERATION = "cash.movement";
+    /** Alcance de la clave: los movimientos siempre son de "la caja abierta". */
+    private static final String MOVEMENT_SCOPE = "current";
+
     private final CashService cash;
     private final CashHistoryService history;
     private final AppUserRepository users;
+    private final IdempotencyService idempotency;
 
-    CashController(CashService cash, CashHistoryService history, AppUserRepository users) {
+    CashController(CashService cash, CashHistoryService history, AppUserRepository users, IdempotencyService idempotency) {
         this.cash = cash;
         this.history = history;
         this.users = users;
+        this.idempotency = idempotency;
     }
 
     @PostMapping
@@ -75,15 +85,27 @@ class CashController {
                 () -> BusinessException.coded(HttpStatus.NOT_FOUND, "CASH_NOT_OPEN", CashService.NOT_OPEN));
     }
 
+    /**
+     * Registra un ingreso o egreso. {@code Idempotency-Key} es obligatoria, como en el cobro: un reintento con la misma
+     * clave y el mismo cuerpo no registra otro movimiento y devuelve {@code 200} con el resultado original y
+     * {@code Idempotency-Replayed: true}; con otro cuerpo, 422. Claves distintas con el mismo contenido son dos
+     * movimientos legítimos. Si el movimiento se rechaza, la clave no se consume.
+     */
     @PostMapping("/current/movements")
     @PreAuthorize("hasRole('ADMIN')")
-    @ResponseStatus(HttpStatus.CREATED)
-    CashSessionResponse.MovementResponse movement(@Valid @RequestBody CashRequests.Movement body,
-            @AuthenticationPrincipal Jwt jwt) {
+    ResponseEntity<Object> movement(@RequestHeader(IdempotencyService.KEY_HEADER) String key,
+            @Valid @RequestBody CashRequests.Movement body, @AuthenticationPrincipal Jwt jwt) {
         long userId = CurrentUser.id(jwt);
-        var movement = cash.addMovement(body.type(), body.amount(), body.reason(), userId);
-        return CashSessionResponse.MovementResponse.from(movement,
-                users.findById(userId).map(AppUser::getFullName).orElse(""));
+        IdempotencyService.Outcome outcome = idempotency.execute(key, userId, MOVEMENT_OPERATION, MOVEMENT_SCOPE, body,
+                HttpStatus.CREATED, () -> CashSessionResponse.MovementResponse.from(
+                        cash.addMovement(body.type(), body.amount(), body.reason(), userId),
+                        users.findById(userId).map(AppUser::getFullName).orElse("")));
+        if (!outcome.replayed()) {
+            return outcome.toResponse();
+        }
+        // La réplica responde 200 (no 201): no se registró nada otra vez.
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                .header(IdempotencyService.REPLAYED_HEADER, "true").body(outcome.body());
     }
 
     /** Guarda o reemplaza el arqueo por denominaciones del turno abierto. */

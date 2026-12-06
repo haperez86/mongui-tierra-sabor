@@ -299,3 +299,37 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
     await expect(page).toHaveURL(/\/arqueo$/);
   });
 });
+
+test.describe('admin: idempotent cash movements (P1)', () => {
+  test('a retry after a lost response registers the movement once', async ({ page }) => {
+    const cash = await openAs(page, 'ADMIN');
+    await openRegister(page, '100000');
+    cash.state.dropNextMovementResponse = true;
+    await page.getByTestId('mv-amount').fill('20000');
+    await page.getByTestId('mv-reason').fill('Aporte del dueño');
+    await page.getByTestId('save-movement').click();
+    // The server registered it but the answer was lost: the form keeps the data and shows an error.
+    await expect(page.getByTestId('mv-error')).toBeVisible();
+    await expect(page.getByTestId('mv-amount')).toHaveValue('20000');
+    expect(cash.state.movements).toHaveLength(1);
+
+    await page.getByTestId('save-movement').click();
+    await expect(page.getByTestId('mv-row')).toHaveCount(1);
+    expect(cash.state.movements).toHaveLength(1);
+    await expect(page.getByTestId('sum-expected')).toContainText('120.000');
+  });
+
+  test('the same content entered again after a confirmed movement is a second movement', async ({ page }) => {
+    const cash = await openAs(page, 'ADMIN');
+    await openRegister(page, '100000');
+    for (let i = 0; i < 2; i++) {
+      await page.getByTestId('mv-type').selectOption('OUT');
+      await page.getByTestId('mv-amount').fill('5000');
+      await page.getByTestId('mv-reason').fill('Hielo');
+      await page.getByTestId('save-movement').click();
+      await expect(page.getByTestId('mv-row')).toHaveCount(i + 1);
+    }
+    expect(cash.state.movements).toHaveLength(2);
+    await expect(page.getByTestId('sum-expected')).toContainText('90.000');
+  });
+});

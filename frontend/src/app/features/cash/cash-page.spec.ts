@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { CashSession } from './cash.model';
+import { CashMovement, CashSession } from './cash.model';
 import { CASH_CURRENT_URL, CASH_MOVEMENTS_URL, CASH_URL } from './cash.service';
 import { CashPage } from './cash-page';
 
@@ -195,6 +195,107 @@ describe('CashPage', () => {
     answerCurrent('closed');
     await settle();
     expect($('[data-testid="open-cash"]')).not.toBeNull();
+  });
+
+  describe('idempotency of the movements (P1)', () => {
+    const CREATED: CashMovement = { id: 7, type: 'OUT', amount: 2500, reason: 'Hielo', userName: 'Carla Gómez', createdAt: '2026-12-06T14:00:00Z' };
+    const keyOf = (req: { request: { headers: { get(name: string): string | null } } }) => req.request.headers.get('Idempotency-Key');
+
+    it('the first request carries an Idempotency-Key (1 to 80 characters)', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const req = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(req);
+      expect(key).toBeTruthy();
+      expect(key!.length).toBeGreaterThan(0);
+      expect(key!.length).toBeLessThanOrEqual(80);
+      req.flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
+    });
+
+    it('retrying the same body after a network failure reuses the key; the form keeps its data', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.error(new ProgressEvent('error'));
+      await settle();
+      expect(text('[data-testid="mv-error"]')).not.toBe('');
+      expect((root.querySelector('[data-testid="mv-amount"]') as HTMLInputElement).value).toBe('2500');
+
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const retry = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(retry)).toBe(key);
+      // the server answers the replay with 200 and the original movement: it is a success
+      retry.flush(CREATED, { status: 200, statusText: 'OK' });
+      await settle();
+      answerCurrent({ ...OPEN, movements: [CREATED] });
+      await settle();
+      expect(all('[data-testid="mv-row"]')).toHaveLength(1);
+      expect((root.querySelector('[data-testid="mv-amount"]') as HTMLInputElement).value).toBe('');
+    });
+
+    it('a rejected movement keeps its key; editing the body starts a new one', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '999999', 'Pago');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.flush({ status: 422, code: 'OUT_ABOVE_EXPECTED', detail: 'x' }, { status: 422, statusText: 'Unprocessable' });
+      await settle();
+
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const same = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(same)).toBe(key);
+      same.flush({ status: 422, code: 'OUT_ABOVE_EXPECTED', detail: 'x' }, { status: 422, statusText: 'Unprocessable' });
+      await settle();
+
+      await type('[data-testid="mv-amount"]', '1000');
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const edited = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(edited)).not.toBe(key);
+      edited.flush({ ...CREATED, amount: 1000 }, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
+    });
+
+    it('after a confirmed movement, the same content entered again is a new operation with another key', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
+
+      await addMovement('OUT', '2500', 'Hielo');
+      const second = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(second)).not.toBe(key);
+      expect(second.request.body).toEqual({ type: 'OUT', amount: 2500, reason: 'Hielo' });
+      second.flush({ ...CREATED, id: 8 }, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
+    });
+
+    it('while a request is in flight a second click sends nothing', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const req = http.expectOne(CASH_MOVEMENTS_URL);
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      http.expectNone(CASH_MOVEMENTS_URL);
+      req.flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
+    });
   });
 
   it('links to the count and close, which now live in Arqueo', async () => {

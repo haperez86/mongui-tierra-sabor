@@ -302,6 +302,10 @@ function cashSeed(open: boolean) {
     counted: null as number | null,
     expectedAtCount: null as number | null,
     nextMovementId: 1,
+    /** Idempotency of the movements, like the backend: key -> body and the movement it registered. */
+    movementKeys: new Map<string, { body: string; created: MockCashMovement }>(),
+    /** The next movement is registered but its response is lost (a timeout): the client must retry with the same key. */
+    dropNextMovementResponse: false,
     /** Every request body the mock received, for assertions. */
     requests: [] as { path: string; method: string; body: unknown }[],
   };
@@ -341,6 +345,7 @@ function cashSeed(open: boolean) {
     state.observations = null;
     state.counted = null;
     state.expectedAtCount = null;
+    state.movementKeys.clear();
   };
   return { state, view, expected, reset };
 }
@@ -681,10 +686,22 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       if (cashRoute[1] && !sub && method === 'GET') return json(200, cash.view());
       if (sub === 'movements' && method === 'POST') {
         const m = body as { type: 'IN' | 'OUT'; amount: number; reason: string };
+        const key = request.headers()['idempotency-key'];
+        if (!key) return problem(400, 'VALIDATION_ERROR', 'Falta la clave de idempotencia.');
+        const seen = cash.state.movementKeys.get(key);
+        if (seen) {
+          if (seen.body !== JSON.stringify(m)) return problem(422, 'IDEMPOTENCY_KEY_REUSED', 'La clave de idempotencia ya se usó con otra solicitud.');
+          return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Idempotency-Replayed': 'true' }, body: JSON.stringify(seen.created) });
+        }
         if (!Number.isInteger(m.amount) || m.amount < 1 || !m.reason?.trim() || m.reason.length > 120) return problem(400, 'VALIDATION_ERROR', 'Movimiento inválido.');
         if (m.type === 'OUT' && m.amount > cash.expected()) return problem(422, 'OUT_ABOVE_EXPECTED', 'La salida supera el efectivo esperado en caja.');
         const created = { id: cash.state.nextMovementId++, type: m.type, amount: m.amount, reason: m.reason, userName: 'Usuario de prueba', createdAt: '2026-12-06T14:00:00Z' };
         cash.state.movements.push(created);
+        cash.state.movementKeys.set(key, { body: JSON.stringify(m), created });
+        if (cash.state.dropNextMovementResponse) {
+          cash.state.dropNextMovementResponse = false;
+          return route.abort('failed');
+        }
         return json(201, created);
       }
       if (sub === 'count' && method === 'PUT') {

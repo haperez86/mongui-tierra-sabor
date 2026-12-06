@@ -3,10 +3,12 @@ import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { RouterLink } from '@angular/router';
 import { problemCode } from '../../shared/forms/problem-code';
+import { newIdempotencyKey } from '../accounts/cart';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
 import { CashSummary } from './cash-summary';
 import {
   CASH_ERROR_MESSAGES,
+  CashMovementRequest,
   CashMovementType,
   CashSession,
   REASON_MAX,
@@ -56,6 +58,12 @@ export class CashPage implements OnInit {
   protected readonly movementBusy = signal(false);
   protected readonly movementError = signal('');
   protected readonly movementTouched = signal(false);
+  /**
+   * Idempotency of the movement being sent: the key belongs to that exact body. A retry of the same body (a network
+   * failure, a timeout) reuses it, so the server cannot register it twice; any change of the body, or a confirmed
+   * movement, starts a new key. Not a signal: nothing renders it.
+   */
+  #movementKey: { readonly key: string; readonly body: string } | null = null;
   protected readonly amountError = computed(() =>
     this.movementTouched() && !((parsePesos(this.movementAmount()) ?? 0) >= 1) ? MOVEMENT_AMOUNT_INVALID : '',
   );
@@ -113,6 +121,15 @@ export class CashPage implements OnInit {
     }
   }
 
+  /** The key of this exact body: the pending one if it is the same operation, a new one otherwise. */
+  #keyFor(request: CashMovementRequest): string {
+    const body = JSON.stringify(request);
+    if (this.#movementKey?.body !== body) {
+      this.#movementKey = { key: newIdempotencyKey(), body };
+    }
+    return this.#movementKey.key;
+  }
+
   protected async addMovement(): Promise<void> {
     if (this.movementBusy()) return;
     this.movementTouched.set(true);
@@ -121,7 +138,9 @@ export class CashPage implements OnInit {
     this.movementBusy.set(true);
     this.movementError.set('');
     try {
-      await this.#service.addMovement({ type: this.movementType(), amount, reason: this.movementReason().trim() });
+      const request = { type: this.movementType(), amount, reason: this.movementReason().trim() };
+      await this.#service.addMovement(request, this.#keyFor(request));
+      this.#movementKey = null;
       this.movementAmount.set('');
       this.movementReason.set('');
       this.movementTouched.set(false);

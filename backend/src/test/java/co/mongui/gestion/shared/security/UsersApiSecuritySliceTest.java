@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -591,7 +593,7 @@ class UsersApiSecuritySliceTest {
     private static final String COUNT_BODY = "{\"counts\":[{\"denomination\":1000,\"quantity\":1}],\"observations\":\"\"}";
 
     private static List<MockHttpServletRequestBuilder> adminOnlyCashRequests() {
-        return List.of(post(CASH), post(CASH + "/current/movements"), put(CASH + "/current/count"),
+        return List.of(post(CASH), post(CASH + "/current/movements").header("Idempotency-Key", "k-1"), put(CASH + "/current/count"),
                 post(CASH + "/current/close"));
     }
 
@@ -623,6 +625,11 @@ class UsersApiSecuritySliceTest {
         var closed = BusinessException.coded(org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", "No hay caja abierta.");
         when(cashService.open(anyLong(), anyLong())).thenThrow(closed);
         when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(closed);
+        // el movimiento pasa por la idempotencia: aquí la acción corre y el servicio responde 409
+        when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return null;
+        });
         when(cashService.saveCount(any(), any())).thenThrow(closed);
         when(cashService.close(anyLong())).thenThrow(closed);
 
@@ -775,5 +782,98 @@ class UsersApiSecuritySliceTest {
         when(cashService.detailOf(anyLong())).thenThrow(BusinessException.notFound("No existe el turno de caja."));
 
         call(get(CASH + "/99"), as("ADMIN"), null).andExpect(status().isNotFound());
+    }
+
+    private static final String MOVEMENT_URL = CASH + "/current/movements";
+
+    private org.mockito.stubbing.OngoingStubbing<IdempotencyService.Outcome> stubIdempotency() {
+        return when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any()));
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: primera solicitud con clave; la acción registra el movimiento y responde 201 con el resultado")
+    void movementFirstRequestIsRegistered() throws Exception {
+        when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenReturn(
+                new co.mongui.gestion.cash.domain.CashMovement(1L, co.mongui.gestion.cash.domain.CashMovementType.IN, 1000,
+                        "Base", 7L, java.time.Instant.parse("2026-12-06T15:00:00Z")));
+        stubIdempotency().thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return new IdempotencyService.Outcome(201, "{\"id\":1,\"type\":\"IN\",\"amount\":1000}", false);
+        });
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Idempotency-Replayed")).andExpect(jsonPath("$.amount").value(1000));
+
+        verify(idempotencyService).execute(org.mockito.ArgumentMatchers.eq("k-1"), anyLong(),
+                org.mockito.ArgumentMatchers.eq("cash.movement"), org.mockito.ArgumentMatchers.eq("current"), any(),
+                org.mockito.ArgumentMatchers.eq(org.springframework.http.HttpStatus.CREATED), any());
+        verify(cashService).addMovement(org.mockito.ArgumentMatchers.eq(co.mongui.gestion.cash.domain.CashMovementType.IN),
+                org.mockito.ArgumentMatchers.eq(1000L), org.mockito.ArgumentMatchers.eq("Base"), anyLong());
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: misma clave y mismo contenido es una réplica: 200, Idempotency-Replayed y no se registra otro movimiento")
+    void movementReplayDoesNotRegisterAgain() throws Exception {
+        stubIdempotency().thenReturn(new IdempotencyService.Outcome(201, "{\"id\":1,\"amount\":1000}", true));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isOk())
+                .andExpect(header().string("Idempotency-Replayed", "true")).andExpect(jsonPath("$.id").value(1));
+
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: misma clave con contenido distinto se rechaza con 422 y no se registra nada")
+    void movementKeyReusedWithOtherContent() throws Exception {
+        stubIdempotency().thenThrow(new BusinessException(org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
+                IdempotencyService.KEY_REUSED));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"),
+                "{\"type\":\"OUT\",\"amount\":9000,\"reason\":\"Otro\"}").andExpect(status().isUnprocessableContent());
+
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: el mismo contenido con claves distintas son dos operaciones, cada una con su clave")
+    void movementDifferentKeysAreDifferentOperations() throws Exception {
+        stubIdempotency().thenReturn(new IdempotencyService.Outcome(201, "{\"id\":1}", false))
+                .thenReturn(new IdempotencyService.Outcome(201, "{\"id\":2}", false));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1));
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-2"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(2));
+
+        var keys = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(idempotencyService, org.mockito.Mockito.times(2)).execute(keys.capture(), anyLong(), any(), any(), any(), any(), any());
+        org.assertj.core.api.Assertions.assertThat(keys.getAllValues()).containsExactly("k-1", "k-2");
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: un movimiento rechazado por las reglas de caja responde su error y no devuelve un resultado guardado")
+    void movementRejectedByTheCashRules() throws Exception {
+        when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(BusinessException.coded(
+                org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT, "OUT_ABOVE_EXPECTED", "La salida supera el efectivo."));
+        stubIdempotency().thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return null;
+        });
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"),
+                "{\"type\":\"OUT\",\"amount\":999999,\"reason\":\"Compra\"}").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("OUT_ABOVE_EXPECTED"));
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: ADMIN sin Idempotency-Key recibe 400; cajero, mesero y cocina 403 con o sin clave; sin sesión 401")
+    void movementKeyIsRequiredAndOnlyAdminCan() throws Exception {
+        call(post(MOVEMENT_URL), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isBadRequest());
+        assertDenied(call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), null, MOVEMENT_BODY), true);
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as(role), MOVEMENT_BODY), false);
+            assertDenied(call(post(MOVEMENT_URL), as(role), MOVEMENT_BODY), false);
+        }
+        verifyNoInteractions(idempotencyService, cashService);
     }
 }

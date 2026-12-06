@@ -199,7 +199,7 @@ Tabla de transiciones válidas:
 | `POST /payment-methods`, `PATCH /payment-methods/{code}` | ADMIN | Configuración |
 | `POST /cash-sessions` | ADMIN | Abre caja `{ "openingAmount": 100000 }` (0 o más) |
 | `GET /cash-sessions/current` | ADMIN | Caja abierta con esperado en efectivo; sin caja abierta, `404 CASH_NOT_OPEN` |
-| `POST /cash-sessions/current/movements` | ADMIN | `{ "type":"OUT","amount":20000,"reason":"Compra de hielo" }` |
+| `POST /cash-sessions/current/movements` | ADMIN | `{ "type":"OUT","amount":20000,"reason":"Compra de hielo" }`. **`Idempotency-Key` obligatoria** (como el cobro): misma clave y mismo cuerpo repite el resultado original con `200` y `Idempotency-Replayed: true` sin registrar otro movimiento; misma clave con otro cuerpo, `422`; claves distintas con el mismo contenido son dos movimientos. Un movimiento rechazado no consume la clave. Sin la cabecera, `400` |
 | `PUT /cash-sessions/current/count` | ADMIN | Arqueo por denominaciones `{ "counts":[{"denomination":50000,"quantity":2}], "observations":"" }` |
 | `POST /cash-sessions/current/close` | ADMIN | Cierra la caja con el último arqueo vigente |
 | `GET /cash-sessions?from=&to=&page=&size=` | ADMIN | Historial de turnos cerrados (Fase 7C) |

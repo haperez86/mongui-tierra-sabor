@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
 import { problemCode } from '../../shared/forms/problem-code';
 import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession } from './cash.model';
 
@@ -31,8 +32,13 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashSession>(CASH_URL, { openingAmount }));
   }
 
-  addMovement(body: CashMovementRequest): Promise<CashMovement> {
-    return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body));
+  /**
+   * Records an income or expense. The key identifies this exact body: retrying after a network failure reuses it
+   * (the server answers 200 with the original movement and registers nothing), and a different body needs a new key.
+   * 201 and 200 are both a success.
+   */
+  addMovement(body: CashMovementRequest, key: string): Promise<CashMovement> {
+    return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body, { headers: { [IDEMPOTENCY_KEY_HEADER]: key } }));
   }
 
   /** Replaces the saved count; empty observations are not sent. */
