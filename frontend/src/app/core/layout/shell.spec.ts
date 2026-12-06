@@ -56,7 +56,7 @@ describe('Shell', () => {
 
   it.each<[Role, string[]]>([
     ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Usuarios']],
-    ['CASHIER', ['Inicio', 'Menú', 'Mesas', 'Cobros']],
+    ['CASHIER', ['Inicio', 'Menú', 'Mesas', 'Cobros', 'Caja']],
     ['WAITER', ['Inicio', 'Menú', 'Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Inicio', 'Menú', 'Cocina']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {

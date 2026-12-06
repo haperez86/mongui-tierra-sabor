@@ -106,6 +106,9 @@
   @if (error()) {
     <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
   }
+  @if (cashClosed()) {
+    <a class="btn small open-cash" data-testid="open-cash-link" routerLink="/caja">Ir a Caja</a>
+  }
 
   <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit()" (click)="submit()">
     {{ sending() ? 'Registrando…' : 'Confirmar cobro y cerrar cuenta' }}

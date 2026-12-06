@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL } from '../accounts/accounts.service';
@@ -49,7 +50,7 @@ describe('PaymentsPage', () => {
   const text = (s: string) => $(s)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
   async function create(list: Account[] = [ACCOUNT]): Promise<void> {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PaymentsPage);
     root = fixture.nativeElement;
@@ -118,7 +119,7 @@ describe('PaymentsPage', () => {
   });
 
   it('shows the list error', async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PaymentsPage);
     root = fixture.nativeElement;
@@ -301,6 +302,16 @@ describe('PaymentsPage', () => {
     expect(text('[data-testid="pay-error"]')).toBe(PAYMENT_ERROR_MESSAGES[code]);
     expect($('[data-testid="pay-item"]')).not.toBeNull();
     expect(submit().disabled).toBe(false);
+  });
+
+  it('CASH_CLOSED says to open the register, links to /caja and keeps the account untouched', async () => {
+    await failWith(403, 'CASH_CLOSED');
+    expect(text('[data-testid="pay-error"]')).toBe('No hay caja abierta: abre la caja para cobrar.');
+    expect(PAYMENT_ERROR_MESSAGES['CASH_CLOSED']).toBe('No hay caja abierta: abre la caja para cobrar.');
+    expect($('[data-testid="open-cash-link"]')?.getAttribute('href')).toBe('/caja');
+    expect($('[data-testid="pay-item"]')).not.toBeNull();
+    expect(submit().disabled).toBe(false);
+    expect($('[data-testid="payment-result"]')).toBeNull();
   });
 
   it('UNDELIVERED_ITEMS message tells the account stays open', () => {

@@ -1,0 +1,75 @@
+<section class="card count" aria-labelledby="count-title">
+  <h2 id="count-title" class="section-title">Arqueo de efectivo</h2>
+  <p class="muted">Cuenta los billetes y monedas que hay en caja e ingresa la cantidad de cada denominación.</p>
+
+  <ul class="rows">
+    @for (d of denominations; track d; let i = $index) {
+      <li class="row" data-testid="count-row">
+        <label class="denom" [for]="'qty-' + d">{{ d | cop }}</label>
+        <input
+          [id]="'qty-' + d"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="0"
+          data-testid="count-qty"
+          [attr.aria-label]="'Cantidad de ' + d"
+          [attr.aria-invalid]="parsed()[i] === null"
+          [value]="quantities()[d]"
+          (input)="setQuantity(d, $event)"
+        />
+        <strong class="subtotal" data-testid="count-subtotal">{{ subtotal(i) | cop }}</strong>
+      </li>
+    }
+  </ul>
+  @if (parsed().includes(null)) {
+    <p class="field-error" role="alert" data-testid="error-quantity">Ingresa una cantidad entera mayor o igual que cero.</p>
+  }
+
+  <dl class="totals" aria-live="polite">
+    <div>
+      <dt>Contado</dt>
+      <dd data-testid="count-counted">{{ counted() | cop }}</dd>
+    </div>
+    <div>
+      <dt>Esperado</dt>
+      <dd data-testid="count-expected">{{ session().expectedCash | cop }}</dd>
+    </div>
+    <div>
+      <dt>Diferencia</dt>
+      <dd data-testid="count-difference" [class.exact]="result() === 'EXACT'" [class.short]="result() === 'SHORTAGE'" [class.over]="result() === 'SURPLUS'">
+        {{ signed(difference()) }}
+      </dd>
+    </div>
+    <div>
+      <dt>Resultado</dt>
+      <dd>
+        <span class="pill" data-testid="count-result" [class.danger]="result() === 'SHORTAGE'" [class.busy]="result() === 'SURPLUS'">{{ resultLabel() }}</span>
+      </dd>
+    </div>
+  </dl>
+
+  <div class="field">
+    <label for="count-observations">Observaciones del arqueo (opcional)</label>
+    <textarea
+      id="count-observations"
+      rows="3"
+      autocomplete="off"
+      data-testid="count-observations"
+      [attr.aria-invalid]="tooLong()"
+      [value]="observations()"
+      (input)="setObservations($event)"
+    ></textarea>
+    @if (tooLong()) {
+      <p class="field-error" data-testid="error-observations">Máximo {{ observationsMax }} caracteres.</p>
+    }
+  </div>
+
+  @if (session().countStale) {
+    <p class="stale" role="alert" data-testid="count-stale">Hubo movimientos después del conteo: vuelve a guardarlo.</p>
+  }
+
+  <button type="button" class="btn primary save" data-testid="save-count" [disabled]="busy() || invalid()" (click)="save()">
+    {{ busy() ? 'Guardando…' : 'Guardar conteo' }}
+  </button>
+</section>

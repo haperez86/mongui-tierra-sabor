@@ -20,6 +20,8 @@ import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
+import co.mongui.gestion.cash.domain.CashSession;
+import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.payments.domain.Payment;
 import co.mongui.gestion.payments.domain.PaymentLine;
 import co.mongui.gestion.payments.domain.PaymentMethod;
@@ -43,6 +45,7 @@ import co.mongui.gestion.shared.error.BusinessException;
 public class PaymentService {
 
     public static final String CLOSE_NOT_REQUESTED = "La cuenta aún no tiene el cierre solicitado: el mesero debe solicitarlo.";
+    public static final String CASH_CLOSED = "No hay una caja abierta: ábrela para cobrar.";
     public static final String ALREADY_CLOSED = "La cuenta ya está cerrada.";
     public static final String STALE_ACCOUNT = "La cuenta cambió desde que se cargó: revísala antes de cobrar.";
     public static final String UNDELIVERED_ITEMS = "Hay platos sin entregar: entrégalos antes de cobrar.";
@@ -63,14 +66,16 @@ public class PaymentService {
     private final CommandItemRepository items;
     private final PaymentMethodRepository methods;
     private final PaymentRepository payments;
+    private final CashSessionRepository cashSessions;
     private final Clock clock;
 
     public PaymentService(AccountRepository accounts, CommandItemRepository items, PaymentMethodRepository methods,
-            PaymentRepository payments, Clock clock) {
+            PaymentRepository payments, CashSessionRepository cashSessions, Clock clock) {
         this.accounts = accounts;
         this.items = items;
         this.methods = methods;
         this.payments = payments;
+        this.cashSessions = cashSessions;
         this.clock = clock;
     }
 
@@ -91,6 +96,10 @@ public class PaymentService {
         if (account.getStatus() != AccountStatus.PAYMENT_REQUESTED) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "CLOSE_NOT_REQUESTED", CLOSE_NOT_REQUESTED);
         }
+        // El cobro exige caja abierta (RN-11, E8). Se bloquea el turno después de la cuenta: orden cuenta -> turno,
+        // el mismo de siempre; el cierre de caja solo toma el turno, así que un cobro y un cierre se serializan.
+        CashSession cash = cashSessions.lockOpen()
+                .orElseThrow(() -> BusinessException.coded(HttpStatus.FORBIDDEN, "CASH_CLOSED", CASH_CLOSED));
         if (account.getVersion() != expectedVersion) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "STALE_ACCOUNT", STALE_ACCOUNT);
         }
@@ -110,7 +119,7 @@ public class PaymentService {
         }
         account.close(clock.instant());
         Payment payment = new Payment(accountId, total, idempotencyKey, cashierId, account.getClosedAt(),
-                lines.stream().map(l -> new PaymentLine(l.method(), l.amount())).toList());
+                cash.getId(), lines.stream().map(l -> new PaymentLine(l.method(), l.amount())).toList());
         try {
             payment = payments.saveAndFlush(payment);
         } catch (DataIntegrityViolationException e) {

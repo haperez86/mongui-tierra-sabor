@@ -275,6 +275,78 @@ function paymentsSeed() {
   };
 }
 
+const COUNT_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
+
+interface MockCashMovement {
+  id: number;
+  type: 'IN' | 'OUT';
+  amount: number;
+  reason: string;
+  userName: string;
+  createdAt: string;
+}
+
+/**
+ * Stateful mock of the cashier's register (`/cash-sessions`): open -> movement -> count -> close, with the same
+ * rules as the backend (expected cash, OUT above expected, COUNT_REQUIRED, COUNT_STALE). `payCash` is the hook
+ * the payment mock uses: a payment needs an open session (CASH_CLOSED otherwise) and cash lines raise the sales.
+ */
+function cashSeed(open: boolean) {
+  const state = {
+    open,
+    opening: 100000,
+    sales: 0,
+    movements: [] as MockCashMovement[],
+    counts: [] as { denomination: number; quantity: number }[],
+    observations: null as string | null,
+    counted: null as number | null,
+    expectedAtCount: null as number | null,
+    nextMovementId: 1,
+    /** Every request body the mock received, for assertions. */
+    requests: [] as { path: string; method: string; body: unknown }[],
+  };
+  const cashIn = () => state.movements.filter((m) => m.type === 'IN').reduce((s, m) => s + m.amount, 0);
+  const cashOut = () => state.movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + m.amount, 0);
+  const expected = () => state.opening + state.sales + cashIn() - cashOut();
+  const view = (status: 'OPEN' | 'CLOSED' = 'OPEN') => {
+    const difference = state.counted === null ? null : state.counted - expected();
+    return {
+      id: 1,
+      status,
+      openingAmount: state.opening,
+      openedAt: '2026-12-06T13:00:00Z',
+      openedBy: 'Usuario de prueba',
+      closedAt: status === 'CLOSED' ? '2026-12-06T22:00:00Z' : null,
+      closedBy: status === 'CLOSED' ? 'Usuario de prueba' : null,
+      cashSales: state.sales,
+      cashIn: cashIn(),
+      cashOut: cashOut(),
+      expectedCash: expected(),
+      countedCash: state.counted,
+      difference,
+      result: difference === null ? null : difference === 0 ? 'EXACT' : difference < 0 ? 'SHORTAGE' : 'SURPLUS',
+      counts: state.counts,
+      movements: state.movements,
+      observations: state.observations,
+      countSavedAt: state.counted === null ? null : '2026-12-06T20:00:00Z',
+      countStale: state.counted !== null && state.expectedAtCount !== expected(),
+    };
+  };
+  const reset = () => {
+    state.open = false;
+    state.opening = 0;
+    state.sales = 0;
+    state.movements = [];
+    state.counts = [];
+    state.observations = null;
+    state.counted = null;
+    state.expectedAtCount = null;
+  };
+  return { state, view, expected, reset };
+}
+
+export type MockCash = ReturnType<typeof cashSeed>;
+
 export const ROLE_LABEL:Record<Role, string> = {
   ADMIN: 'Administrador',
   CASHIER: 'Cajero',
@@ -301,13 +373,14 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
   const acc = accountsSeed();
   const pay = paymentsSeed();
+  const cash = cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -560,6 +633,50 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
     }
+    // ---- cashier: cash register (CASHIER only in this phase)
+    const cashRoute = path.match(/\/cash-sessions(\/current(?:\/(movements|count|close))?)?$/);
+    if (cashRoute) {
+      const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
+      if (role !== 'CASHIER') return problem(403, 'FORBIDDEN', 'No tienes permiso para esta acción.');
+      const sub = cashRoute[2];
+      const body = method === 'GET' ? null : request.postDataJSON();
+      if (method !== 'GET') cash.state.requests.push({ path, method, body });
+      if (!cashRoute[1] && method === 'POST') {
+        if (cash.state.open) return problem(409, 'CASH_ALREADY_OPEN', 'Ya hay una caja abierta.');
+        const amount = (body as { openingAmount: number }).openingAmount;
+        if (!Number.isInteger(amount) || amount < 0) return problem(400, 'VALIDATION_ERROR', 'Base inválida.');
+        cash.reset();
+        cash.state.open = true;
+        cash.state.opening = amount;
+        return json(201, cash.view());
+      }
+      if (cashRoute[1] && !cash.state.open) return problem(method === 'GET' ? 404 : 409, 'CASH_NOT_OPEN', 'No hay caja abierta.');
+      if (cashRoute[1] && !sub && method === 'GET') return json(200, cash.view());
+      if (sub === 'movements' && method === 'POST') {
+        const m = body as { type: 'IN' | 'OUT'; amount: number; reason: string };
+        if (!Number.isInteger(m.amount) || m.amount < 1 || !m.reason?.trim() || m.reason.length > 120) return problem(400, 'VALIDATION_ERROR', 'Movimiento inválido.');
+        if (m.type === 'OUT' && m.amount > cash.expected()) return problem(422, 'OUT_ABOVE_EXPECTED', 'La salida supera el efectivo esperado en caja.');
+        const created = { id: cash.state.nextMovementId++, type: m.type, amount: m.amount, reason: m.reason, userName: 'Usuario de prueba', createdAt: '2026-12-06T14:00:00Z' };
+        cash.state.movements.push(created);
+        return json(201, created);
+      }
+      if (sub === 'count' && method === 'PUT') {
+        const c = body as { counts: { denomination: number; quantity: number }[]; observations?: string };
+        if (c.counts.some((l) => !COUNT_DENOMINATIONS.includes(l.denomination) || !Number.isInteger(l.quantity) || l.quantity < 0)) return problem(400, 'VALIDATION_ERROR', 'Conteo inválido.');
+        cash.state.counts = c.counts;
+        cash.state.observations = c.observations ?? null;
+        cash.state.counted = c.counts.reduce((s, l) => s + l.denomination * l.quantity, 0);
+        cash.state.expectedAtCount = cash.expected();
+        return json(200, cash.view());
+      }
+      if (sub === 'close' && method === 'POST') {
+        if (cash.state.counted === null) return problem(409, 'COUNT_REQUIRED', 'Realiza el arqueo antes de cerrar la caja.');
+        if (cash.state.expectedAtCount !== cash.expected()) return problem(409, 'COUNT_STALE', 'El conteo quedó desactualizado.');
+        const closed = cash.view('CLOSED');
+        cash.state.open = false;
+        return json(200, closed);
+      }
+    }
     // ---- cashier: accounts to collect and the payment (CASHIER only, like the backend)
     if (path.endsWith('/payment-methods') && method === 'GET') {
       return role === 'CASHIER' || role === 'ADMIN' ? json(200, PAYMENT_METHODS) : json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
@@ -577,6 +694,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
         const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number }[] };
         pay.requests.push({ key: request.headers()['idempotency-key'], body });
         const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
+        if (!cash.state.open) return problem(403, 'CASH_CLOSED', 'No hay caja abierta.');
         if (detail.status === 'CLOSED') return problem(409, 'ACCOUNT_NOT_OPEN', 'La cuenta ya está cerrada.');
         if (detail.staleOnce) {
           // Someone changed the account after the cashier loaded it: the next GET returns the new version and total.
@@ -591,6 +709,8 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
         }
         if (body.lines.reduce((sum, l) => sum + l.amount, 0) !== detail.total) return problem(409, 'PAYMENT_MISMATCH', 'Los pagos no suman el total.');
         detail.status = 'CLOSED';
+        // Cash lines enter the open session as cash sales.
+        cash.state.sales += body.lines.filter((l) => l.method === 'CASH').reduce((sum, l) => sum + l.amount, 0);
         return json(201, {
           paymentId: 55,
           account: { id: detail.id, status: 'CLOSED' },
@@ -641,6 +761,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
     }
     return json(404, { status: 404, detail: 'No mock for ' + path });
   });
+  return cash;
 }
 
 /** True when the shell shows the persistent sidebar (>= 1024 px) instead of the drawer. */

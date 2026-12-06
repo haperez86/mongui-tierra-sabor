@@ -117,3 +117,23 @@ test.describe('cashier: payments', () => {
     await expect(page.getByRole('link', { name: 'Cobros' }).first()).toBeVisible();
   });
 });
+
+test.describe('cashier: payments without an open register', () => {
+  test('CASH_CLOSED shows the message, links to /caja and keeps the account untouched', async ({ page }) => {
+    await mockApi(page, 'CASHIER', { cashOpen: false });
+    await signInAs(page, 'CASHIER');
+    await page.goto('/cobros');
+    await chooseAccount(page, 9);
+    await page.getByTestId('add-line').click();
+    await page.getByTestId('submit-payment').click();
+    await expect(page.getByTestId('pay-error')).toContainText('No hay caja abierta: abre la caja para cobrar.');
+    await expect(page.getByTestId('payment-result')).toHaveCount(0);
+    await expect(page.getByTestId('pay-total')).toContainText('45.000');
+    await expect(page.getByTestId('submit-payment')).toBeEnabled();
+    await expectNoHorizontalOverflow(page, 'payments cash closed');
+    await expectTouchTargets(page, 'payments cash closed');
+    await page.getByTestId('open-cash-link').click();
+    await expect(page).toHaveURL(/\/caja$/);
+    await expect(page.getByTestId('open-cash')).toBeVisible();
+  });
+});

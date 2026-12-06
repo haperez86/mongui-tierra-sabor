@@ -182,13 +182,14 @@ Tabla de transiciones válidas:
 | `POST /accounts/{id}/payment` | CASHIER | Registra pago y cierra cuenta. **`Idempotency-Key` obligatoria** |
 | `GET /payment-methods` | todos | Medios activos |
 | `POST /payment-methods`, `PATCH /payment-methods/{code}` | ADMIN | Configuración |
-| `POST /cash-sessions` | CASHIER | Abre caja `{ "opening_amount": 100000 }` |
-| `GET /cash-sessions/current` | CASHIER, ADMIN | Caja abierta con esperado en efectivo |
-| `POST /cash-sessions/current/movements` | CASHIER | `{ "type":"OUT","amount":20000,"concept":"Compra de hielo" }` |
-| `POST /cash-sessions/current/count` | CASHIER | Arqueo `{ "counted_cash": 183000 }` |
-| `GET /cash-sessions?from=&to=` | CASHIER, ADMIN | Historial |
+| `POST /cash-sessions` | CASHIER | Abre caja `{ "openingAmount": 100000 }` (0 o más) |
+| `GET /cash-sessions/current` | CASHIER, ADMIN | Caja abierta con esperado en efectivo; sin caja abierta, `404 CASH_NOT_OPEN` |
+| `POST /cash-sessions/current/movements` | CASHIER | `{ "type":"OUT","amount":20000,"reason":"Compra de hielo" }` |
+| `PUT /cash-sessions/current/count` | CASHIER | Arqueo por denominaciones `{ "counts":[{"denomination":50000,"quantity":2}], "observations":"" }` |
+| `POST /cash-sessions/current/close` | CASHIER | Cierra la caja con el último arqueo vigente |
+| `GET /cash-sessions?from=&to=` | CASHIER, ADMIN | Historial (no implementado) |
 
-**E7 mínimo (E7-1 a E7-4), implementado** (`odd/tasks/e7-pagos-y-cierre-minimo.md`, L4 y L5; validado solo con pruebas unitarias y API simulada, **no** contra una base de datos real). Difiere del borrador original en lo siguiente: JSON en camelCase y ids numéricos (como el resto de la API implementada); sin `confirm_undelivered` ni `receipt` (E7-5 y E7-6, fuera); sin `CASH_CLOSED` (cobra sin caja abierta hasta E8); `GET /payment-methods` de solo lectura, para CASHIER y ADMIN, sin `POST`/`PATCH` (E7-7, fuera); no se emiten `account.payment-requested` ni `account.closed`.
+**E7 mínimo (E7-1 a E7-4), implementado** (`odd/tasks/e7-pagos-y-cierre-minimo.md`, L4 y L5; validado solo con pruebas unitarias y API simulada, **no** contra una base de datos real). Difiere del borrador original en lo siguiente: JSON en camelCase y ids numéricos (como el resto de la API implementada); sin `confirm_undelivered` ni `receipt` (E7-5 y E7-6, fuera); con `403 CASH_CLOSED` si no hay caja abierta (desde la caja, E8 mínimo); `GET /payment-methods` de solo lectura, para CASHIER y ADMIN, sin `POST`/`PATCH` (E7-7, fuera); no se emiten `account.payment-requested` ni `account.closed`.
 
 `POST /api/v1/accounts/{id}/payment` — solo CASHIER, `Idempotency-Key` obligatoria; solo desde `PAYMENT_REQUESTED`
 ```json
@@ -202,6 +203,8 @@ Tabla de transiciones válidas:
   "paidAt": "2026-12-06T15:00:00Z" }
 ```
 Orden de validación, con la cuenta bloqueada: estado, `version`, platos sin entregar, líneas y suma. Errores: `404` cuenta inexistente; `409 ACCOUNT_NOT_OPEN` (ya cerrada); `409 CLOSE_NOT_REQUESTED` (cuenta `OPEN`: el mesero aún no solicitó el cierre); `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar); `409 UNDELIVERED_ITEMS` (algún plato `PENDING`, `IN_PREPARATION` o `READY`; sin confirmación posible); `400` (monto menor que 1 o medio repetido); `422 PAYMENT_METHOD_INVALID` (medio inexistente o inactivo); `409 PAYMENT_MISMATCH` (Σ ≠ total; con total 0 la cuenta se cierra con `lines` vacío); `403` (otro rol).
+
+**Caja y arqueo** (portado de La Cava; validado solo con pruebas unitarias y API simulada, no contra PostgreSQL real). JSON camelCase, pesos enteros. `POST /accounts/{id}/payment` exige caja abierta: sin ella responde `403 CASH_CLOSED`, y el pago queda asociado al turno (`payment.cash_session_id`). Efectivo esperado = base + pagos en efectivo del turno + ingresos − egresos. Denominaciones: 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50. Errores: `409 CASH_ALREADY_OPEN`; `409 CASH_NOT_OPEN` (movimiento, conteo o cierre sin caja); `422 OUT_ABOVE_EXPECTED`; `400` (concepto vacío o de más de 120, monto < 1, denominación inválida o repetida, cantidad negativa, observaciones de más de 500); `409 COUNT_REQUIRED` (cerrar sin arqueo); `409 COUNT_STALE` (el esperado cambió tras el conteo: guardarlo de nuevo). La diferencia (`difference` = contado − esperado; `result` = `EXACT`, `SHORTAGE` o `SURPLUS`) no bloquea el cierre. Fuera de alcance: conciliación por medio de pago, historial, confirmación de cuentas abiertas al cerrar y pantalla de ADMIN.
 
 `GET /api/v1/payment-methods` → `200`: `[{ "code": "CASH", "name": "Efectivo", "isCash": true }]`, solo medios activos, en orden de presentación.
 

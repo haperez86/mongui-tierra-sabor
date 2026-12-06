@@ -38,6 +38,10 @@ public class Payment {
     @Column(name = "paid_at", nullable = false, updatable = false)
     private Instant paidAt;
 
+    /** Caja abierta en la que se cobró (E8). Nulo solo en pagos anteriores a la caja. */
+    @Column(name = "cash_session_id", updatable = false)
+    private Long cashSessionId;
+
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     @JoinColumn(name = "payment_id", nullable = false, updatable = false)
     private List<PaymentLine> lines;
@@ -46,12 +50,13 @@ public class Payment {
     }
 
     public Payment(Long accountId, long total, String idempotencyKey, Long cashierId, Instant paidAt,
-            List<PaymentLine> lines) {
+            Long cashSessionId, List<PaymentLine> lines) {
         this.accountId = accountId;
         this.total = total;
         this.idempotencyKey = idempotencyKey;
         this.cashierId = cashierId;
         this.paidAt = paidAt;
+        this.cashSessionId = cashSessionId;
         this.lines = List.copyOf(lines);
     }
 
@@ -77,6 +82,10 @@ public class Payment {
 
     public Instant getPaidAt() {
         return paidAt;
+    }
+
+    public Long getCashSessionId() {
+        return cashSessionId;
     }
 
     public List<PaymentLine> getLines() {

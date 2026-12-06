@@ -29,6 +29,8 @@ import co.mongui.gestion.accounts.domain.AccountStatus;
 import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
+import co.mongui.gestion.cash.domain.CashSession;
+import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
 import co.mongui.gestion.payments.domain.Payment;
 import co.mongui.gestion.payments.domain.PaymentMethod;
@@ -46,11 +48,13 @@ class PaymentServiceTest {
     private static final long ACCOUNT_ID = 10L;
     private static final long CASHIER = 3L;
     private static final String KEY = "key-1";
+    private static final long CASH_SESSION = 7L;
 
     private AccountRepository accounts;
     private CommandItemRepository items;
     private PaymentMethodRepository methods;
     private PaymentRepository payments;
+    private CashSessionRepository cashSessions;
     private Account account;
     private PaymentService service;
 
@@ -60,7 +64,11 @@ class PaymentServiceTest {
         items = mock(CommandItemRepository.class);
         methods = mock(PaymentMethodRepository.class);
         payments = mock(PaymentRepository.class);
-        service = new PaymentService(accounts, items, methods, payments, Clock.fixed(NOW, ZoneOffset.UTC));
+        cashSessions = mock(CashSessionRepository.class);
+        service = new PaymentService(accounts, items, methods, payments, cashSessions, Clock.fixed(NOW, ZoneOffset.UTC));
+        CashSession cash = CashSession.open(100_000, CASHIER, NOW.minusSeconds(7200));
+        ReflectionTestUtils.setField(cash, "id", CASH_SESSION);
+        when(cashSessions.lockOpen()).thenReturn(Optional.of(cash));
         account = new Account(4L, 1L, 2L, NOW.minusSeconds(3600));
         ReflectionTestUtils.setField(account, "id", ACCOUNT_ID);
         account.requestClose(); // version 2
@@ -140,10 +148,20 @@ class PaymentServiceTest {
         assertThat(payment.getCashierId()).isEqualTo(CASHIER);
         assertThat(payment.getIdempotencyKey()).isEqualTo(KEY);
         assertThat(payment.getPaidAt()).isEqualTo(NOW);
+        assertThat(payment.getCashSessionId()).isEqualTo(CASH_SESSION);
         assertThat(payment.getLines()).extracting("methodCode", "amount").containsExactly(
                 org.assertj.core.groups.Tuple.tuple("CASH", 20000L), org.assertj.core.groups.Tuple.tuple("NEQUI", 25000L));
         assertThat(receipt.payment().getId()).isEqualTo(55L);
         assertThat(receipt.account()).isSameAs(account);
+    }
+
+    @Test
+    @DisplayName("E8 sin caja abierta no se cobra: 403 CASH_CLOSED y la cuenta sigue por cobrar")
+    void cashClosed() {
+        when(cashSessions.lockOpen()).thenReturn(Optional.empty());
+        assertRejected(2, lines("CASH", 45000), HttpStatus.FORBIDDEN, "CASH_CLOSED");
+        assertThat(account.getStatus()).isEqualTo(AccountStatus.PAYMENT_REQUESTED);
+        assertThat(account.getVersion()).isEqualTo(2);
     }
 
     @Test

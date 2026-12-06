@@ -27,4 +27,9 @@ describe('routes', () => {
     expect(child('cobros')?.data?.['roles']).toEqual(['CASHIER']);
     expect(child('cobros')?.title).toBe('Cobros · Monguí');
   });
+
+  it('/caja is for the CASHIER only (ADMIN, WAITER and KITCHEN cannot reach it) and has its title', () => {
+    expect(child('caja')?.data?.['roles']).toEqual(['CASHIER']);
+    expect(child('caja')?.title).toBe('Caja · Monguí');
+  });
 });

@@ -34,6 +34,7 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNDELIVERED_ITEMS: 'No se puede cobrar: hay platos que aún no se han entregado. La cuenta sigue abierta; espera la entrega e inténtalo de nuevo.',
   ACCOUNT_NOT_OPEN: 'Esta cuenta ya estaba cerrada. Actualizamos la lista.',
   CLOSE_NOT_REQUESTED: 'El mesero ya no tiene solicitado el cierre de esta cuenta. Actualizamos la lista.',
+  CASH_CLOSED: 'No hay caja abierta: abre la caja para cobrar.',
   PAYMENT_METHOD_INVALID: 'Uno de los medios de pago no está disponible. Elige otro medio.',
 };
 
