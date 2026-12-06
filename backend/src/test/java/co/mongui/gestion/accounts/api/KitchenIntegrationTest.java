@@ -104,6 +104,20 @@ class KitchenIntegrationTest extends RoleApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("S3 CA-04 el tablero (recuperación desde la base de datos) devuelve la observación de cada plato de cocina de la comanda")
+    void boardCarriesTheNoteOfEachKitchenItem() throws Exception {
+        Map<String, Object> noted = line(dish, 1);
+        noted.put("note", "SIN CEBOLLA");
+        sendCommand("k1", noted, line(dish, 2));
+        as("jorge", get("/api/v1/kitchen/board"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.tickets", hasSize(1))).andExpect(jsonPath("$.tickets[0].items", hasSize(2)))
+                .andExpect(jsonPath("$.tickets[0].items[0].quantity").value(1))
+                .andExpect(jsonPath("$.tickets[0].items[0].note").value("SIN CEBOLLA"))
+                .andExpect(jsonPath("$.tickets[0].items[1].quantity").value(2));
+        as("admin", get("/api/v1/kitchen/board"), null).andExpect(jsonPath("$.tickets[0].items[0].note").value("SIN CEBOLLA"));
+    }
+
+    @Test
     @DisplayName("S6 el tablero ordena por hora de envío y excluye platos entregados y cancelados")
     @SuppressWarnings("unchecked")
     void boardOrderingAndExclusions() throws Exception {
@@ -214,24 +228,31 @@ class KitchenIntegrationTest extends RoleApiIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         List<Integer> statuses = new ArrayList<>();
+        List<String> losers = new ArrayList<>();
         try {
-            List<Future<Integer>> results = new ArrayList<>();
+            List<Future<org.springframework.mock.web.MockHttpServletResponse>> results = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
                 results.add(pool.submit(() -> {
                     start.await();
                     MockHttpServletRequestBuilder request = patch("/api/v1/items/" + item + "/status");
                     return withToken(jorge, request, Map.of("from", "PENDING", "to", "IN_PREPARATION")).andReturn()
-                            .getResponse().getStatus();
+                            .getResponse();
                 }));
             }
             start.countDown();
-            for (Future<Integer> f : results) {
-                statuses.add(f.get());
+            for (Future<org.springframework.mock.web.MockHttpServletResponse> f : results) {
+                var response = f.get();
+                statuses.add(response.getStatus());
+                if (response.getStatus() == 409) {
+                    losers.add(json.readTree(response.getContentAsString()).path("code").asText());
+                }
             }
         } finally {
             pool.shutdownNow();
         }
         assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        // FA-07: el perdedor no recibe cualquier 409, sino el de transición desactualizada.
+        assertThat(losers).containsExactly("STALE_STATE");
         assertThat(statusOf(item)).isEqualTo("IN_PREPARATION");
     }
 }

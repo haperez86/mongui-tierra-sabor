@@ -3,8 +3,10 @@ package co.mongui.gestion.accounts.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -151,7 +153,7 @@ class ItemCancelIntegrationTest extends RoleApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("S14 FA-02 el mesero con un plato en preparación o listo → 409 REQUIRES_APPROVAL y el plato no cambia")
+    @DisplayName("S14 FA-01 el mesero con un plato en preparación o listo → 409 REQUIRES_APPROVAL y el plato no cambia")
     void waiterNeedsApprovalAfterPending() throws Exception {
         long preparing = dishInState("k1", "IN_PREPARATION");
         long ready = dishInState("k2", "READY");
@@ -217,6 +219,47 @@ class ItemCancelIntegrationTest extends RoleApiIntegrationTest {
         assertThat(statusOf(item)).isEqualTo("PENDING");
         as("laura", post(ACCOUNTS + "/" + account + "/reopen"), null).andExpect(status().isOk());
         cancel("laura", item).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("S15 Q1 FA-01 con la cuenta CLOSED no cancela ningún rol: 409 ACCOUNT_NOT_OPEN, el plato y la versión no cambian")
+    void closedAccountCannotCancel() throws Exception {
+        long item = send("k1", dish);
+        long version = accountVersion();
+        // Sin E7 no hay cierre por la API: el estado se fija en base (el CHECK exige closed_at con CLOSED).
+        jdbcTemplate.update("UPDATE account SET status = 'CLOSED', closed_at = now() WHERE id = ?", account);
+        cancel("laura", item).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_NOT_OPEN"));
+        cancel("admin", item).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_NOT_OPEN"));
+        assertThat(statusOf(item)).isEqualTo("PENDING");
+        assertThat(accountVersion()).isEqualTo(version);
+    }
+
+    @Test
+    @DisplayName("S3 FA-02 una comanda enviada no se edita: se cancela el plato y se envía uno nuevo; el total es solo el del plato nuevo")
+    void correctionIsCancelPlusNewDish() throws Exception {
+        long wrong = send("k1", dish);
+        as("laura", get(ACCOUNTS + "/" + account), null).andExpect(jsonPath("$.total").value(4000));
+        cancel("laura", wrong).andExpect(status().isOk());
+        long right = send("k2", drink);
+        as("laura", get(ACCOUNTS + "/" + account), null).andExpect(jsonPath("$.total").value(3000));
+        assertThat(statusOf(wrong)).isEqualTo("CANCELLED");
+        assertThat(statusOf(right)).isEqualTo("READY");
+
+        // No hay forma de editar lo enviado: ninguna ruta de modificación de la comanda o del plato existe.
+        long command = jdbcTemplate.queryForObject("SELECT command_id FROM command_item WHERE id = ?", Long.class, right);
+        Map<String, Object> edit = Map.of("quantity", 9, "note", "editado");
+        String commandUrl = ACCOUNTS + "/" + account + "/commands/" + command;
+        String itemUrl = "/api/v1/items/" + right;
+        as("laura", patch(commandUrl), edit).andExpect(status().is4xxClientError());
+        as("laura", put(commandUrl), edit).andExpect(status().is4xxClientError());
+        as("laura", delete(commandUrl), null).andExpect(status().is4xxClientError());
+        as("laura", patch(itemUrl), edit).andExpect(status().is4xxClientError());
+        as("laura", put(itemUrl), edit).andExpect(status().is4xxClientError());
+        as("admin", patch(itemUrl), edit).andExpect(status().is4xxClientError());
+        assertThat(jdbcTemplate.queryForObject("SELECT quantity FROM command_item WHERE id = ?", Integer.class, right))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT note FROM command_item WHERE id = ?", String.class, right)).isNull();
+        as("laura", get(ACCOUNTS + "/" + account), null).andExpect(jsonPath("$.total").value(3000));
     }
 
     @Test

@@ -110,7 +110,7 @@ class ItemCancellationServiceTest {
 
     @ParameterizedTest
     @EnumSource(value = ItemStatus.class, names = { "IN_PREPARATION", "READY" })
-    @DisplayName("S14 FA-02 el mesero con un plato que ya salió de PENDING → 409 REQUIRES_APPROVAL y no cambia nada")
+    @DisplayName("S14 FA-01 el mesero con un plato que ya salió de PENDING → 409 REQUIRES_APPROVAL y no cambia nada")
     void waiterNeedsApproval(ItemStatus status) {
         CommandItem item = item(status);
         assertError(() -> service.cancel(1L, RESPONSIBLE, Role.WAITER), HttpStatus.CONFLICT, "REQUIRES_APPROVAL");
