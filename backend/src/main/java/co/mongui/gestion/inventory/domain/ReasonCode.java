@@ -12,6 +12,7 @@ public enum ReasonCode {
             case ENTRY -> this == PURCHASE || this == OTHER;
             case EXIT -> this == WASTE || this == OTHER;
             case ADJUSTMENT -> this == OTHER;
+            case SALE, SALE_REVERSAL -> this == OTHER;
         };
     }
 }

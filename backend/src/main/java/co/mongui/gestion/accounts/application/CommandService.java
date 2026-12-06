@@ -19,6 +19,7 @@ import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandRepository;
+import co.mongui.gestion.inventory.application.SaleStockService;
 import co.mongui.gestion.menu.domain.Product;
 import co.mongui.gestion.menu.domain.ProductKind;
 import co.mongui.gestion.menu.infrastructure.ProductRepository;
@@ -29,8 +30,9 @@ import co.mongui.gestion.shared.error.BusinessException;
  * (FOR UPDATE): las comandas simultáneas de una cuenta se serializan, las dos son válidas y reciben números de
  * secuencia distintos (CA-12, FA-07). Nombre y precio de cada plato se congelan al enviar (RN-08).
  *
- * <p>La Fase 5 no valida ni descuenta stock: la marca "Agotado" de la carta no bloquea el envío. Por eso no se bloquean
- * productos aquí; cuando la Fase 4B descuente inventario, el orden de bloqueos será cuenta, producto y artículos.
+ * <p>Fase 4B: en la misma transacción se descuenta el inventario de los platos ({@link SaleStockService}); si algún
+ * artículo no alcanza o está inactivo, se rechaza la comanda completa y no queda ni la comanda ni descuento alguno.
+ * Orden de bloqueos: cuenta, productos y artículos (ascendente de id).
  */
 @Service
 public class CommandService {
@@ -55,16 +57,19 @@ public class CommandService {
     private final CommandRepository commands;
     private final CommandItemRepository items;
     private final ProductRepository products;
+    private final SaleStockService stock;
     private final ApplicationEventPublisher events;
     private final RealtimeEvents realtime;
     private final Clock clock;
 
     public CommandService(AccountRepository accounts, CommandRepository commands, CommandItemRepository items,
-            ProductRepository products, ApplicationEventPublisher events, RealtimeEvents realtime, Clock clock) {
+            ProductRepository products, SaleStockService stock, ApplicationEventPublisher events,
+            RealtimeEvents realtime, Clock clock) {
         this.accounts = accounts;
         this.commands = commands;
         this.items = items;
         this.products = products;
+        this.stock = stock;
         this.events = events;
         this.realtime = realtime;
         this.clock = clock;
@@ -74,7 +79,8 @@ public class CommandService {
      * Envía una comanda a la cuenta.
      *
      * @throws BusinessException 404 cuenta o producto inexistente; 403 {@code NOT_RESPONSIBLE}; 409
-     *     {@code ACCOUNT_NOT_OPEN}; 400 {@code NOTE_TOO_LONG}; 422 producto fuera de la carta
+     *     {@code ACCOUNT_NOT_OPEN}; 400 {@code NOTE_TOO_LONG}; 422 producto fuera de la carta; 409 {@code INSUFFICIENT_STOCK} o
+     *     {@code ITEM_INACTIVE} (inventario)
      */
     @Transactional
     public Sent send(long accountId, long userId, String idempotencyKey, List<Line> lines) {
@@ -103,6 +109,8 @@ public class CommandService {
                     product.getPrice(), line.quantity(), notes.get(i), product.getKind() == ProductKind.DISH, now));
         }
         List<CommandItem> saved = items.saveAllAndFlush(created);
+        stock.deduct(saved.stream().map(i -> new SaleStockService.Sale(i.getId(), i.getProductId(), i.getQuantity())).toList(),
+                userId, now);
         account.registerCommand();
 
         events.publishEvent(new CommandSentEvent(command.getId(), accountId, saved.stream()

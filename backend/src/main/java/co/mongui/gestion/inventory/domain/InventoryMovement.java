@@ -54,6 +54,10 @@ public class InventoryMovement {
     @Column(name = "input_label", length = 80, updatable = false)
     private String inputLabel;
 
+    /** Plato de comanda que originó una venta o su reposición (4B); nulo en los movimientos manuales. */
+    @Column(name = "command_item_id", updatable = false)
+    private Long commandItemId;
+
     @Column(name = "user_id", nullable = false, updatable = false)
     private long userId;
 
@@ -76,6 +80,15 @@ public class InventoryMovement {
         this.inputLabel = inputLabel;
         this.userId = userId;
         this.createdAt = createdAt;
+    }
+
+    /** Movimiento automático ligado a un plato (SALE o SALE_REVERSAL). */
+    public static InventoryMovement forCommandItem(InventoryItem item, MovementType type, long quantityChange,
+            long quantityAfter, String reason, long commandItemId, long userId, Instant createdAt) {
+        InventoryMovement movement = new InventoryMovement(item, type, quantityChange, quantityAfter, ReasonCode.OTHER,
+                reason, null, null, userId, createdAt);
+        movement.commandItemId = commandItemId;
+        return movement;
     }
 
     public Long getId() {
@@ -112,6 +125,10 @@ public class InventoryMovement {
 
     public String getInputLabel() {
         return inputLabel;
+    }
+
+    public Long getCommandItemId() {
+        return commandItemId;
     }
 
     public long getUserId() {

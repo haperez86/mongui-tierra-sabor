@@ -1,10 +1,15 @@
-/** Manual movement types. Sales discounts (SALE) arrive with the orders phase and do not exist yet. */
+/** Manual movement types (the ones the form can send). */
 export type MovementType = 'ENTRY' | 'EXIT' | 'ADJUSTMENT';
 
-export const MOVEMENT_LABELS: Record<MovementType, string> = {
+/** Types that appear in the history: the manual ones plus the automatic sale discount and its reversal (4B). */
+export type HistoryMovementType = MovementType | 'SALE' | 'SALE_REVERSAL';
+
+export const MOVEMENT_LABELS: Record<HistoryMovementType, string> = {
   ENTRY: 'Entrada',
   EXIT: 'Salida',
   ADJUSTMENT: 'Ajuste',
+  SALE: 'Venta',
+  SALE_REVERSAL: 'Reposición por cancelación',
 };
 
 export type ItemType = 'BEVERAGE' | 'INGREDIENT' | 'SUPPLY' | 'OTHER';
@@ -169,8 +174,8 @@ export interface Movement {
   readonly id: number;
   readonly itemId: number;
   readonly itemName: string;
-  readonly type: MovementType;
-  /** Signed: entry +, exit -, adjustment = count - previous stock. */
+  readonly type: HistoryMovementType;
+  /** Signed: entry +, exit -, adjustment = count - previous stock, sale -, sale reversal +. */
   readonly quantityChange: number;
   readonly quantityAfter: number;
   readonly reason: string | null;

@@ -28,6 +28,7 @@ import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
+import co.mongui.gestion.inventory.application.SaleStockService;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.users.domain.Role;
 
@@ -43,6 +44,7 @@ class ItemCancellationServiceTest {
     private ApplicationEventPublisher events;
     private RealtimeEvents realtime;
     private ItemAlerts alerts;
+    private SaleStockService stock;
     private Account account;
     private ItemCancellationService service;
 
@@ -53,7 +55,8 @@ class ItemCancellationServiceTest {
         events = mock(ApplicationEventPublisher.class);
         realtime = mock(RealtimeEvents.class);
         alerts = mock(ItemAlerts.class);
-        service = new ItemCancellationService(items, accounts, events, realtime, alerts, Clock.fixed(NOW, ZoneOffset.UTC));
+        stock = mock(SaleStockService.class);
+        service = new ItemCancellationService(items, accounts, events, realtime, alerts, stock, Clock.fixed(NOW, ZoneOffset.UTC));
         account = new Account(3L, 1L, RESPONSIBLE, NOW);
         ReflectionTestUtils.setField(account, "id", 10L);
         when(accounts.lockById(10L)).thenReturn(Optional.of(account));
@@ -90,6 +93,7 @@ class ItemCancellationServiceTest {
         assertThat(item.getStatus()).isEqualTo(expected);
         assertThat(account.getVersion()).isEqualTo(1);
         verify(events, never()).publishEvent(any(Object.class));
+        verify(stock, never()).restore(anyLong(), anyLong(), any());
         verify(realtime, never()).itemCancelled(anyLong(), anyLong(), anyLong());
     }
 
@@ -106,6 +110,7 @@ class ItemCancellationServiceTest {
         verify(events).publishEvent(new ItemCancelledEvent(1L, 7L, 10L));
         verify(realtime).itemCancelled(1L, 3L, RESPONSIBLE);
         verify(alerts).commandProgress(7L, 10L); // T8b E6-6: con el plato fuera, el resumen se reevalúa
+        verify(stock).restore(1L, RESPONSIBLE, NOW); // 4B: repone lo descontado al enviar
     }
 
     @ParameterizedTest
@@ -127,6 +132,12 @@ class ItemCancellationServiceTest {
         assertThat(item.getCancelledBy()).isEqualTo(ADMIN);
         assertThat(account.getVersion()).isEqualTo(2);
         verify(realtime).itemCancelled(1L, 3L, RESPONSIBLE);
+        // 4B (D2): solo un plato PENDING repone; uno ya en preparación o listo usó sus ingredientes
+        if (status == ItemStatus.PENDING) {
+            verify(stock).restore(1L, ADMIN, NOW);
+        } else {
+            verify(stock, never()).restore(anyLong(), anyLong(), any());
+        }
     }
 
     @Test
@@ -136,8 +147,21 @@ class ItemCancellationServiceTest {
         ReflectionTestUtils.setField(direct, "id", 1L);
         when(items.lockById(1L)).thenReturn(Optional.of(direct));
         assertError(() -> service.cancel(1L, RESPONSIBLE, Role.WAITER), HttpStatus.CONFLICT, "REQUIRES_APPROVAL");
+        verify(stock, never()).restore(anyLong(), anyLong(), any());
         service.cancel(1L, ADMIN, Role.ADMIN);
         assertThat(direct.getStatus()).isEqualTo(ItemStatus.CANCELLED);
+        verify(stock).restore(1L, ADMIN, NOW); // 4B: una bebida directa sin entregar repone
+    }
+
+    @Test
+    @DisplayName("4B una bebida directa ya DELIVERED no se cancela ni repone")
+    void deliveredDirectItemIsNotRestored() {
+        CommandItem direct = new CommandItem(7L, 10L, 6L, "Jugo", 3000, 1, null, false, NOW);
+        direct.markDelivered(NOW.minusSeconds(30));
+        ReflectionTestUtils.setField(direct, "id", 1L);
+        when(items.lockById(1L)).thenReturn(Optional.of(direct));
+        assertError(() -> service.cancel(1L, ADMIN, Role.ADMIN), HttpStatus.FORBIDDEN, "TRANSITION_NOT_ALLOWED");
+        verify(stock, never()).restore(anyLong(), anyLong(), any());
     }
 
     @Test

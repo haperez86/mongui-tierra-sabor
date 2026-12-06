@@ -140,6 +140,20 @@ describe('OrderDialog', () => {
     expect(all('[data-testid="cart-line"]')).toHaveLength(1);
   });
 
+  it('shows which ingredient is short and keeps the cart when the inventory is not enough (4B)', async () => {
+    await create();
+    addProduct(0);
+    await settle();
+    $('[data-testid="send-command"]')?.click();
+    http.expectOne(URL).flush(
+      { detail: 'No hay inventario suficiente de «Papa» para «Papas»: faltan 100 g.', code: 'INSUFFICIENT_STOCK', itemName: 'Papa', missing: 100 },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect($('[data-testid="send-error"]')?.textContent).toContain('faltan 100 g');
+    expect(all('[data-testid="cart-line"]')).toHaveLength(1);
+  });
+
   it('does not send while offline and says so (FA-04)', async () => {
     await create();
     addProduct(0);

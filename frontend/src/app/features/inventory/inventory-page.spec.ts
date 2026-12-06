@@ -690,6 +690,25 @@ describe('InventoryPage', () => {
       return { content, page: pageNumber, size: 10, totalElements: content.length, totalPages };
     }
 
+    it('labels the automatic sale discount and its reversal (4B)', async () => {
+      await create();
+      await clickIn('Agua', 'view-history');
+      http.expectOne((r) => r.method === 'GET' && r.url === `${INVENTORY_URL}/movements`).flush(
+        page(
+          [
+            { ...MOVE, id: 9, type: 'SALE_REVERSAL', quantityChange: 2, quantityAfter: 8, reasonCode: 'OTHER', reason: 'Reposición por plato cancelado' },
+            { ...MOVE, id: 8, type: 'SALE', quantityChange: -2, quantityAfter: 6, reasonCode: 'OTHER', reason: 'Venta: Gaseosa' },
+          ],
+          0,
+          1,
+        ),
+      );
+      await settle();
+      fixture.detectChanges();
+      expect(texts('[data-testid="move-type"]')).toEqual(['Reposición por cancelación', 'Venta']);
+      expect(texts('[data-testid="move-change"]')).toEqual(['+2 botella', '-2 botella']);
+    });
+
     it('shows the movements of the article with sign, resulting stock, reason, who and when, and pages through them', async () => {
       await create();
       await clickIn('Agua', 'view-history');

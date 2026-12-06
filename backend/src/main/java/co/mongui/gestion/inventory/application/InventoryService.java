@@ -178,6 +178,9 @@ public class InventoryService {
     @Transactional
     public MovementView move(long itemId, MovementCommand c, long userId) {
         MovementType type = required(c.type(), "Selecciona el tipo de movimiento.");
+        if (type.isSystem()) {
+            throw BusinessException.rule("Los movimientos de venta los registra el sistema, no se crean a mano.");
+        }
         checkFields(type, c);
         ReasonCode reasonCode = required(c.reasonCode(), "Selecciona el motivo del movimiento.");
         if (!reasonCode.allowedFor(type)) {
