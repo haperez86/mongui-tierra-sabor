@@ -47,7 +47,7 @@ class StreamController {
                 // Un id que no es numérico no se puede reenviar: el cliente se pone al día con GET /notifications.
             }
         }
-        return hub.subscribe(userId, role, replay);
+        return hub.subscribe(userId, role, jwt.getExpiresAt(), replay);
     }
 
     private static Role roleOf(Authentication authentication) {

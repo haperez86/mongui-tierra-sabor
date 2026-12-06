@@ -366,6 +366,20 @@ class NotificationIntegrationTest extends RoleApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("M1 al desactivar a un usuario sus canales abiertos se cierran y los de los demás siguen")
+    void deactivatingAUserClosesItsStreams() throws Exception {
+        long pedro = jdbcTemplate.queryForObject("SELECT id FROM app_user WHERE username = 'pedro'", Long.class);
+        openStream("pedro", null);
+        openStream("pedro", null);
+        openStream("laura", null);
+        assertThat(hub.subscriberCount()).isEqualTo(3);
+
+        as("admin", patch("/api/v1/users/" + pedro + "/active"), Map.of("active", false)).andExpect(status().isOk());
+
+        assertThat(hub.subscriberCount()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("S4 el canal exige sesión")
     void streamRequiresAuthentication() throws Exception {
         anonymous(get("/api/v1/stream").accept(MediaType.TEXT_EVENT_STREAM), null).andExpect(status().isUnauthorized());

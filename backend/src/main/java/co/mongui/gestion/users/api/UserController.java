@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.mongui.gestion.notifications.application.StreamHub;
 import co.mongui.gestion.shared.security.CurrentUser;
 import co.mongui.gestion.users.application.UserService;
 import jakarta.validation.Valid;
@@ -25,8 +26,10 @@ import jakarta.validation.Valid;
 class UserController {
 
     private final UserService userService;
+    private final StreamHub streamHub;
 
-    UserController(UserService userService) {
+    UserController(UserService userService, StreamHub streamHub) {
+        this.streamHub = streamHub;
         this.userService = userService;
     }
 
@@ -53,7 +56,12 @@ class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     UserResponse setActive(@PathVariable long id, @Valid @RequestBody UserRequests.Active body,
             @AuthenticationPrincipal Jwt jwt) {
-        return UserResponse.from(userService.setActive(id, body.active(), CurrentUser.id(jwt)));
+        UserResponse response = UserResponse.from(userService.setActive(id, body.active(), CurrentUser.id(jwt)));
+        if (!body.active()) {
+            // La sesión se valida al abrir el canal: al desactivar, sus canales abiertos se cierran (ya confirmado el cambio).
+            streamHub.disconnect(id);
+        }
+        return response;
     }
 
     @PostMapping("/{id}/password")
