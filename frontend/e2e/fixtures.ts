@@ -205,7 +205,77 @@ function accountsSeed() {
   };
 }
 
-export const ROLE_LABEL: Record<Role, string> = {
+export const PAYMENT_METHODS = [
+  { code: 'CASH', name: 'Efectivo', isCash: true },
+  { code: 'NEQUI', name: 'Nequi', isCash: false },
+  { code: 'DAVIPLATA', name: 'Daviplata', isCash: false },
+  { code: 'TRANSFER', name: 'Transferencia', isCash: false },
+  { code: 'CARD', name: 'Tarjeta', isCash: false },
+];
+
+export interface ApiPayableAccount {
+  id: number;
+  ticketNumber: number;
+  tableId: number;
+  tableNumber: number;
+  status: 'PAYMENT_REQUESTED' | 'CLOSED';
+  waiterId: number;
+  waiterName: string;
+  openedAt: string;
+  version: number;
+  total: number;
+  table: { id: number; number: number };
+  commands: { id: number; sequence: number; sentAt: string; items: ApiAccountItem[] }[];
+  /** The next payment answers STALE_ACCOUNT once (and the account then has a new version and total). */
+  staleOnce?: boolean;
+}
+
+/**
+ * Accounts waiting for the cashier: 201 (table 9) is clean and totals 45000 (one cancelled dish excluded);
+ * 202 has a dish still READY (UNDELIVERED_ITEMS); 203 changes once before the payment (STALE_ACCOUNT).
+ */
+function paymentsSeed() {
+  const make = (id: number, tableNumber: number, waiterName: string, items: ApiAccountItem[], total: number, staleOnce = false): ApiPayableAccount => ({
+    id,
+    ticketNumber: id - 150,
+    tableId: tableNumber,
+    tableNumber,
+    status: 'PAYMENT_REQUESTED',
+    waiterId: 2,
+    waiterName,
+    openedAt: '2026-12-02T18:00:00Z',
+    version: 3,
+    total,
+    table: { id: tableNumber, number: tableNumber },
+    commands: [{ id: id * 10, sequence: 1, sentAt: '2026-12-02T18:05:00Z', items }],
+    staleOnce,
+  });
+  const details = new Map<number, ApiPayableAccount>([
+    [201, make(201, 9, 'María Fernanda Rodríguez de la Hoz Villamizar', [
+      { id: 301, product: 'Sandwichdepollodesmechadoconaguacatetocinetacrocante y queso', quantity: 1, unitPrice: 36000, note: null, status: 'DELIVERED' },
+      { id: 302, product: 'Café de origen', quantity: 1, unitPrice: 9000, note: null, status: 'DELIVERED' },
+      { id: 303, product: 'Postre viejo', quantity: 1, unitPrice: 5000, note: null, status: 'CANCELLED' },
+    ], 45000)],
+    [202, make(202, 10, 'Laura Gómez', [
+      { id: 311, product: 'Sancocho de gallina', quantity: 1, unitPrice: 27000, note: null, status: 'READY' },
+    ], 27000)],
+    [203, make(203, 11, 'Laura Gómez', [
+      { id: 321, product: 'Trucha', quantity: 2, unitPrice: 20000, note: null, status: 'DELIVERED' },
+    ], 40000, true)],
+  ]);
+  return {
+    details,
+    /** Every payment the mock received (key and body), for assertions. */
+    requests: [] as { key: string; body: unknown }[],
+    pending() {
+      return Array.from(details.values())
+        .filter((d) => d.status === 'PAYMENT_REQUESTED')
+        .map(({ table: _table, commands: _commands, staleOnce: _staleOnce, ...account }) => account);
+    },
+  };
+}
+
+export const ROLE_LABEL:Record<Role, string> = {
   ADMIN: 'Administrador',
   CASHIER: 'Cajero',
   WAITER: 'Mesero',
@@ -237,6 +307,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
   const acc = accountsSeed();
+  const pay = paymentsSeed();
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -479,7 +550,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
     if (path.endsWith('/waiter/ready-items') && method === 'GET') {
       return json(200, acc.readyItems());
     }
-    if (path.endsWith('/accounts') && method === 'GET') {
+    if (path.endsWith('/accounts') && method === 'GET' && !(role === 'CASHIER' && url.searchParams.has('status'))) {
       return json(200, acc.accounts);
     }
     if (path.endsWith('/accounts') && method === 'POST') {
@@ -488,6 +559,47 @@ export async function mockApi(page: Page, role: Role = 'ADMIN'): Promise<void> {
       acc.accounts.push(created);
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
+    }
+    // ---- cashier: accounts to collect and the payment (CASHIER only, like the backend)
+    if (path.endsWith('/payment-methods') && method === 'GET') {
+      return role === 'CASHIER' || role === 'ADMIN' ? json(200, PAYMENT_METHODS) : json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+    }
+    if (role === 'CASHIER' && path.endsWith('/accounts') && method === 'GET' && url.searchParams.get('status') === 'PAYMENT_REQUESTED') {
+      return json(200, pay.pending());
+    }
+    const payRoute = path.match(/\/accounts\/(\d+)(\/payment)?$/);
+    if (payRoute && pay.details.has(Number(payRoute[1]))) {
+      const detail = pay.details.get(Number(payRoute[1])) as ApiPayableAccount;
+      if (!payRoute[2] && method === 'GET') return json(200, detail);
+      if (payRoute[2] && method === 'POST') {
+        if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+        if (!request.headers()['idempotency-key']) return json(400, { status: 400, detail: 'Falta la clave de idempotencia.' });
+        const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number }[] };
+        pay.requests.push({ key: request.headers()['idempotency-key'], body });
+        const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
+        if (detail.status === 'CLOSED') return problem(409, 'ACCOUNT_NOT_OPEN', 'La cuenta ya está cerrada.');
+        if (detail.staleOnce) {
+          // Someone changed the account after the cashier loaded it: the next GET returns the new version and total.
+          detail.staleOnce = false;
+          detail.version += 1;
+          detail.total += 5000;
+          return problem(409, 'STALE_ACCOUNT', 'La cuenta cambió.');
+        }
+        if (body.expectedVersion !== detail.version) return problem(409, 'STALE_ACCOUNT', 'La cuenta cambió.');
+        if (detail.commands.some((c) => c.items.some((i) => i.status !== 'DELIVERED' && i.status !== 'CANCELLED'))) {
+          return problem(409, 'UNDELIVERED_ITEMS', 'Hay platos sin entregar.');
+        }
+        if (body.lines.reduce((sum, l) => sum + l.amount, 0) !== detail.total) return problem(409, 'PAYMENT_MISMATCH', 'Los pagos no suman el total.');
+        detail.status = 'CLOSED';
+        return json(201, {
+          paymentId: 55,
+          account: { id: detail.id, status: 'CLOSED' },
+          table: { id: detail.table.id, status: 'FREE' },
+          total: detail.total,
+          lines: body.lines,
+          paidAt: '2026-12-06T15:00:00Z',
+        });
+      }
     }
     const accountRoute = path.match(/\/accounts\/(\d+)(?:\/(request-close|reopen|commands))?$/);
     if (accountRoute) {

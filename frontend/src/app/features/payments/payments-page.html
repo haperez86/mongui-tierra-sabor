@@ -1,0 +1,145 @@
+@if (paid(); as p) {
+  <section class="card result" data-testid="payment-result" aria-live="polite">
+    <p class="eyebrow">Cobro registrado</p>
+    <h1>Cuenta cerrada</h1>
+    <p>La mesa {{ p.tableNumber }} quedó libre.</p>
+    <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
+    <ul class="result-lines">
+      @for (l of p.result.lines; track l.method) {
+        <li data-testid="result-line"><span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b></li>
+      }
+    </ul>
+    <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
+  </section>
+} @else if (account(); as a) {
+  <button type="button" class="btn small back" data-testid="back-to-list" [disabled]="sending()" (click)="back()">← Cuentas por cobrar</button>
+
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Ticket {{ a.ticketNumber }} · {{ a.waiterName }}</p>
+      <h1>Mesa {{ a.table.number }}</h1>
+    </div>
+    <span class="pill busy">{{ statusLabels[a.status] }}</span>
+  </header>
+
+  @if (a.commands.length === 0) {
+    <p class="muted" data-testid="no-commands">Esta cuenta no tiene comandas.</p>
+  }
+  @for (c of a.commands; track c.id) {
+    <section class="card command" data-testid="pay-command">
+      <h2 class="section-title">Comanda {{ c.sequence }}</h2>
+      <ul class="items">
+        @for (i of c.items; track i.id) {
+          <li class="item" data-testid="pay-item" [class.cancelled]="i.status === 'CANCELLED'">
+            <b class="item-name">{{ i.product }} ×{{ i.quantity }}</b>
+            <span class="pill" [class.danger]="i.status === 'CANCELLED'" [class.busy]="i.status !== 'DELIVERED' && i.status !== 'CANCELLED'">{{ itemLabels[i.status] }}</span>
+            <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <p class="grand-total">Total a cobrar <b data-testid="pay-total">{{ money(a.total) }}</b></p>
+
+  @if (undelivered()) {
+    <p class="warning" role="status" data-testid="undelivered-warning">
+      Hay platos que aún no se han entregado. El cobro será rechazado hasta que se entreguen todos.
+    </p>
+  }
+
+  @if (free()) {
+    <p class="muted">La cuenta no tiene valor a cobrar: se cierra sin registrar pagos.</p>
+  } @else {
+    <section class="card pay-form" aria-label="Pago">
+      <h2 class="section-title">Pago</h2>
+      <ul class="pay-lines">
+        @for (l of lines(); track l.lid; let n = $index) {
+          <li class="pay-line" data-testid="pay-line">
+            <div class="field">
+              <label [for]="'method-' + l.lid">Medio de pago</label>
+              <select [id]="'method-' + l.lid" data-testid="line-method" [disabled]="sending()" (change)="setMethod(l.lid, inputOf($event))">
+                @for (m of methods(); track m.code) {
+                  <option [value]="m.code" [selected]="m.code === l.method">{{ m.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'amount-' + l.lid">Monto</label>
+              <input
+                [id]="'amount-' + l.lid"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                data-testid="line-amount"
+                [disabled]="sending()"
+                [attr.aria-invalid]="amounts()[n] === null"
+                [value]="l.amount"
+                (input)="setAmount(l.lid, inputOf($event))"
+              />
+            </div>
+            <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
+          </li>
+        }
+      </ul>
+      <button type="button" class="btn small" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
+        {{ lines().length === 0 ? 'Agregar medio de pago' : 'Agregar otro medio' }}
+      </button>
+
+      <p class="sums" aria-live="polite">
+        <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
+        @if (lines().length > 0) {
+          <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
+            @if (difference() > 0) {
+              Faltan {{ money(difference()) }}
+            } @else if (difference() < 0) {
+              Sobran {{ money(-difference()) }}
+            } @else {
+              Cuadra con el total
+            }
+          </span>
+        }
+      </p>
+    </section>
+  }
+
+  @if (error()) {
+    <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
+  }
+
+  <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit()" (click)="submit()">
+    {{ sending() ? 'Registrando…' : 'Confirmar cobro y cerrar cuenta' }}
+  </button>
+} @else {
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Cajero</p>
+      <h1>Cobros</h1>
+    </div>
+    <button type="button" class="btn small" data-testid="refresh" (click)="refresh()">Actualizar</button>
+  </header>
+
+  @if (notice()) {
+    <p class="warning" role="status" data-testid="pending-notice">{{ notice() }}</p>
+  }
+
+  @if (listError()) {
+    <p class="form-error" role="alert" data-testid="pending-error">{{ listError() }}</p>
+  } @else if (loading() && pending().length === 0) {
+    <p class="muted">Cargando cuentas por cobrar…</p>
+  } @else if (pending().length === 0) {
+    <p class="muted" data-testid="pending-empty">No hay cuentas por cobrar. Cuando un mesero solicite el cierre, aparecerá aquí.</p>
+  } @else {
+    <ul class="list">
+      @for (a of pending(); track a.id) {
+        <li>
+          <button type="button" class="card account" data-testid="pending-row" [disabled]="opening()" (click)="open(a.id)">
+            <b>Mesa {{ a.tableNumber }}</b>
+            <span class="muted">{{ a.waiterName }} · Ticket {{ a.ticketNumber }}</span>
+            <span class="total">{{ money(a.total) }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+}

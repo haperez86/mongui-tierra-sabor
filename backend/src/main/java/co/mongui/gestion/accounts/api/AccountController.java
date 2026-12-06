@@ -42,7 +42,7 @@ class AccountController {
         return AccountResponse.from(accounts.open(body.tableId(), CurrentUser.id(jwt)));
     }
 
-    /** Solicita el cierre (cobro en una fase posterior): la cuenta deja de admitir comandas. Solo el responsable. */
+    /** Solicita el cierre: la cuenta deja de admitir comandas y queda por cobrar (el cajero cobra en {@code /payment}). */
     @PostMapping("/{id}/request-close")
     @PreAuthorize("hasRole('WAITER')")
     AccountResponse requestClose(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {

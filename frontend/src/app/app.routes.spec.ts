@@ -22,4 +22,9 @@ describe('routes', () => {
     expect(child('inventario')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('mesas/hoja-qr')?.data?.['roles']).toEqual(['ADMIN']);
   });
+
+  it('/cobros is for the CASHIER only (ADMIN, WAITER and KITCHEN cannot reach it) and has its title', () => {
+    expect(child('cobros')?.data?.['roles']).toEqual(['CASHIER']);
+    expect(child('cobros')?.title).toBe('Cobros · Monguí');
+  });
 });

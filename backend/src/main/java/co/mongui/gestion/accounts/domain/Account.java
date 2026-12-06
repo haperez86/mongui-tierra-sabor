@@ -120,6 +120,20 @@ public class Account {
         version++;
     }
 
+    /**
+     * {@code PAYMENT_REQUESTED → CLOSED}: el cobro cerró la cuenta. Fija {@code closedAt} (el CHECK de la base exige
+     * que {@code CLOSED} y {@code closed_at} vayan juntos) y sube la versión. La mesa queda libre porque la ocupación
+     * se calcula con las cuentas no cerradas.
+     */
+    public void close(Instant now) {
+        if (status != AccountStatus.PAYMENT_REQUESTED) {
+            throw new IllegalStateException("Solo una cuenta PAYMENT_REQUESTED se cierra: " + status);
+        }
+        status = AccountStatus.CLOSED;
+        closedAt = now;
+        version++;
+    }
+
     /** {@code PAYMENT_REQUESTED → OPEN}: vuelve a admitir comandas; sube la versión. */
     public void reopen() {
         if (status != AccountStatus.PAYMENT_REQUESTED) {

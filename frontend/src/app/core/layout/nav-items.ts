@@ -25,6 +25,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['ADMIN', 'WAITER', 'CASHIER'] },
   { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['WAITER'] },
   { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], readyBadge: true },
+  { path: 'cobros', label: 'Cobros', icon: 'cuenta', roles: ['CASHIER'] },
   { path: 'cocina', label: 'Cocina', icon: 'cuenta', roles: ['ADMIN', 'KITCHEN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },

@@ -48,7 +48,7 @@ Un error sin código (por ejemplo, un `404` de recurso inexistente o un `400` de
 
 ## 3. Cuentas
 
-> Las secciones 3, 4 y 7 son el contrato de la Fase 5 (cuentas, comandas, cocina y alerta al mesero), formalizada en `odd/tasks/fase-5-cuentas-comandas-cocina.md`. La fase no incluye cobro ni historial de cocina (`GET /kitchen/history`), ni los eventos `account.payment-requested`, `account.closed` y `table.changed` (E3-4, fuera de la Fase 5).
+> Las secciones 3, 4 y 7 son el contrato de la Fase 5 (cuentas, comandas, cocina y alerta al mesero), formalizada en `odd/tasks/fase-5-cuentas-comandas-cocina.md`. La fase no incluye cobro (E7 mínimo, en §5) ni historial de cocina (`GET /kitchen/history`), ni los eventos `account.payment-requested`, `account.closed` y `table.changed` (E3-4, fuera de la Fase 5).
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
@@ -188,17 +188,22 @@ Tabla de transiciones válidas:
 | `POST /cash-sessions/current/count` | CASHIER | Arqueo `{ "counted_cash": 183000 }` |
 | `GET /cash-sessions?from=&to=` | CASHIER, ADMIN | Historial |
 
-`POST /accounts/acc_1041/payment` — `Idempotency-Key` obligatoria
+**E7 mínimo (E7-1 a E7-4), implementado** (`odd/tasks/e7-pagos-y-cierre-minimo.md`, L4 y L5; validado solo con pruebas unitarias y API simulada, **no** contra una base de datos real). Difiere del borrador original en lo siguiente: JSON en camelCase y ids numéricos (como el resto de la API implementada); sin `confirm_undelivered` ni `receipt` (E7-5 y E7-6, fuera); sin `CASH_CLOSED` (cobra sin caja abierta hasta E8); `GET /payment-methods` de solo lectura, para CASHIER y ADMIN, sin `POST`/`PATCH` (E7-7, fuera); no se emiten `account.payment-requested` ni `account.closed`.
+
+`POST /api/v1/accounts/{id}/payment` — solo CASHIER, `Idempotency-Key` obligatoria; solo desde `PAYMENT_REQUESTED`
 ```json
-{ "expected_version": 4, "confirm_undelivered": false,
+{ "expectedVersion": 4,
   "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000 } ] }
 ```
-→ `201`
+→ `201` (réplica con la misma clave y cuerpo: `200` con `Idempotency-Replayed: true`)
 ```json
-{ "payment_id": "pay_55", "account": { "id": "acc_1041", "status": "CLOSED" }, "table": { "id": "tbl_4", "status": "FREE" },
-  "total": 45000, "receipt": { "number": "R-1041", "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000 } ] } }
+{ "paymentId": 55, "account": { "id": 1041, "status": "CLOSED" }, "table": { "id": 4, "status": "FREE" },
+  "total": 45000, "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000 } ],
+  "paidAt": "2026-12-06T15:00:00Z" }
 ```
-Errores: `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar), `409 ACCOUNT_NOT_OPEN` (ya cerrada), `409 PAYMENT_MISMATCH` (Σ ≠ total), `409 UNDELIVERED_ITEMS` (si `confirm_undelivered=false` y hay platos sin entregar; RP-06), `403 CASH_CLOSED`.
+Orden de validación, con la cuenta bloqueada: estado, `version`, platos sin entregar, líneas y suma. Errores: `404` cuenta inexistente; `409 ACCOUNT_NOT_OPEN` (ya cerrada); `409 CLOSE_NOT_REQUESTED` (cuenta `OPEN`: el mesero aún no solicitó el cierre); `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar); `409 UNDELIVERED_ITEMS` (algún plato `PENDING`, `IN_PREPARATION` o `READY`; sin confirmación posible); `400` (monto menor que 1 o medio repetido); `422 PAYMENT_METHOD_INVALID` (medio inexistente o inactivo); `409 PAYMENT_MISMATCH` (Σ ≠ total; con total 0 la cuenta se cierra con `lines` vacío); `403` (otro rol).
+
+`GET /api/v1/payment-methods` → `200`: `[{ "code": "CASH", "name": "Efectivo", "isCash": true }]`, solo medios activos, en orden de presentación.
 
 `POST …/count` → `200`
 ```json

@@ -26,6 +26,21 @@ class AccountTest {
     }
 
     @Test
+    @DisplayName("E7 cerrar la cuenta solo se puede desde PAYMENT_REQUESTED: fija closedAt y sube la versión")
+    void close() {
+        Account account = open();
+        assertThatThrownBy(() -> account.close(Instant.parse("2026-12-06T15:00:00Z"))).isInstanceOf(IllegalStateException.class);
+        assertThat(account.getClosedAt()).isNull();
+        account.requestClose();
+        account.close(Instant.parse("2026-12-06T15:00:00Z"));
+        assertThat(account.getStatus()).isEqualTo(AccountStatus.CLOSED);
+        assertThat(account.getClosedAt()).isEqualTo(Instant.parse("2026-12-06T15:00:00Z"));
+        assertThat(account.getVersion()).isEqualTo(3);
+        assertThatThrownBy(() -> account.close(Instant.now())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(account::reopen).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("S3 registrar una comanda sube la versión y solo una cuenta OPEN la admite")
     void registerCommand() {
         Account account = open();
