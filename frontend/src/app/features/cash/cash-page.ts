@@ -1,13 +1,12 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { Dialog } from '../../shared/dialog/dialog';
+import { RouterLink } from '@angular/router';
 import { problemCode } from '../../shared/forms/problem-code';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
-import { CashCount } from './cash-count';
+import { CashSummary } from './cash-summary';
 import {
   CASH_ERROR_MESSAGES,
-  CASH_RESULT_LABELS,
   CashMovementType,
   CashSession,
   REASON_MAX,
@@ -25,10 +24,10 @@ export function parsePesos(raw: string): number | null {
   return /^\d{1,12}$/.test(text) ? Number(text) : null;
 }
 
-/** "Caja y Arqueo" (cashier): open the register, record cash movements, count by denomination and close. */
+/** "Caja" (admin): open the register with its base and record the cash movements of the shift. The count and the close are in Arqueo. */
 @Component({
   selector: 'app-cash-page',
-  imports: [CopCurrencyPipe, CashCount, Dialog],
+  imports: [CopCurrencyPipe, CashSummary, RouterLink],
   templateUrl: './cash-page.html',
   styleUrl: './cash-page.scss',
 })
@@ -40,9 +39,6 @@ export class CashPage implements OnInit {
   protected readonly loadError = signal('');
   /** The open session; `null` means the register is closed. */
   protected readonly session = signal<CashSession | null>(null);
-  /** Summary of the session that was just closed (until a new one is opened). */
-  protected readonly closed = signal<CashSession | null>(null);
-  protected readonly resultLabels = CASH_RESULT_LABELS;
   protected readonly reasonMax = REASON_MAX;
   protected readonly money = formatCop;
 
@@ -68,15 +64,6 @@ export class CashPage implements OnInit {
     const reason = this.movementReason().trim();
     if (!reason) return MOVEMENT_REASON_REQUIRED;
     return reason.length > REASON_MAX ? `Máximo ${REASON_MAX} caracteres.` : '';
-  });
-
-  // Closing
-  protected readonly confirming = signal(false);
-  protected readonly closing = signal(false);
-  protected readonly closeError = signal('');
-  protected readonly canClose = computed(() => {
-    const s = this.session();
-    return !!s && s.countedCash !== null && !s.countStale;
   });
 
   ngOnInit(): void {
@@ -115,7 +102,6 @@ export class CashPage implements OnInit {
     this.openError.set('');
     try {
       this.session.set(await this.#service.open(amount));
-      this.closed.set(null);
       this.openingText.set('');
       this.#toast.success('Caja abierta.');
     } catch (e) {
@@ -151,33 +137,4 @@ export class CashPage implements OnInit {
     }
   }
 
-  protected onCountSaved(session: CashSession): void {
-    this.session.set(session);
-  }
-
-  protected askClose(): void {
-    if (!this.canClose()) return;
-    this.closeError.set('');
-    this.confirming.set(true);
-  }
-
-  protected async confirmClose(): Promise<void> {
-    if (this.closing()) return;
-    this.closing.set(true);
-    try {
-      const result = await this.#service.close();
-      this.confirming.set(false);
-      this.closed.set(result);
-      this.session.set(null);
-      this.#toast.success('Caja cerrada.');
-    } catch (e) {
-      const code = problemCode(e);
-      this.confirming.set(false);
-      this.closeError.set((code && CASH_ERROR_MESSAGES[code]) || problemMessage(e, 'No se pudo cerrar la caja.'));
-      // The session changed under the cashier (or is gone): show its current state.
-      await this.load();
-    } finally {
-      this.closing.set(false);
-    }
-  }
 }

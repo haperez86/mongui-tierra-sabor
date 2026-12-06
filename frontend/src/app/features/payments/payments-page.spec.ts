@@ -304,11 +304,12 @@ describe('PaymentsPage', () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it('CASH_CLOSED says to open the register, links to /caja and keeps the account untouched', async () => {
+  it('CASH_CLOSED asks the administrator to open the register, offers no link to /caja and keeps the account untouched', async () => {
     await failWith(403, 'CASH_CLOSED');
-    expect(text('[data-testid="pay-error"]')).toBe('No hay caja abierta: abre la caja para cobrar.');
-    expect(PAYMENT_ERROR_MESSAGES['CASH_CLOSED']).toBe('No hay caja abierta: abre la caja para cobrar.');
-    expect($('[data-testid="open-cash-link"]')?.getAttribute('href')).toBe('/caja');
+    expect(text('[data-testid="pay-error"]')).toBe('No hay caja abierta: pide al administrador que la abra para poder cobrar.');
+    expect(PAYMENT_ERROR_MESSAGES['CASH_CLOSED']).toBe('No hay caja abierta: pide al administrador que la abra para poder cobrar.');
+    expect($('[data-testid="open-cash-link"]')).toBeNull();
+    expect(root.querySelector('a[href="/caja"]')).toBeNull();
     expect($('[data-testid="pay-item"]')).not.toBeNull();
     expect(submit().disabled).toBe(false);
     expect($('[data-testid="payment-result"]')).toBeNull();

@@ -30,8 +30,17 @@ describe('routes', () => {
     expect(child('cobros')?.title).toBe('Cobros · Monguí');
   });
 
-  it('/caja is for the CASHIER only (ADMIN, WAITER and KITCHEN cannot reach it) and has its title', () => {
-    expect(child('caja')?.data?.['roles']).toEqual(['CASHIER']);
+  it('/caja and /arqueo are for the ADMIN only (the cashier, the waiter and the kitchen cannot reach them) and have their titles', () => {
+    expect(child('caja')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('caja')?.title).toBe('Caja · Monguí');
+    expect(child('arqueo')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('arqueo')?.title).toBe('Arqueo de caja · Monguí');
+  });
+
+  it('the cash register is not under any cashier route; /cobros stays the cashier only', () => {
+    for (const path of ['caja', 'arqueo']) {
+      expect(child(path)?.data?.['roles']).not.toContain('CASHIER');
+    }
+    expect(child('cobros')?.data?.['roles']).toEqual(['CASHIER']);
   });
 });

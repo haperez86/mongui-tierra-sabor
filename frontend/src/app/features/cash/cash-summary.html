@@ -1,0 +1,25 @@
+<section class="card summary" aria-label="Resumen de caja">
+  <p class="muted">Abierta por {{ session().openedBy }}</p>
+  <dl class="figures">
+    <div>
+      <dt>Base inicial</dt>
+      <dd data-testid="sum-opening">{{ session().openingAmount | cop }}</dd>
+    </div>
+    <div>
+      <dt>Ventas en efectivo</dt>
+      <dd data-testid="sum-sales">{{ session().cashSales | cop }}</dd>
+    </div>
+    <div>
+      <dt>Entradas</dt>
+      <dd data-testid="sum-in">{{ session().cashIn | cop }}</dd>
+    </div>
+    <div>
+      <dt>Salidas</dt>
+      <dd data-testid="sum-out">{{ session().cashOut | cop }}</dd>
+    </div>
+    <div class="expected">
+      <dt>Efectivo esperado</dt>
+      <dd data-testid="sum-expected">{{ session().expectedCash | cop }}</dd>
+    </div>
+  </dl>
+</section>

@@ -36,7 +36,7 @@ export const ROLE_HOMES: Record<Role, RoleHome> = {
       { label: 'Menú y categorías' },
       { label: 'Mesas y códigos QR' },
       { label: 'Inventario' },
-      { label: 'Caja e informes' },
+      { label: 'Informes' },
     ],
     operations: [
       { id: 'mesas', title: 'Administrar mesas y códigos QR', description: 'Crea mesas, imprime sus códigos QR y gestiona su PIN.', path: '/mesas' },
@@ -44,9 +44,9 @@ export const ROLE_HOMES: Record<Role, RoleHome> = {
     ],
   },
   CASHIER: {
-    title: 'Caja y cobros',
-    lead: 'Aquí verás las cuentas por cobrar y registrarás los pagos.',
-    modules: [{ label: 'Cuentas por cobrar' }, { label: 'Registro de pagos' }, { label: 'Caja y arqueo' }],
+    title: 'Cobros',
+    lead: 'Aquí verás las cuentas por cobrar y registrarás los pagos. La caja la abre el administrador.',
+    modules: [{ label: 'Cuentas por cobrar' }, { label: 'Registro de pagos' }],
   },
   WAITER: {
     title: 'Mesas y pedidos',

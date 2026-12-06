@@ -39,12 +39,12 @@ flowchart TD
   A1 --> A5[Mesas]
   A5 --> A6[Generar / consultar / regenerar QR]
   A1 --> A7[Medios de pago]
-  A1 --> A8[Caja, arqueos e historial - consulta]
+  A1 --> A8[Caja: abrir, movimientos, arqueo y cierre]
   A1 --> A9[Reportes]
   A3 -->|marca producto DISH o DIRECT, track_stock| A4
 ```
 
-**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, consulta de caja, cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
+**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, administración de la caja (abrir con base inicial, ingresos y egresos, arqueo y cierre; el historial llega en la Fase 7C), cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
 **No puede:** abrir cuentas, marcar estados de cocina, cobrar.
 
 ## 3. Mesero
@@ -96,10 +96,7 @@ En el tablero solo se ven `Creada` y `Recibida` con el nombre del mesero respons
 
 ```mermaid
 flowchart TD
-  C0([Login CASHIER]) --> C1{Caja abierta?}
-  C1 -- No --> C2[Abrir caja con monto inicial]
-  C1 -- Sí --> C3[Cuentas pendientes]
-  C2 --> C3
+  C0([Login CASHIER]) --> C3[Cuentas pendientes]
   C3 --> C4[Detalle: platos, estados, total, version]
   C4 --> C5{Hay platos sin entregar?}
   C5 -- Sí --> C6[Advertencia + confirmación explícita - RP-06]
@@ -107,13 +104,11 @@ flowchart TD
   C6 --> C7
   C7 -->|Σ pagos = total y expected_version vigente| C8[Pago + comprobante + CLOSED + mesa libre]
   C7 -->|cuenta cambió| C7E[409 STALE_ACCOUNT: recargar detalle]
-  C1 --> C9[Movimientos de caja]
-  C1 --> C10[Arqueo: esperado vs contado vs diferencia]
-  C1 --> C11[Historial]
+  C7 -->|sin caja abierta| C7C[403 CASH_CLOSED: pedir al administrador que abra la caja]
 ```
 
-**Puede:** ver cuentas, cobrar, caja, movimientos, arqueo, historial.
-**No puede:** crear comandas, cambiar estados de platos, configurar medios de pago.
+**Puede:** ver cuentas por cobrar y su detalle, consultar los medios de pago y registrar cobros (siempre que el administrador haya abierto la caja).
+**No puede:** abrir, operar, arquear ni cerrar la caja, ni consultar su historial (`403` en todos los endpoints de caja); crear comandas, cambiar estados de platos, configurar medios de pago.
 
 ## 6. Flujo de la alerta cocina → mesero (resumen)
 

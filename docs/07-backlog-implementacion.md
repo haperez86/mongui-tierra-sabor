@@ -100,10 +100,10 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 ## E8 — Caja y arqueo
 | HU | Historia | Criterios | Prio |
 |---|---|---|---|
-| E8-1 | Cajero abre caja *(RP-11)* | Una abierta a la vez; cobro exige caja abierta (`CASH_CLOSED`) | P1 |
-| E8-2 | Movimientos de caja | Ingreso/egreso con concepto | P1 |
-| E8-3 | Arqueo | CA-17 | P1 |
-| E8-4 | Historial de caja (cajero y admin) | Filtros por fecha | P1 |
+| E8-1 | Administrador abre caja *(RP-11; antes del cajero, Fase 7B)* | Una abierta a la vez; cobro exige caja abierta (`CASH_CLOSED`) | P1 |
+| E8-2 | Movimientos de caja (administrador) | Ingreso/egreso con concepto | P1 |
+| E8-3 | Arqueo y cierre (administrador, `/arqueo`) | CA-17; `COUNT_REQUIRED`, `COUNT_STALE` | P1 |
+| E8-4 | Historial de caja (solo administrador) | Filtros por fecha. **Pendiente: Fase 7C** | P1 |
 
 ## E9 — Reportes e impresión
 | HU | Historia | Criterios | Prio |

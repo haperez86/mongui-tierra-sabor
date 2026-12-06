@@ -287,7 +287,7 @@ interface MockCashMovement {
 }
 
 /**
- * Stateful mock of the cashier's register (`/cash-sessions`): open -> movement -> count -> close, with the same
+ * Stateful mock of the register (the administrator's) (`/cash-sessions`): open -> movement -> count -> close, with the same
  * rules as the backend (expected cash, OUT above expected, COUNT_REQUIRED, COUNT_STALE). `payCash` is the hook
  * the payment mock uses: a payment needs an open session (CASH_CLOSED otherwise) and cash lines raise the sales.
  */
@@ -373,14 +373,15 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean } = {}): Promise<MockCash> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
   const acc = accountsSeed();
   const pay = paymentsSeed();
-  const cash = cashSeed(options.cashOpen ?? true);
+  // `options.cash` shares one register between several sessions of the same test (the admin opens it, the cashier pays).
+  const cash = options.cash ?? cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -633,11 +634,11 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
     }
-    // ---- cashier: cash register (CASHIER only in this phase)
+    // ---- cash register and count (ADMIN only, like the backend: the cashier only collects)
     const cashRoute = path.match(/\/cash-sessions(\/current(?:\/(movements|count|close))?)?$/);
     if (cashRoute) {
       const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
-      if (role !== 'CASHIER') return problem(403, 'FORBIDDEN', 'No tienes permiso para esta acción.');
+      if (role !== 'ADMIN') return problem(403, 'FORBIDDEN', 'No tienes permiso para esta acción.');
       const sub = cashRoute[2];
       const body = method === 'GET' ? null : request.postDataJSON();
       if (method !== 'GET') cash.state.requests.push({ path, method, body });

@@ -585,7 +585,7 @@ class UsersApiSecuritySliceTest {
     private static final String MOVEMENT_BODY = "{\"type\":\"IN\",\"amount\":1000,\"reason\":\"Base\"}";
     private static final String COUNT_BODY = "{\"counts\":[{\"denomination\":1000,\"quantity\":1}],\"observations\":\"\"}";
 
-    private static List<MockHttpServletRequestBuilder> cashierOnlyCashRequests() {
+    private static List<MockHttpServletRequestBuilder> adminOnlyCashRequests() {
         return List.of(post(CASH), post(CASH + "/current/movements"), put(CASH + "/current/count"),
                 post(CASH + "/current/close"));
     }
@@ -600,12 +600,12 @@ class UsersApiSecuritySliceTest {
     }
 
     @Test
-    @DisplayName("E8 caja: abrir, movimientos, arqueo y cierre son solo de CASHIER; admin, mesero y cocina 403; sin sesión 401")
-    void cashOperationsAreCashierOnly() throws Exception {
-        var requests = cashierOnlyCashRequests();
+    @DisplayName("7B caja: abrir, movimientos, arqueo y cierre son solo de ADMIN; cajero, mesero y cocina 403; sin sesión 401")
+    void cashOperationsAreAdminOnly() throws Exception {
+        var requests = adminOnlyCashRequests();
         for (int i = 0; i < requests.size(); i++) {
             assertDenied(call(requests.get(i), null, cashBody(i)), true);
-            for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
                 assertDenied(call(requests.get(i), as(role), cashBody(i)), false);
             }
         }
@@ -613,44 +613,46 @@ class UsersApiSecuritySliceTest {
     }
 
     @Test
-    @DisplayName("E8 caja: CASHIER llega al servicio en cada operación (el servicio responde 409 y se invoca)")
-    void cashierReachesTheCashService() throws Exception {
+    @DisplayName("7B caja: ADMIN llega al servicio en cada operación (el servicio responde 409 y se invoca)")
+    void adminReachesTheCashService() throws Exception {
         var closed = BusinessException.coded(org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", "No hay caja abierta.");
         when(cashService.open(anyLong(), anyLong())).thenThrow(closed);
         when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(closed);
         when(cashService.saveCount(any(), any())).thenThrow(closed);
         when(cashService.close(anyLong())).thenThrow(closed);
 
-        var requests = cashierOnlyCashRequests();
+        var requests = adminOnlyCashRequests();
         for (int i = 0; i < requests.size(); i++) {
-            call(requests.get(i), as("CASHIER"), cashBody(i)).andExpect(status().isConflict())
+            call(requests.get(i), as("ADMIN"), cashBody(i)).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
         }
     }
 
     @Test
-    @DisplayName("E8 caja: el estado actual lo consultan CASHIER y ADMIN (404 CASH_NOT_OPEN sin caja); mesero y cocina 403; sin sesión 401")
+    @DisplayName("7B caja: el estado actual lo consulta solo ADMIN (404 CASH_NOT_OPEN sin caja); cajero, mesero y cocina 403; sin sesión 401")
     void currentCashRoles() throws Exception {
         when(cashService.current()).thenReturn(java.util.Optional.empty());
 
         assertDenied(call(get(CASH + "/current"), null, null), true);
-        for (String role : List.of("WAITER", "KITCHEN")) {
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
             assertDenied(call(get(CASH + "/current"), as(role), null), false);
         }
-        for (String role : List.of("CASHIER", "ADMIN")) {
-            call(get(CASH + "/current"), as(role), null).andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
-        }
+        verifyNoInteractions(cashService);
+        call(get(CASH + "/current"), as("ADMIN"), null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
     }
 
     @Test
-    @DisplayName("E8 caja: sin permiso y con cuerpo inválido, 403 antes de validar; CASHIER sí recibe 400")
+    @DisplayName("7B caja: el cajero con cuerpo inválido o sin cuerpo recibe 403 antes de validar; ADMIN sí recibe 400")
     void cashAuthorizationBeforeValidation() throws Exception {
-        assertDenied(call(post(CASH), as("ADMIN"), "{}"), false);
+        assertDenied(call(post(CASH), as("CASHIER"), "{}"), false);
+        assertDenied(call(post(CASH), as("CASHIER"), null), false);
+        assertDenied(call(post(CASH + "/current/movements"), as("CASHIER"), "{}"), false);
+        assertDenied(call(put(CASH + "/current/count"), as("CASHIER"), "{}"), false);
+        assertDenied(call(put(CASH + "/current/count"), as("CASHIER"), "no es json"), false);
         assertDenied(call(post(CASH + "/current/movements"), as("WAITER"), "{}"), false);
         assertDenied(call(put(CASH + "/current/count"), as("KITCHEN"), "{}"), false);
-        assertDenied(call(post(CASH + "/current/movements"), as("ADMIN"), "{}"), false);
-        call(post(CASH), as("CASHIER"), "{}").andExpect(status().isBadRequest());
+        call(post(CASH), as("ADMIN"), "{}").andExpect(status().isBadRequest());
         verifyNoInteractions(cashService);
     }
 
@@ -658,7 +660,7 @@ class UsersApiSecuritySliceTest {
     @DisplayName("Seguridad por URL: rutas desconocidas de caja e informes se deniegan por rol y las de otros módulos no cambian")
     void urlRulesDoNotShadowOtherModules() throws Exception {
         // comodines de los módulos nuevos: un rol no autorizado recibe 403 también en subrutas
-        assertDenied(call(post(CASH + "/current/other"), as("ADMIN"), null), false);
+        assertDenied(call(post(CASH + "/current/other"), as("CASHIER"), null), false);
         assertDenied(call(get("/api/v1/reports/other"), as("CASHIER"), null), false);
         // los patrones nuevos no interceptan las rutas de cuentas: sigue mandando su propia regla
         assertDenied(call(post(ACCOUNTS + "/1/request-close"), as("CASHIER"), null), false);
@@ -714,5 +716,27 @@ class UsersApiSecuritySliceTest {
         }
         // el administrador no cambia estados de cocina ni entrega: PATCH /items/*/status es de cocina y mesero
         assertDenied(call(patch("/api/v1/items/1/status"), as("ADMIN"), "{\"from\":\"READY\",\"to\":\"DELIVERED\"}"), false);
+    }
+
+    @Test
+    @DisplayName("7B cajero: sigue cobrando y viendo los medios de pago, y no toca la caja ni los informes")
+    void cashierOnlyPaysAndSeesPaymentMethods() throws Exception {
+        when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any()))
+                .thenThrow(BusinessException.conflict(CONFLICT));
+        when(paymentMethodRepository.findByActiveTrueOrderBySortOrderAscCodeAsc()).thenReturn(List.of());
+
+        // el cobro pasa la seguridad (409 simulado desde el servicio) y el administrador no cobra
+        call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("CASHIER"), PAY_BODY).andExpect(status().isConflict());
+        assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("ADMIN"), PAY_BODY), false);
+        // los medios de pago los consultan ambos
+        for (String role : List.of("CASHIER", "ADMIN")) {
+            call(get("/api/v1/payment-methods"), as(role), null).andExpect(status().isOk());
+        }
+        // las cuentas por cobrar siguen siendo consultables por el cajero
+        call(get(ACCOUNTS + "?status=PAYMENT_REQUESTED"), as("CASHIER"), null).andExpect(status().isOk());
+        // ni caja ni informes
+        assertDenied(call(get(CASH + "/current"), as("CASHIER"), null), false);
+        assertDenied(call(get("/api/v1/reports/sales"), as("CASHIER"), null), false);
+        verifyNoInteractions(cashService, salesReportService);
     }
 }

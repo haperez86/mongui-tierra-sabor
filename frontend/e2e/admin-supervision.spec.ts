@@ -86,7 +86,7 @@ test.describe('admin: Dashboard accesses and menu (Phase 7A closing)', () => {
     const links = page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link');
     await expect(links.first()).toBeVisible();
     const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-    expect(hrefs).toEqual(['/inicio', '/cuentas', '/pedidos', '/menu', '/inventario', '/informes', '/usuarios']);
+    expect(hrefs).toEqual(['/inicio', '/cuentas', '/pedidos', '/caja', '/arqueo', '/menu', '/inventario', '/informes', '/usuarios']);
     await expect(links.first()).toContainText('Dashboard');
   });
 

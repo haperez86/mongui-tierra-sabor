@@ -1,41 +1,17 @@
 <header class="page-head">
   <div>
-    <p class="eyebrow">Cajero</p>
-    <h1>Caja y arqueo</h1>
+    <p class="eyebrow">Administrador</p>
+    <h1>Caja</h1>
   </div>
   <button type="button" class="btn small" data-testid="refresh" [disabled]="loading()" (click)="load()">Actualizar</button>
 </header>
 
 @if (loadError()) {
   <p class="form-error" role="alert" data-testid="cash-load-error">{{ loadError() }}</p>
-} @else if (loading() && !session() && !closed()) {
+} @else if (loading() && !session()) {
   <p class="muted">Cargando la caja…</p>
 } @else if (session(); as s) {
-  <section class="card summary" aria-label="Resumen de caja">
-    <p class="muted">Abierta por {{ s.openedBy }}</p>
-    <dl class="figures">
-      <div>
-        <dt>Base inicial</dt>
-        <dd data-testid="sum-opening">{{ s.openingAmount | cop }}</dd>
-      </div>
-      <div>
-        <dt>Ventas en efectivo</dt>
-        <dd data-testid="sum-sales">{{ s.cashSales | cop }}</dd>
-      </div>
-      <div>
-        <dt>Entradas</dt>
-        <dd data-testid="sum-in">{{ s.cashIn | cop }}</dd>
-      </div>
-      <div>
-        <dt>Salidas</dt>
-        <dd data-testid="sum-out">{{ s.cashOut | cop }}</dd>
-      </div>
-      <div class="expected">
-        <dt>Efectivo esperado</dt>
-        <dd data-testid="sum-expected">{{ s.expectedCash | cop }}</dd>
-      </div>
-    </dl>
-  </section>
+  <app-cash-summary [session]="s" />
 
   <section class="card movements" aria-labelledby="movements-title">
     <h2 id="movements-title" class="section-title">Movimientos de efectivo</h2>
@@ -105,77 +81,11 @@
     }
   </section>
 
-  <app-cash-count [session]="s" (saved)="onCountSaved($event)" (stale)="load()" />
-
-  @if (closeError()) {
-    <p class="form-error close-error" role="alert" data-testid="close-error">{{ closeError() }}</p>
-  }
-  <div class="close-row">
-    <button type="button" class="btn danger" data-testid="close-cash" [disabled]="!canClose()" (click)="askClose()">Cerrar caja</button>
-    @if (s.countedCash === null) {
-      <p class="muted" data-testid="close-hint">Guarda el conteo para poder cerrar la caja.</p>
-    } @else if (s.countStale) {
-      <p class="muted" data-testid="close-hint">Vuelve a guardar el conteo para poder cerrar la caja.</p>
-    }
-  </div>
-
-  @if (confirming()) {
-    <app-dialog title="Cerrar caja" [busy]="closing()" (closed)="confirming.set(false)">
-      <dl class="figures" data-testid="close-summary">
-        <div>
-          <dt>Efectivo esperado</dt>
-          <dd data-testid="close-expected">{{ s.expectedCash | cop }}</dd>
-        </div>
-        <div>
-          <dt>Efectivo contado</dt>
-          <dd data-testid="close-counted">{{ s.countedCash | cop }}</dd>
-        </div>
-        <div>
-          <dt>Diferencia</dt>
-          <dd data-testid="close-difference">{{ s.difference | cop }}@if (s.result) { ({{ resultLabels[s.result] }}) }</dd>
-        </div>
-      </dl>
-      <p class="muted">Al cerrar, no se podrán registrar más cobros en efectivo hasta abrir la caja de nuevo.</p>
-      <div dialogActions>
-        <button type="button" class="btn" data-testid="close-cancel" [disabled]="closing()" (click)="confirming.set(false)">Cancelar</button>
-        <button type="button" class="btn primary" data-testid="close-confirm" [disabled]="closing()" (click)="confirmClose()">
-          {{ closing() ? 'Cerrando…' : 'Confirmar cierre' }}
-        </button>
-      </div>
-    </app-dialog>
-  }
+  <a class="btn go-count" data-testid="go-count" routerLink="/arqueo">Ir al arqueo y cierre de caja</a>
 } @else {
-  @if (closed(); as c) {
-    <section class="card closed-summary" data-testid="closed-summary" aria-live="polite">
-      <p class="eyebrow">Caja cerrada</p>
-      <dl class="figures">
-        <div>
-          <dt>Esperado</dt>
-          <dd data-testid="closed-expected">{{ c.expectedCash | cop }}</dd>
-        </div>
-        <div>
-          <dt>Contado</dt>
-          <dd data-testid="closed-counted">{{ c.countedCash | cop }}</dd>
-        </div>
-        <div>
-          <dt>Diferencia</dt>
-          <dd data-testid="closed-difference">{{ c.difference | cop }}</dd>
-        </div>
-        <div>
-          <dt>Resultado</dt>
-          <dd data-testid="closed-result">{{ c.result ? resultLabels[c.result] : '—' }}</dd>
-        </div>
-      </dl>
-    </section>
-  }
-
-  @if (closeError()) {
-    <p class="form-error" role="alert" data-testid="close-error">{{ closeError() }}</p>
-  }
-
   <section class="card open-form" aria-labelledby="open-title">
     <h2 id="open-title" class="section-title">Abrir caja</h2>
-    <p class="muted" data-testid="closed-notice">La caja está cerrada. Para cobrar, abre la caja con la base inicial en efectivo.</p>
+    <p class="muted" data-testid="closed-notice">La caja está cerrada. Ábrela con la base inicial en efectivo para que el cajero pueda cobrar.</p>
     <form novalidate (submit)="open(); $event.preventDefault()">
       <div class="field">
         <label for="opening-amount">Base inicial (COP)</label>

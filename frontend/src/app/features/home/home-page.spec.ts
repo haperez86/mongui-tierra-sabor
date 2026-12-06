@@ -13,7 +13,7 @@ describe('HomePage', () => {
 
   it.each<[Role, string]>([
     ['ADMIN', 'Panel de administración'],
-    ['CASHIER', 'Caja y cobros'],
+    ['CASHIER', 'Cobros'],
     ['WAITER', 'Mesas y pedidos'],
     ['KITCHEN', 'Cocina'],
   ])('%s sees the title "%s"', (role, title) => {

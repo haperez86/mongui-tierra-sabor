@@ -1,6 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { problemCode } from '../../shared/forms/problem-code';
 import { ACCOUNT_STATUS_LABELS, Account, AccountDetail, ITEM_STATUS_LABELS, formatCop } from '../accounts/accounts.model';
@@ -34,7 +33,6 @@ interface Paid {
 /** "Cobros" (E7): accounts waiting to be paid, the detail of one, the payment with one or more methods, and the result. */
 @Component({
   selector: 'app-payments-page',
-  imports: [RouterLink],
   templateUrl: './payments-page.html',
   styleUrl: './payments-page.scss',
 })
@@ -51,8 +49,6 @@ export class PaymentsPage implements OnInit {
   protected readonly lines = signal<readonly FormLine[]>([]);
   protected readonly sending = signal(false);
   protected readonly serverError = signal('');
-  /** The last payment failed because no cash register is open (CASH_CLOSED). */
-  protected readonly cashClosed = signal(false);
   protected readonly paid = signal<Paid | null>(null);
   protected readonly statusLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
@@ -132,7 +128,6 @@ export class PaymentsPage implements OnInit {
   protected back(): void {
     this.account.set(null);
     this.serverError.set('');
-    this.cashClosed.set(false);
     void this.load();
   }
 
@@ -176,7 +171,6 @@ export class PaymentsPage implements OnInit {
     const body: PaymentLine[] = this.lines().map((l, i) => ({ method: l.method, amount: this.amounts()[i] as number }));
     this.sending.set(true);
     this.serverError.set('');
-    this.cashClosed.set(false);
     try {
       const result = await this.#payments.pay(account.id, this.#key(), account.version, body);
       this.paid.set({ result, tableNumber: account.table.number });
@@ -210,8 +204,7 @@ export class PaymentsPage implements OnInit {
       return;
     }
     if (code === 'CASH_CLOSED') {
-      // No open register: the account stays untouched and the cashier is sent to open it.
-      this.cashClosed.set(true);
+      // No open register: the account stays untouched; the administrator has to open it (the cashier cannot).
       this.serverError.set(known ?? PAYMENT_FAILED_MESSAGE);
       return;
     }
@@ -229,7 +222,6 @@ export class PaymentsPage implements OnInit {
     this.account.set(detail);
     this.lines.set([]);
     this.serverError.set('');
-    this.cashClosed.set(false);
     this.#key.set(newIdempotencyKey());
   }
 
@@ -237,7 +229,6 @@ export class PaymentsPage implements OnInit {
   #edit(change: (list: readonly FormLine[]) => readonly FormLine[]): void {
     this.lines.update(change);
     this.serverError.set('');
-    this.cashClosed.set(false);
     this.#key.set(newIdempotencyKey());
   }
 }

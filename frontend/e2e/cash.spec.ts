@@ -20,10 +20,10 @@ async function count(page: Page, quantities: Record<number, string>): Promise<vo
   }
 }
 
-test.describe('cashier: cash register', () => {
-  test('closed register: open form, 0 base warns, then open -> movement -> count -> close -> closed summary', async ({ page }, testInfo) => {
-    const cash = await openAs(page, 'CASHIER');
-    await expect(page.getByRole('heading', { name: 'Caja y arqueo' })).toBeVisible();
+test.describe('admin: Caja (open and movements)', () => {
+  test('closed register: open form (0 base warns), open, record an income and an expense', async ({ page }, testInfo) => {
+    const cash = await openAs(page, 'ADMIN');
+    await expect(page.getByRole('heading', { name: 'Caja', exact: true })).toBeVisible();
     await expect(page.getByTestId('closed-notice')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'cash closed');
     await expectTouchTargets(page, 'cash closed');
@@ -37,9 +37,11 @@ test.describe('cashier: cash register', () => {
     await expect(page.getByTestId('sum-opening')).toContainText('100.000');
     await expect(page.getByTestId('sum-expected')).toContainText('100.000');
     await expect(page.getByTestId('mv-empty')).toBeVisible();
-    await expect(page.getByTestId('close-cash')).toBeDisabled();
+    // The count and the close are not in Caja: they live in Arqueo.
+    await expect(page.getByTestId('count-row')).toHaveCount(0);
+    await expect(page.getByTestId('close-cash')).toHaveCount(0);
+    await expect(page.getByTestId('go-count')).toBeVisible();
 
-    // Movements: an income and an expense, summary refreshed by the server's numbers.
     await page.getByTestId('mv-type').selectOption('IN');
     await page.getByTestId('mv-amount').fill('20000');
     await page.getByTestId('mv-reason').fill('Aporte del dueño');
@@ -56,48 +58,10 @@ test.describe('cashier: cash register', () => {
     await expectNoHorizontalOverflow(page, 'cash open');
     await expectTouchTargets(page, 'cash open');
     await snap(page, testInfo, 'cash-open');
-
-    // Count: 115.000 expected; count 110.000 first (shortage), then fix to exact.
-    await count(page, { 100000: '1', 5000: '2' });
-    await expect(page.getByTestId('count-counted')).toContainText('110.000');
-    await expect(page.getByTestId('count-result')).toHaveText('Faltante');
-    await count(page, { 5000: '3' });
-    await expect(page.getByTestId('count-result')).toHaveText('Exacto');
-    await count(page, { 5000: '4' });
-    await expect(page.getByTestId('count-result')).toHaveText('Sobrante');
-    await count(page, { 5000: '3' });
-    await page.getByTestId('count-observations').fill('Todo cuadra');
-    await expectNoHorizontalOverflow(page, 'cash count');
-    await expectTouchTargets(page, 'cash count');
-    await snap(page, testInfo, 'cash-count');
-    await page.getByTestId('save-count').click();
-    await expect(page.getByTestId('close-cash')).toBeEnabled();
-    expect(cash.state.requests.at(-1)?.body).toEqual({
-      counts: [{ denomination: 100000, quantity: 1 }, { denomination: 5000, quantity: 3 }],
-      observations: 'Todo cuadra',
-    });
-
-    // Close: confirmation shows expected, counted and difference.
-    await page.getByTestId('close-cash').click();
-    await expect(page.getByTestId('close-expected')).toContainText('115.000');
-    await expect(page.getByTestId('close-counted')).toContainText('115.000');
-    await expect(page.getByTestId('close-difference')).toContainText('Exacto');
-    await expectNoHorizontalOverflow(page, 'cash close dialog');
-    await expectTouchTargets(page, 'cash close dialog');
-    await snap(page, testInfo, 'cash-close-dialog');
-    await page.getByTestId('close-confirm').click();
-    await expect(page.getByTestId('closed-summary')).toBeVisible();
-    await expect(page.getByTestId('closed-expected')).toContainText('115.000');
-    await expect(page.getByTestId('closed-counted')).toContainText('115.000');
-    await expect(page.getByTestId('closed-result')).toHaveText('Exacto');
-    await expect(page.getByTestId('open-cash')).toBeVisible();
-    await expectNoHorizontalOverflow(page, 'cash closed summary');
-    await expectTouchTargets(page, 'cash closed summary');
-    await snap(page, testInfo, 'cash-closed-summary');
   });
 
   test('movement validation and OUT_ABOVE_EXPECTED', async ({ page }) => {
-    await openAs(page, 'CASHIER');
+    await openAs(page, 'ADMIN');
     await openRegister(page, '10000');
     await page.getByTestId('save-movement').click();
     await expect(page.getByTestId('error-mv-amount')).toBeVisible();
@@ -110,18 +74,100 @@ test.describe('cashier: cash register', () => {
     await expect(page.getByTestId('mv-row')).toHaveCount(0);
   });
 
-  test('closing without a count is disabled; a movement after the count makes it stale until re-saved', async ({ page }) => {
-    await openAs(page, 'CASHIER');
+  test('"Ir al arqueo" leads to /arqueo', async ({ page }) => {
+    await openAs(page, 'ADMIN');
     await openRegister(page, '10000');
+    await page.getByTestId('go-count').click();
+    await expect(page).toHaveURL(/\/arqueo$/);
+    await expect(page.getByTestId('count-row')).toHaveCount(11);
+  });
+});
+
+test.describe('admin: Arqueo (count and close)', () => {
+  test('without an open register it points to Caja', async ({ page }, testInfo) => {
+    await openAs(page, 'ADMIN', '/arqueo');
+    await expect(page.getByRole('heading', { name: 'Arqueo de caja' })).toBeVisible();
+    await expect(page.getByTestId('closed-notice')).toBeVisible();
+    await expect(page.getByTestId('close-cash')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 'arqueo closed');
+    await expectTouchTargets(page, 'arqueo closed');
+    await page.getByTestId('go-cash').click();
+    await expect(page).toHaveURL(/\/caja$/);
+    await snap(page, testInfo, 'arqueo-closed');
+  });
+
+  test('count: shortage, exact, surplus; save; confirm and close; closed summary', async ({ page }, testInfo) => {
+    const cash = await openAs(page, 'ADMIN');
+    await openRegister(page, '100000');
+    await page.getByTestId('mv-amount').fill('20000');
+    await page.getByTestId('mv-reason').fill('Aporte del dueño');
+    await page.getByTestId('save-movement').click();
+    await expect(page.getByTestId('mv-row')).toHaveCount(1);
+    await page.getByTestId('mv-type').selectOption('OUT');
+    await page.getByTestId('mv-amount').fill('5000');
+    await page.getByTestId('mv-reason').fill('Hielo');
+    await page.getByTestId('save-movement').click();
+    await expect(page.getByTestId('sum-expected')).toContainText('115.000');
+
+    await page.goto('/arqueo');
+    await expect(page.getByTestId('sum-expected')).toContainText('115.000');
     await expect(page.getByTestId('close-cash')).toBeDisabled();
     await expect(page.getByTestId('close-hint')).toContainText('Guarda el conteo');
+
+    // 115.000 expected: 110.000 counted first (shortage), then exact, then surplus, then back to exact.
+    await count(page, { 100000: '1', 5000: '2' });
+    await expect(page.getByTestId('count-counted')).toContainText('110.000');
+    await expect(page.getByTestId('count-result')).toHaveText('Faltante');
+    await count(page, { 5000: '3' });
+    await expect(page.getByTestId('count-result')).toHaveText('Exacto');
+    await count(page, { 5000: '4' });
+    await expect(page.getByTestId('count-result')).toHaveText('Sobrante');
+    await count(page, { 5000: '3' });
+    await page.getByTestId('count-observations').fill('Todo cuadra');
+    await expectNoHorizontalOverflow(page, 'arqueo count');
+    await expectTouchTargets(page, 'arqueo count');
+    await snap(page, testInfo, 'arqueo-count');
+    await page.getByTestId('save-count').click();
+    await expect(page.getByTestId('close-cash')).toBeEnabled();
+    expect(cash.state.requests.at(-1)?.body).toEqual({
+      counts: [{ denomination: 100000, quantity: 1 }, { denomination: 5000, quantity: 3 }],
+      observations: 'Todo cuadra',
+    });
+
+    await page.getByTestId('close-cash').click();
+    await expect(page.getByTestId('close-expected')).toContainText('115.000');
+    await expect(page.getByTestId('close-counted')).toContainText('115.000');
+    await expect(page.getByTestId('close-difference')).toContainText('Exacto');
+    await expectNoHorizontalOverflow(page, 'arqueo close dialog');
+    await expectTouchTargets(page, 'arqueo close dialog');
+    await snap(page, testInfo, 'arqueo-close-dialog');
+    await page.getByTestId('close-confirm').click();
+    await expect(page.getByTestId('closed-summary')).toBeVisible();
+    await expect(page.getByTestId('closed-expected')).toContainText('115.000');
+    await expect(page.getByTestId('closed-counted')).toContainText('115.000');
+    await expect(page.getByTestId('closed-result')).toHaveText('Exacto');
+    await expect(page.getByTestId('go-cash')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'arqueo closed summary');
+    await expectTouchTargets(page, 'arqueo closed summary');
+    await snap(page, testInfo, 'arqueo-closed-summary');
+  });
+
+  test('a movement after the count makes it stale and blocks closing until it is saved again (COUNT_STALE)', async ({ page }) => {
+    await openAs(page, 'ADMIN');
+    await openRegister(page, '10000');
+    await page.goto('/arqueo');
+    await expect(page.getByTestId('close-cash')).toBeDisabled();
     await count(page, { 10000: '1' });
     await page.getByTestId('save-count').click();
     await expect(page.getByTestId('close-cash')).toBeEnabled();
 
+    await page.goto('/caja');
     await page.getByTestId('mv-amount').fill('1000');
     await page.getByTestId('mv-reason').fill('Cambio');
     await page.getByTestId('save-movement').click();
+    await expect(page.getByTestId('mv-row')).toHaveCount(1);
+
+    await page.goto('/arqueo');
     await expect(page.getByTestId('count-stale')).toHaveText('Hubo movimientos después del conteo: vuelve a guardarlo.');
     await expect(page.getByTestId('close-cash')).toBeDisabled();
     await count(page, { 1000: '1' });
@@ -129,33 +175,57 @@ test.describe('cashier: cash register', () => {
     await expect(page.getByTestId('count-stale')).toHaveCount(0);
     await expect(page.getByTestId('close-cash')).toBeEnabled();
   });
+});
 
-  test('a cash payment enters the open register and Cobros then works', async ({ page }) => {
-    await openAs(page, 'CASHIER', '/caja');
+test.describe('cash register and payments across roles', () => {
+  test('the administrator opens the register; the cashier collects in cash; the administrator sees the sale', async ({ page }) => {
+    const cash = await openAs(page, 'ADMIN');
     await openRegister(page, '10000');
+
+    // Same register, now the cashier signs in and collects (the cashier never opens or touches the register).
+    await mockApi(page, 'CASHIER', { cash });
+    await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
     await page.getByTestId('add-line').click();
     await page.getByTestId('submit-payment').click();
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
+
+    await mockApi(page, 'ADMIN', { cash });
+    await signInAs(page, 'ADMIN');
     await page.goto('/caja');
-    // Navigating reloads the page and the mock keeps its state: sales are 45.000.
     await expect(page.getByTestId('sum-sales')).toContainText('45.000');
     await expect(page.getByTestId('sum-expected')).toContainText('55.000');
   });
 
-  for (const role of ['ADMIN', 'WAITER', 'KITCHEN'] as const) {
-    test(`${role} neither sees "Caja" nor reaches /caja`, async ({ page }) => {
-      await openAs(page, role, '/inicio');
-      await expect(page.getByRole('link', { name: 'Caja', exact: true })).toHaveCount(0);
-      await page.goto('/caja');
-      await expect(page).not.toHaveURL(/\/caja$/);
-      await expect(page.getByTestId('open-cash')).toHaveCount(0);
-    });
+  test('without an open register nobody can collect: the cashier is told to ask the administrator', async ({ page }) => {
+    await mockApi(page, 'CASHIER', { cashOpen: false });
+    await signInAs(page, 'CASHIER');
+    await page.goto('/cobros');
+    await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
+    await page.getByTestId('add-line').click();
+    await page.getByTestId('submit-payment').click();
+    await expect(page.getByTestId('pay-error')).toContainText('pide al administrador que la abra');
+    await expect(page.getByTestId('payment-result')).toHaveCount(0);
+  });
+
+  for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
+    for (const path of ['/caja', '/arqueo']) {
+      test(`${role} neither sees Caja/Arqueo in the menu nor reaches ${path}`, async ({ page }) => {
+        await openAs(page, role, '/inicio');
+        await expect(page.getByRole('link', { name: 'Caja', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Arqueo de caja', exact: true })).toHaveCount(0);
+        await page.goto(path);
+        await expect(page).not.toHaveURL(new RegExp(`${path}$`));
+        await expect(page.getByTestId('open-cash')).toHaveCount(0);
+        await expect(page.getByTestId('count-row')).toHaveCount(0);
+      });
+    }
   }
 
-  test('CASHIER sees "Caja" in the navigation', async ({ page }) => {
-    await openAs(page, 'CASHIER', '/inicio');
+  test('ADMIN sees "Caja" and "Arqueo de caja" in the menu', async ({ page }) => {
+    await openAs(page, 'ADMIN', '/inicio');
     await expect(page.getByRole('link', { name: 'Caja', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Arqueo de caja', exact: true }).first()).toBeVisible();
   });
 });
