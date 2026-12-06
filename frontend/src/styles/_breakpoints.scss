@@ -1,0 +1,10 @@
+// Single source of truth for layout breakpoints (mobile-first: write base rules for phones,
+// then widen with `up(...)`). Keep DESKTOP_MIN_WIDTH in core/layout/breakpoints.ts in sync.
+$bp-tablet: 768px; // two-column grids, centered dialogs
+$bp-desktop: 1024px; // persistent sidebar instead of the drawer
+
+@mixin up($min) {
+  @media (min-width: $min) {
+    @content;
+  }
+}

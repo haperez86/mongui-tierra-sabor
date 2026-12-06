@@ -1,0 +1,18 @@
+<div class="ticket" data-testid="command-ticket">
+  <p class="title" data-testid="ticket-title">COMANDA {{ command().sequence }}</p>
+  <p class="table" data-testid="ticket-table">MESA {{ tableNumber() }}</p>
+  <p class="meta" data-testid="ticket-ticket">Ticket {{ ticketNumber() }}</p>
+  <p class="meta" data-testid="ticket-when">{{ sentAt() }}</p>
+  <hr />
+  <ul>
+    @for (i of items(); track i.id) {
+      <li data-testid="ticket-item">
+        <span class="line"><b>{{ i.quantity }} x</b> {{ i.product }}</span>
+        @if (i.note) {
+          <span class="note" data-testid="ticket-note">OBS: {{ i.note }}</span>
+        }
+      </li>
+    }
+  </ul>
+  <hr />
+</div>

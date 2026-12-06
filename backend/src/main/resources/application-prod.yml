@@ -1,0 +1,41 @@
+# Perfil de producción. Todo sale de variables de entorno (systemd: EnvironmentFile).
+# Los secretos no tienen valor por defecto: si falta DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET o TABLE_SECRET,
+# la aplicación no arranca ("Could not resolve placeholder ...").
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+    clean-disabled: true
+  main:
+    banner-mode: "off"
+
+server:
+  # Solo el proxy inverso (en el mismo servidor) llega al backend.
+  address: 127.0.0.1
+  port: ${PORT:8082}
+  # El proxy termina TLS y envía X-Forwarded-*; Tomcat los usa para el esquema y la IP del cliente.
+  forward-headers-strategy: native
+  error:
+    include-stacktrace: never
+    include-message: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  tables:
+    secret: ${TABLE_SECRET}
+  # Solo se usa si la base no tiene usuarios (FirstAdminInitializer).
+  first-admin:
+    username: ${ADMIN_USERNAME:}
+    full-name: ${ADMIN_FULL_NAME:}
+    password: ${ADMIN_PASSWORD:}
+
+# Logs solo a la salida estándar (systemd los manda a journald). Sin archivos.
+logging:
+  pattern:
+    console: "%5p [%t] %logger{36} : %m%n%wEx"
+  level:
+    root: INFO

@@ -1,0 +1,122 @@
+<section class="card" aria-labelledby="categories-title">
+  <div class="panel-head">
+    <h2 id="categories-title" class="section-title">Categorías</h2>
+    <button type="button" class="btn primary" data-testid="new-category" (click)="creating.set(true)">
+      Nueva categoría
+    </button>
+  </div>
+  <p class="muted hint">El orden de esta lista es el orden de la carta.</p>
+
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="categories-error">No se pudo cargar las categorías.</p>
+  }
+  @if (categories().length === 0) {
+    <p class="muted" data-testid="categories-empty">
+      {{ loading() ? 'Cargando categorías…' : 'Todavía no hay categorías.' }}
+    </p>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Categorías de la carta</caption>
+        <thead>
+          <tr>
+            <th scope="col">Categoría</th>
+            <th scope="col">Productos</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of categories(); track c.id; let i = $index; let first = $first; let last = $last) {
+            <tr data-testid="category-row">
+              <td class="cell-name">
+                <b data-testid="category-name">{{ i + 1 }}. {{ c.name }}</b>
+                @if (c.description) {
+                  <span class="muted desc">{{ c.description }}</span>
+                }
+              </td>
+              <td data-label="Productos" data-testid="category-count">{{ counts().get(c.id) ?? 0 }}</td>
+              <td data-label="Estado">
+                <span [class]="c.active ? 'pill' : 'pill danger'" data-testid="category-status">{{
+                  c.active ? 'Activa' : 'Inactiva'
+                }}</span>
+              </td>
+              <td class="cell-actions wrap">
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="move-up"
+                  [disabled]="first || busyId() === c.id"
+                  (click)="move(c, 'UP')"
+                  [attr.aria-label]="'Subir ' + c.name"
+                >
+                  Subir
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="move-down"
+                  [disabled]="last || busyId() === c.id"
+                  (click)="move(c, 'DOWN')"
+                  [attr.aria-label]="'Bajar ' + c.name"
+                >
+                  Bajar
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="edit-category"
+                  (click)="editing.set(c)"
+                  [attr.aria-label]="'Editar ' + c.name"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="toggle-category"
+                  [disabled]="busyId() === c.id"
+                  (click)="toggleActive(c)"
+                  [attr.aria-label]="(c.active ? 'Desactivar ' : 'Activar ') + c.name"
+                >
+                  {{ c.active ? 'Desactivar' : 'Activar' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn small danger"
+                  data-testid="delete-category"
+                  [disabled]="(counts().get(c.id) ?? 0) > 0 || busyId() === c.id"
+                  [attr.title]="(counts().get(c.id) ?? 0) > 0 ? 'Tiene productos: desactívala en su lugar.' : null"
+                  (click)="deleting.set(c)"
+                  [attr.aria-label]="'Eliminar ' + c.name"
+                >
+                  Eliminar
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (creating()) {
+  <app-category-form (saved)="onSaved($event)" (closed)="creating.set(false)" />
+}
+@if (editing(); as c) {
+  <app-category-form [category]="c" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+}
+@if (deleting(); as c) {
+  <app-dialog title="Eliminar categoría" [busy]="removing()" (closed)="deleting.set(null)">
+    <p data-testid="delete-message">
+      ¿Eliminar la categoría <b>{{ c.name }}</b>? Esta acción no se puede deshacer.
+    </p>
+    <div dialogActions>
+      <button type="button" class="btn" [disabled]="removing()" (click)="deleting.set(null)">Cancelar</button>
+      <button type="button" class="btn danger" data-testid="confirm-delete" [disabled]="removing()" (click)="confirmDelete()">
+        {{ removing() ? 'Eliminando…' : 'Eliminar' }}
+      </button>
+    </div>
+  </app-dialog>
+}

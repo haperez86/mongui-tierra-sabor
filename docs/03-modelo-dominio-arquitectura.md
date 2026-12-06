@@ -57,9 +57,11 @@ Convenciones: `id` UUID; `created_at`, `updated_at` en todas; `version` (entero,
 | **command** | `account_id`, `sequence` (1..n por cuenta), `sent_at`, `sent_by`, `idempotency_key` | `UNIQUE(account_id, idempotency_key)`. Inmutable tras envío. |
 | **command_item** | `command_id`, `account_id` (denormalizado para consultas/bloqueo), `product_id`, `product_name`, `unit_price`, `quantity`, `note` (≤140), `status`, `routes_to_kitchen`, `ready_at`, `delivered_at`, `cancelled_at`, `cancelled_by`, `version` | `status ∈ {PENDING,IN_PREPARATION,READY,DELIVERED,CANCELLED}`. Nombre y precio **congelados** (RN-08). `routes_to_kitchen` copiado del producto. Los ítems no-cocina nacen `READY` (RP-02). |
 | **category** | `name`, `position`, `active` | |
-| **product** | `name`, `category_id`, `price`, `kind` (`DISH`,`DIRECT`), `track_stock` (bool), `active` | `kind=DISH` → pasa por cocina. `kind=DIRECT` → no pasa. `track_stock` es independiente de `kind`. |
-| **inventory_item** | `product_id` (único), `quantity_on_hand`, `version` | Solo existe si `track_stock`. `quantity_on_hand ≥ 0` (CHECK). |
-| **inventory_movement** | `inventory_item_id`, `type` (`ENTRY`,`EXIT`,`ADJUSTMENT`,`SALE`,`SALE_REVERSAL`), `quantity`, `reason`, `command_item_id` (nullable), `user_id`, `at` | **Único** `(command_item_id, type)` → impide descuento doble (R-08). Historial inmutable. |
+| **product** | `name`, `category_id`, `price`, `kind` (`DISH`,`DIRECT`), `active`, `inventory_item_id` (nullable), `units_per_sale`, `stock_mode` (`NONE`,`ITEM`,`RECIPE`) | `kind=DISH` → pasa por cocina. `kind=DIRECT` → no pasa. `active` significa solo "publicado en el menú". `inventory_item_id` vincula el producto a un artículo de inventario (varios productos pueden usar el mismo); nulo = "no controlado". `units_per_sale` se expresa en la unidad base del artículo. `stock_mode` (V8, Fase 4A) dice cómo se controla el stock: `NONE` sin control, `ITEM` por vínculo a un artículo, `RECIPE` por receta; es independiente de `kind` y los modos son excluyentes (`409 MODE_CONFLICT`). `track_stock` (V6) está deprecado: ya no se lee ni se escribe. Cambia el 2026-12-04, ver `docs/19`. |
+| **inventory_item** | `name` (único sin distinguir mayúsculas), `item_type` (`BEVERAGE`,`INGREDIENT`,`SUPPLY`,`OTHER`), `unit_type` (`UNIT`,`GRAM`,`MILLILITER`), `unit`, `active`, `quantity_on_hand`, `min_stock` (nullable), `version` | Catálogo maestro de artículos; existe sin producto del menú. Cantidades enteras en la unidad base. `quantity_on_hand ≥ 0` (CHECK). `product_id` (V6) está deprecado. Cambia el 2026-12-04, ver `docs/19`. |
+| **inventory_movement** | `inventory_item_id`, `type` (`ENTRY`,`EXIT`,`ADJUSTMENT`,`SALE`,`SALE_REVERSAL`), `quantity`, `reason`, `reason_code` (`PURCHASE`,`WASTE`,`OTHER`), `input_quantity`, `input_label`, `command_item_id` (nullable), `user_id`, `at` | **Único** `(command_item_id, type)` → impide descuento doble (R-08). Historial inmutable. |
+| **inventory_item_presentation** | `inventory_item_id`, `name`, `base_quantity`, `active` | Presentaciones de compra de un artículo (por ejemplo "bulto de 25 kg"); `base_quantity` en la unidad base, tope 1.000.000; nombre único por artículo (`DUPLICATE_PRESENTATION`). Fase 4A, ver `docs/20`. |
+| **recipe_line** | `product_id`, `product_mode`, `inventory_item_id`, `quantity` | Receta de un producto `RECIPE`: de 1 a 30 líneas con artículos activos distintos, cantidad en la unidad base. FK compuesta `(product_id, product_mode)` → `product(id, stock_mode)` que impide recetas en productos que no son `RECIPE`. Fase 4A, ver `docs/20`. |
 | **notification** | `command_item_id` (nullable), `command_id` (para resumen), `kind` (`ITEM_READY`,`COMMAND_COMPLETE`), `recipient_id` (mesero responsable), `status` (`CREATED`,`RECEIVED`,`ATTENDED`), `event_seq`, `payload` (JSON snapshot: mesa, plato, observación), `created_at`, `received_at`, `attended_at` | **Único** `(kind, command_item_id)` / `(kind, command_id)` → una notificación por cambio de estado (RN-05). `event_seq` bigserial monótono = id del evento SSE. |
 | **payment_method** | `code`, `name`, `active`, `is_cash` | Configurable por ADMIN (`CASH`,`NEQUI`,`DAVIPLATA`,`TRANSFER`,`CARD`, otros). |
 | **payment** | `account_id` (único), `cash_session_id`, `total`, `idempotency_key`, `paid_at`, `cashier_id` | `UNIQUE(account_id)` → no hay doble cobro. `UNIQUE(idempotency_key)`. |
@@ -100,7 +102,7 @@ stateDiagram-v2
 
 ### Notificación
 
-`CREATED` (servidor la persistió) → `RECEIVED` (el cliente del mesero confirmó recepción) → `ATTENDED` (el plato pasó a `DELIVERED`). El descarte visual del banner es solo UI y no cambia el estado.
+`CREATED` (servidor la persistió) → `RECEIVED` (el cliente del mesero confirmó recepción) → `ATTENDED` (el plato pasó a `DELIVERED`). El descarte visual del banner es solo UI y no cambia el estado. Para `COMMAND_COMPLETE` (T8b): `ATTENDED` cuando todos los platos activos de la comanda están `DELIVERED`.
 
 ## 5. Arquitectura funcional
 
@@ -130,7 +132,7 @@ Decisiones de arquitectura funcional (propuestas, DP-17):
 - **Monolito modular** por módulos M1–M10; sin microservicios para el MVP.
 - **Transacción + outbox**: el cambio de estado y el registro del evento/notificación se confirman en la misma transacción; el canal SSE lee de la tabla `notification`. Así no se pierde una alerta si el servidor cae entre el cambio y el envío.
 - **SSE y no WebSocket**: el tráfico es unidireccional servidor→cliente; SSE trae reconexión y `Last-Event-ID` de forma nativa.
-- **Preparado para recetas**: `product` y `command_item` no dependen de ingredientes. Una futura tabla `recipe(product_id, ingredient_id, qty)` y un movimiento `RECIPE_SALE` pueden añadirse sin cambiar `command_item`.
+- **Preparado para recetas**: `product` y `command_item` no dependen de ingredientes. Los ingredientes ya se registran como artículos de inventario (desde el 2026-12-04). Las recetas existen desde la Fase 4A (`recipe_line`, con la cantidad en la unidad base del artículo; ver `docs/20`). Los movimientos de venta (`SALE`/`SALE_REVERSAL`) llegan en la Fase 4B sin cambiar `command_item`; para eso habrá que ampliar `ck_movement_type_reason`.
 
 ## 6. Mecanismos de integridad (prevención de H1 y H2)
 

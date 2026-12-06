@@ -7,6 +7,7 @@
 ## Orden sugerido
 
 E0 → E1 → E2 → E3 → E4 → **E5 (comandas)** → **E6 (alerta)** → E7 → E8 → E9 → E10.
+**Fase 5 (aprobada 2026-12-04):** cubre E4-1 a E4-3, E5-1 a E5-7 y E6-1 a E6-6, sin cobro; E5-8 y E6-7 quedan fuera. Ficha: `odd/tasks/fase-5-cuentas-comandas-cocina.md`.
 Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7 mínimo (el flujo mesa→cocina→alerta→cobro).
 
 | Épica | Nombre | Prioridad | Depende de |
@@ -45,7 +46,7 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 |---|---|---|---|
 | E2-1 | Admin registra entradas, salidas y ajustes | Movimiento inmutable; `quantity_on_hand ≥ 0` | P1 |
 | E2-2 | Admin consulta historial de movimientos | Filtro por producto y fecha; incluye `SALE`/`SALE_REVERSAL` | P1 |
-| E2-3 | Descuento automático al enviar comanda *(RP-08)* | CA-16; único `(command_item_id, type)`; sin recetas | P1 |
+| E2-3 | Descuento automático al enviar comanda *(RP-08)* | CA-16; único `(command_item_id, type)`; **se implementa en la Fase 4B** (ver `docs/20` §10); la Fase 5 solo define el evento de envío | P1 |
 
 ## E3 — Mesas y QR
 | HU | Historia | Criterios | Prio |
@@ -53,7 +54,7 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 | E3-1 | Admin crea/edita/desactiva mesas | CA-01; número único (`TABLE_NUMBER_TAKEN`) | P0 |
 | E3-2 | Admin genera, consulta y regenera el QR | Un QR activo por mesa; regenerar invalida el anterior; imprimible | P0 |
 | E3-3 | Mesero identifica la mesa leyendo el QR *(RP-10)* | `GET /tables/by-qr/{token}`; `QR_INVALID`; cámara vía navegador | P1 |
-| E3-4 | Mesero y cajero ven el estado de mesas en tiempo real | Evento `table.changed` | P1 |
+| E3-4 | Mesero y cajero ven el estado de mesas en tiempo real *(fuera de la Fase 5: ningún criterio la necesita)* | Evento `table.changed` | P1 |
 
 ## E4 — Cuentas
 | HU | Historia | Criterios | Prio |
@@ -71,8 +72,8 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 | E5-4 | Cocina ve el tablero sin precios, con tiempos y observación resaltada | CA-15; colores por antigüedad (DP-20) | P0 |
 | E5-5 | Cocina cambia el estado por plato | CA-06; transiciones de `06` §4; `409 STALE_STATE` | P0 |
 | E5-6 | Mesero marca `DELIVERED` | CA-10; `NOT_RESPONSIBLE` | P0 |
-| E5-7 | Mesero cancela plato `PENDING` *(RP-04)* | FA-01; repone stock; cocina lo ve cancelado | P1 |
-| E5-8 | Historial del turno de cocina | Requiere definir "turno" (ver `09`, hallazgo C-05) | P1 |
+| E5-7 | Mesero cancela plato `PENDING` *(RP-04)* | FA-01; cocina lo ve cancelado; la reposición de stock es de la Fase 4B | P1 |
+| E5-8 | Historial del turno de cocina *(fuera de la Fase 5)* | Requiere definir "turno" (ver `09`, hallazgo C-05) | P1 |
 
 ## E6 — Alerta cocina → mesero (prioritaria)
 | HU | Historia | Criterios | Prio |
@@ -83,7 +84,7 @@ Primera entrega vertical demostrable (hito M1): E0 + E1 + E3 + E4 + E5 + E6 + E7
 | E6-4 | Pestaña "Listos" derivada del estado de los platos | Funciona sin SSE (recarga) | P0 |
 | E6-5 | Estados `CREATED/RECEIVED/ATTENDED` visibles en cocina | Demo: "Alerta a Carlos: recibida ✓" | P1 |
 | E6-6 | Resumen "comanda completa" | RN-06 | P1 |
-| E6-7 | Escalamiento si el mesero no recibe la alerta en N minutos *(DP-12)* | Evento al Admin | P2 |
+| E6-7 | Escalamiento si el mesero no recibe la alerta en N minutos *(DP-12; fuera de la Fase 5)* | Evento al Admin | P2 |
 
 ## E7 — Pagos y cierre
 | HU | Historia | Criterios | Prio |

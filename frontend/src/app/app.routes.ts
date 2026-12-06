@@ -1,0 +1,100 @@
+import { Routes } from '@angular/router';
+import { authGuard, guestGuard, homeRedirect, roleGuard } from './core/auth/auth.guards';
+import { Shell } from './core/layout/shell';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Iniciar sesión · Monguí',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login').then((m) => m.Login),
+  },
+  {
+    path: '',
+    component: Shell,
+    canActivate: [authGuard],
+    canActivateChild: [roleGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: homeRedirect },
+      {
+        path: 'inicio',
+        title: 'Inicio · Monguí',
+        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
+      },
+      {
+        path: 'menu',
+        title: 'Menú · Monguí',
+        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
+      },
+      {
+        path: 'mesas',
+        title: 'Mesas · Monguí',
+        data: { roles: ['ADMIN', 'WAITER', 'CASHIER'] },
+        loadComponent: () => import('./features/tables/tables-page').then((m) => m.TablesPage),
+      },
+      {
+        path: 'mesas/hoja-qr',
+        title: 'Hoja de QR · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/tables/qr-sheet-page').then((m) => m.QrSheetPage),
+      },
+      {
+        path: 'cuentas',
+        title: 'Cuentas · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage),
+      },
+      {
+        path: 'cuentas/:id',
+        title: 'Cuenta · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/account-page').then((m) => m.AccountPage),
+      },
+      {
+        path: 'listos',
+        title: 'Listos · Monguí',
+        data: { roles: ['WAITER'] },
+        loadComponent: () => import('./features/accounts/ready-page').then((m) => m.ReadyPage),
+      },
+      {
+        path: 'cobros',
+        title: 'Cobros · Monguí',
+        data: { roles: ['CASHIER'] },
+        loadComponent: () => import('./features/payments/payments-page').then((m) => m.PaymentsPage),
+      },
+      {
+        path: 'caja',
+        title: 'Caja · Monguí',
+        data: { roles: ['CASHIER'] },
+        loadComponent: () => import('./features/cash/cash-page').then((m) => m.CashPage),
+      },
+      {
+        path: 'cocina',
+        title: 'Cocina · Monguí',
+        data: { roles: ['KITCHEN', 'ADMIN'] },
+        loadComponent: () => import('./features/kitchen/kitchen-page').then((m) => m.KitchenPage),
+      },
+      {
+        path: 'informes',
+        title: 'Informes · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/reports/reports-page').then((m) => m.ReportsPage),
+      },
+      {
+        path: 'inventario',
+        title: 'Inventario · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
+      },
+      {
+        path: 'usuarios',
+        title: 'Usuarios · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/users/users-page').then((m) => m.UsersPage),
+      },
+    ],
+  },
+  { path: '**', redirectTo: homeRedirect },
+];

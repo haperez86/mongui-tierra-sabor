@@ -1,0 +1,28 @@
+// Tabs: a row of 44px+ buttons that wraps instead of scrolling sideways.
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tab {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+
+  &:hover {
+    background: var(--surface-alt);
+  }
+
+  &.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+}

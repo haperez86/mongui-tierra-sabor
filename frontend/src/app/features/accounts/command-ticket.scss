@@ -1,0 +1,77 @@
+:host {
+  display: none;
+}
+
+// Named page so only the ticket changes the paper size (the QR sheet keeps A4).
+@page ticket {
+  size: 80mm 297mm;
+  margin: 3mm;
+}
+
+// Thermal 80 mm: about 72 mm of printable width, black on white, monospace, no colors or boxes.
+@media print {
+  :host(.active) {
+    display: block;
+  }
+
+  .ticket {
+    page: ticket;
+    width: 72mm;
+    color: #000;
+    background: #fff;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 11pt;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .title {
+    font-size: 15pt;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .table {
+    font-size: 22pt;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .meta {
+    text-align: center;
+    font-size: 10pt;
+  }
+
+  hr {
+    border: 0;
+    border-top: 0.4mm dashed #000;
+    margin: 2mm 0;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    margin-bottom: 2mm;
+    break-inside: avoid;
+  }
+
+  .line {
+    display: block;
+    font-size: 12pt;
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    display: block;
+    font-weight: 700;
+    padding-left: 4mm;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,0 +1,72 @@
+export type CashSessionStatus = 'OPEN' | 'CLOSED';
+export type CashResult = 'EXACT' | 'SHORTAGE' | 'SURPLUS';
+export type CashMovementType = 'IN' | 'OUT';
+
+/** COP denominations of the cash count, largest first (same set the server accepts). */
+export const DENOMINATIONS: readonly number[] = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
+
+export const CASH_RESULT_LABELS: Readonly<Record<CashResult, string>> = {
+  EXACT: 'Exacto',
+  SHORTAGE: 'Faltante',
+  SURPLUS: 'Sobrante',
+};
+
+export const OBSERVATIONS_MAX = 500;
+export const REASON_MAX = 120;
+
+export interface CashCountLine {
+  readonly denomination: number;
+  readonly quantity: number;
+}
+
+export interface CashMovement {
+  readonly id: number;
+  readonly type: CashMovementType;
+  readonly amount: number;
+  readonly reason: string;
+  readonly userName: string;
+  readonly createdAt: string;
+}
+
+/** Session view of `GET /cash-sessions/current` and the other endpoints (integer pesos). */
+export interface CashSession {
+  readonly id: number;
+  readonly status: CashSessionStatus;
+  readonly openingAmount: number;
+  readonly openedAt: string;
+  readonly openedBy: string;
+  readonly closedAt: string | null;
+  readonly closedBy: string | null;
+  readonly cashSales: number;
+  readonly cashIn: number;
+  readonly cashOut: number;
+  readonly expectedCash: number;
+  readonly countedCash: number | null;
+  readonly difference: number | null;
+  readonly result: CashResult | null;
+  readonly counts: readonly CashCountLine[];
+  readonly movements: readonly CashMovement[];
+  readonly observations: string | null;
+  readonly countSavedAt: string | null;
+  readonly countStale: boolean;
+}
+
+export interface CashMovementRequest {
+  readonly type: CashMovementType;
+  readonly amount: number;
+  readonly reason: string;
+}
+
+/** Result of a count against the expected cash: difference = counted - expected. */
+export function resultOf(difference: number): CashResult {
+  return difference === 0 ? 'EXACT' : difference < 0 ? 'SHORTAGE' : 'SURPLUS';
+}
+
+/** Spanish message per API error code of the cash register (the server `detail` is only the fallback). */
+export const CASH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  CASH_ALREADY_OPEN: 'Ya hay una caja abierta. Actualizamos la pantalla.',
+  CASH_NOT_OPEN: 'No hay caja abierta. Actualizamos la pantalla.',
+  OUT_ABOVE_EXPECTED: 'La salida supera el efectivo esperado en caja.',
+  COUNT_REQUIRED: 'Realiza el arqueo antes de cerrar la caja.',
+  COUNT_STALE: 'Hubo movimientos o cobros en efectivo después del conteo: vuelve a guardarlo para cerrar.',
+};

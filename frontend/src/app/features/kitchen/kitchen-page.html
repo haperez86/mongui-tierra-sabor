@@ -1,0 +1,59 @@
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Cocina</p>
+    <h1>Tablero</h1>
+  </div>
+  <div class="head-actions">
+    <span class="pill" [class.info]="kitchen.connection() === 'online'" [class.busy]="kitchen.connection() !== 'online'" data-testid="connection">
+      {{ kitchen.connection() === 'online' ? 'En vivo' : kitchen.connection() === 'connecting' ? 'Conectando…' : 'Sin conexión' }}
+    </span>
+    <button type="button" class="btn small" data-testid="refresh" (click)="kitchen.refresh()">Actualizar</button>
+  </div>
+</header>
+
+<div class="filters" role="group" aria-label="Filtro del tablero">
+  @for (f of filters; track f.value) {
+    <button type="button" class="btn small" [class.primary]="filter() === f.value" [attr.aria-pressed]="filter() === f.value"
+      [attr.data-testid]="'filter-' + f.value" (click)="filter.set(f.value)">{{ f.label }}</button>
+  }
+</div>
+
+@if (error()) {
+  <p class="form-error" role="alert" data-testid="kitchen-error">{{ error() }}</p>
+}
+
+@if (visible().length === 0) {
+  <p class="muted" data-testid="kitchen-empty">No hay platos en el tablero.</p>
+} @else {
+  <div class="tickets">
+    @for (t of visible(); track t.commandId) {
+      <article class="ticket" [class]="'ticket age-' + age(t)" data-testid="ticket" [attr.data-age]="age(t)">
+        <header class="ticket-head">
+          <b>MESA {{ t.table }} · Comanda {{ t.sequence }}</b>
+          <span class="timer" data-testid="ticket-timer">⏱ {{ timer(t) }}</span>
+        </header>
+        <ul class="lines">
+          @for (i of t.items; track i.id) {
+            <li class="line" data-testid="ticket-item" [attr.data-status]="i.status">
+              <div class="line-main">
+                <span class="dish">{{ i.quantity }}× {{ i.product }}</span>
+                <span class="state" [class]="'state s-' + i.status">{{ label(i.status) }}</span>
+              </div>
+              @if (i.note) {
+                <p class="note" data-testid="ticket-note">⚠ OBS: {{ i.note }}</p>
+              }
+              @if (i.alert) {
+                <p class="alert-state" [class.received]="i.alert.status === 'RECEIVED'" data-testid="item-alert">{{ alertText(i) }}</p>
+              }
+              @if (i.status !== 'READY') {
+                <button type="button" class="btn primary action" data-testid="advance" [disabled]="busyId() === i.id" (click)="advance(i)">
+                  {{ i.status === 'PENDING' ? 'INICIAR' : 'LISTO' }}
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </article>
+    }
+  </div>
+}

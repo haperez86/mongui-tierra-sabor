@@ -1,0 +1,5 @@
+.min-row {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, auto);
+}

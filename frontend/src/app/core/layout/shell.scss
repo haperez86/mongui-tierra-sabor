@@ -1,0 +1,376 @@
+@use 'styles/breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+// Phones and tablets (< 1024px): top bar + off-canvas drawer.
+.app {
+  min-height: 100dvh;
+  display: block;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(var(--top-height) + var(--safe-top));
+  padding: var(--safe-top) calc(var(--page-pad) + var(--safe-right)) 0 calc(var(--page-pad) + var(--safe-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+
+  .crumb {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-title);
+    font-weight: 700;
+    font-size: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.collapse-btn {
+  display: none;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+// The avatar is the button that opens the user panel on phones and tablets (a 44px target).
+.avatar-btn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+// The user panel is a drawer on the right, under the avatar: the top bar stays below it (backdrop 40, drawer 50) and
+// the panel has its own close button.
+.drawer-close {
+  margin-left: auto;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--overlay);
+}
+
+.sidebar {
+  position: fixed;
+  inset: 0 0 auto auto;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  // Compact sheet: as tall as its content (header + profile + sign out), never taller than the screen.
+  width: min(300px, calc(100vw - 48px));
+  height: auto;
+  max-height: 100dvh;
+  padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) 12px;
+  border-bottom-left-radius: var(--radius-card);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+  // Closed drawer: off-canvas and out of the tab order / accessibility tree once the slide finishes.
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform 0.2s ease,
+    visibility 0s linear 0.2s;
+
+  &.open {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nav {
+  // Below 1024px the sections live in the bottom bar; the drawer is the secondary menu (profile and sign out).
+  display: none;
+  gap: 6px;
+
+  a {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: var(--tap-min);
+    padding: 10px 14px;
+    border-radius: var(--radius-nav);
+    color: var(--nav-text);
+    font-weight: 650;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--nav-hover-bg);
+    }
+
+    &.active {
+      background: var(--nav-active-bg);
+      color: var(--nav-active-text);
+    }
+  }
+}
+
+.profile {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+
+  .logout {
+    grid-column: 1 / -1;
+  }
+}
+
+.user-info {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.content {
+  min-width: 0;
+  // Room for the fixed bottom bar so it never covers the last button, card or field.
+  padding: 20px calc(var(--page-pad) + var(--safe-right)) calc(32px + var(--bottom-nav-height) + var(--safe-bottom)) calc(var(--page-pad) + var(--safe-left));
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+// Phones and tablets (< 1024px): fixed bottom bar with the sections of the role (icon above, label below).
+// It sits below the backdrop (40), the drawer (50), the dialogs (60) and the toasts (80).
+.bottom-nav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 30;
+  display: flex;
+  align-items: stretch;
+  min-height: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -2px 10px rgb(0 0 0 / 6%);
+
+  a {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    color: var(--nav-text);
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.1;
+    text-decoration: none;
+
+    &:hover .bn-icon {
+      background: var(--nav-hover-bg);
+    }
+
+    // Narrow phones (360px) fit up to six labels, "Inventario" included, without truncating.
+    @media (max-width: 400px) {
+      font-size: 10px;
+    }
+
+    &.active {
+      color: var(--terra);
+      font-weight: 700;
+
+      .bn-icon {
+        background: var(--nav-active-bg);
+        color: var(--nav-active-text);
+      }
+    }
+  }
+
+  .bn-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    transition: background 0.15s ease;
+  }
+
+  .bn-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .badge {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 8px);
+    margin: 0;
+  }
+}
+
+// Desktop (>= 1024px): persistent sidebar, no hamburger, no drawer controls, no bottom bar.
+@include bp.up(bp.$bp-desktop) {
+  .bottom-nav {
+    display: none;
+  }
+
+  .nav {
+    display: grid;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'side top'
+      'side main';
+  }
+
+  .topbar {
+    grid-area: top;
+    min-height: 68px;
+
+    .avatar-btn {
+      display: none;
+    }
+  }
+
+  .drawer-close {
+    display: none;
+  }
+
+  .sidebar {
+    grid-area: side;
+    position: sticky;
+    inset: auto;
+    top: 0;
+    z-index: auto;
+    gap: 20px;
+    width: auto;
+    height: 100vh;
+    max-height: none;
+    padding: 22px 16px 18px;
+    border-left: 0;
+    border-bottom-left-radius: 0;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+
+  .backdrop {
+    display: none;
+  }
+
+  .content {
+    grid-area: main;
+    width: 100%;
+    padding-bottom: calc(32px + var(--safe-bottom));
+  }
+
+  .collapse-btn {
+    display: inline-flex;
+  }
+
+  // Collapsed: an icon rail. Labels stay in the DOM (visually hidden) so links and buttons keep their names.
+  .app.collapsed {
+    grid-template-columns: var(--side-rail-width) minmax(0, 1fr);
+
+    .sidebar {
+      padding: 22px 10px 18px;
+      gap: 16px;
+    }
+
+    .side-head {
+      justify-content: center;
+      padding-bottom: 12px;
+    }
+
+    .nav a {
+      justify-content: center;
+      padding: 10px;
+    }
+
+    .label,
+    .user-info {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .profile {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      padding: 10px 4px;
+
+      .logout {
+        grid-column: auto;
+        min-width: var(--tap-min);
+        padding-inline: 0;
+        justify-content: center;
+      }
+    }
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: #1f7a3a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}

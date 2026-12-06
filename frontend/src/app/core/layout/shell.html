@@ -1,0 +1,107 @@
+<div class="app" [class.collapsed]="collapsed()" [class.drawer-open]="drawerOpen()">
+  <header class="topbar">
+    <button
+      type="button"
+      class="icon-btn collapse-btn"
+      data-testid="collapse-button"
+      aria-controls="app-sidebar"
+      [attr.aria-label]="collapsed() ? 'Expandir menú lateral' : 'Contraer menú lateral'"
+      [attr.aria-expanded]="!collapsed()"
+      (click)="toggleCollapsed()"
+    >
+      <app-icon name="menu" [size]="22" />
+    </button>
+    <span class="crumb" data-testid="page-title">{{ title() }}</span>
+    <!-- Phones and tablets: the avatar opens the user panel (profile and sign out); the sections are in the bottom bar. -->
+    <button
+      #menuBtn
+      type="button"
+      class="avatar avatar-btn"
+      data-testid="user-menu-button"
+      [attr.aria-label]="drawerOpen() ? 'Cerrar menú de usuario' : 'Abrir menú de usuario'"
+      aria-controls="app-sidebar"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="toggleDrawer()"
+    >
+      {{ initials() }}
+    </button>
+  </header>
+
+  @if (drawerOpen()) {
+    <div class="backdrop" data-testid="drawer-backdrop" (click)="closeDrawer(true)" aria-hidden="true"></div>
+  }
+
+  <aside
+    id="app-sidebar"
+    class="sidebar"
+    data-testid="sidebar"
+    [class.open]="drawerOpen()"
+    [cdkTrapFocus]="drawerOpen()"
+  >
+    <div class="side-head">
+      <app-brand-logo [size]="logoSize()" />
+      <button
+        type="button"
+        class="icon-btn drawer-close"
+        data-testid="drawer-close"
+        aria-label="Cerrar menú de usuario"
+        (click)="closeDrawer(true)"
+      >
+        <app-icon name="close" [size]="22" />
+      </button>
+    </div>
+
+    <nav class="nav" aria-label="Menú principal">
+      @for (item of items(); track item.path) {
+        <a
+          [routerLink]="item.path"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          data-testid="nav-link"
+          [attr.title]="collapsed() ? item.label : null"
+          (click)="closeDrawer()"
+        >
+          <app-icon [name]="item.icon" [size]="20" />
+          <span class="label">{{ item.label }}</span>
+          @if (item.readyBadge && readyCount() > 0) {
+            <span class="badge" data-testid="ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
+          }
+        </a>
+      }
+    </nav>
+
+    <div class="profile" data-testid="user">
+      <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <div class="user-info">
+        <span class="user-name" data-testid="user-name">{{ user()?.fullName }}</span>
+        <small class="muted" data-testid="user-role">{{ roleLabel() }}</small>
+      </div>
+      <button type="button" class="btn small logout" data-testid="logout" [attr.title]="collapsed() ? 'Salir' : null" (click)="logout()">
+        <app-icon name="logout" [size]="18" />
+        <span class="label">Salir</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="content" id="main">
+    <app-alert-banner />
+    <router-outlet />
+  </main>
+
+  <nav class="bottom-nav" data-testid="bottom-nav" aria-label="Navegación principal">
+    @for (item of items(); track item.path) {
+      <a
+        [routerLink]="item.path"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        data-testid="bottom-nav-link"
+      >
+        <span class="bn-icon"><app-icon [name]="item.icon" [size]="22" /></span>
+        <span class="bn-label">{{ item.label }}</span>
+        @if (item.readyBadge && readyCount() > 0) {
+          <span class="badge" data-testid="bottom-ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
+        }
+      </a>
+    }
+  </nav>
+</div>

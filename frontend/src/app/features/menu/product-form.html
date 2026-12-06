@@ -1,0 +1,123 @@
+<app-dialog [title]="product() ? 'Editar producto' : 'Nuevo producto'" [busy]="submitting()" (closed)="onClose()">
+  <form id="product-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="pf-name">Nombre *</label>
+      <input id="pf-name" autocomplete="off" [formField]="productForm.name" [attr.aria-invalid]="!!errorOf(productForm.name)" />
+      @if (errorOf(productForm.name); as error) {
+        <p class="field-error" data-testid="error-name">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-category">Categoría *</label>
+      <select id="pf-category" [formField]="productForm.categoryId" [attr.aria-invalid]="!!errorOf(productForm.categoryId)">
+        <option value="">Selecciona…</option>
+        @for (c of options(); track c.id) {
+          <option [value]="c.id">{{ c.name }}{{ c.active ? '' : ' (inactiva)' }}</option>
+        }
+      </select>
+      @if (errorOf(productForm.categoryId); as error) {
+        <p class="field-error" data-testid="error-category">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-kind">Tipo *</label>
+      <select id="pf-kind" [formField]="productForm.kind">
+        @for (k of kinds; track k[0]) {
+          <option [value]="k[0]">{{ k[1] }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="pf-price">Precio (COP) *</label>
+      <input
+        id="pf-price"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [formField]="productForm.price"
+        [attr.aria-invalid]="!!errorOf(productForm.price)"
+      />
+      @if (errorOf(productForm.price); as error) {
+        <p class="field-error" data-testid="error-price">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-description">Descripción</label>
+      <textarea
+        id="pf-description"
+        rows="3"
+        [formField]="productForm.description"
+        [attr.aria-invalid]="!!errorOf(productForm.description)"
+      ></textarea>
+      @if (errorOf(productForm.description); as error) {
+        <p class="field-error" data-testid="error-description">{{ error }}</p>
+      }
+    </div>
+
+    <fieldset class="link-group" data-testid="inventory-section">
+      <legend>Inventario (opcional)</legend>
+      <p class="muted">Elige cómo el inventario controla este producto.</p>
+      <div class="field">
+        <label for="pf-mode">Modo de control</label>
+        <select id="pf-mode" data-testid="stock-mode" [formField]="productForm.mode" [attr.aria-invalid]="!!errorOf(productForm.mode)">
+          @for (m of modes; track m[0]) {
+            <option [value]="m[0]">{{ m[1] }}</option>
+          }
+        </select>
+        @if (modeUnknown()) {
+          <p class="field-error" data-testid="mode-unknown">No se pudo determinar el modo de control de este producto, así que no se puede cambiar ahora. Recarga la página e inténtalo de nuevo.</p>
+        }
+        @if (errorOf(productForm.mode); as error) {
+          <p class="field-error" data-testid="error-mode">{{ error }}</p>
+        }
+      </div>
+      @if (model().mode === 'ITEM') {
+        <div class="field">
+          <label for="pf-article">Artículo</label>
+          <select id="pf-article" data-testid="link-article" [formField]="productForm.inventoryItemId" [attr.aria-invalid]="!!errorOf(productForm.inventoryItemId)">
+            <option value="">Selecciona…</option>
+            @for (a of articleOptions(); track a.id) {
+              <option [value]="a.id">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+            }
+          </select>
+          @if (errorOf(productForm.inventoryItemId); as error) {
+            <p class="field-error" data-testid="error-article">{{ error }}</p>
+          }
+        </div>
+        @if (model().inventoryItemId) {
+        <div class="field">
+          <label for="pf-units">Unidades por venta ({{ selectedUnit() }}) *</label>
+          <input
+            id="pf-units"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            data-testid="link-units"
+            [formField]="productForm.unitsPerSale"
+            [attr.aria-invalid]="!!errorOf(productForm.unitsPerSale)"
+          />
+          @if (errorOf(productForm.unitsPerSale); as error) {
+            <p class="field-error" data-testid="error-units">{{ error }}</p>
+          }
+        </div>
+        }
+      }
+      @if (model().mode === 'RECIPE') {
+        <p class="muted" data-testid="recipe-note">
+          {{ product() ? 'La receta se edita en el editor que se abre al guardar, o con el botón "Receta" de la carta.' : 'Guarda el producto y define su receta en el editor que se abre a continuación.' }}
+        </p>
+      }
+    </fieldset>
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="product-form" class="btn primary" data-testid="save-product" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : product() ? 'Guardar cambios' : 'Crear producto' }}
+    </button>
+  </div>
+</app-dialog>

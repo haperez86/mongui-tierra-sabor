@@ -1,0 +1,106 @@
+@use 'styles/breakpoints' as bp;
+
+// Phones: full-screen sheet. dvh follows the dynamic browser bars; with
+// `interactive-widget=resizes-content` (index.html) the layout also shrinks above the on-screen keyboard,
+// so the pinned actions stay reachable without scrolling.
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--overlay);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(12px + var(--safe-top)) calc(var(--page-pad) + var(--safe-right)) 12px calc(var(--page-pad) + var(--safe-left));
+  border-bottom: 1px solid var(--line);
+
+  h2 {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.2;
+    min-width: 0;
+  }
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px calc(var(--page-pad) + var(--safe-right)) 16px calc(var(--page-pad) + var(--safe-left));
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px calc(var(--page-pad) + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(var(--page-pad) + var(--safe-left));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+
+  // The projected [dialogActions] element holds the buttons: it fills the footer; buttons share the row on phones.
+  ::ng-deep [dialogActions] {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  ::ng-deep [dialogActions] .btn {
+    flex: 1 1 0;
+  }
+}
+
+// Tablet and up: centered modal.
+@include bp.up(bp.$bp-tablet) {
+  .backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    width: min(520px, 100%);
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    border-radius: var(--radius-card);
+  }
+
+  .head,
+  .body,
+  .actions {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .head {
+    padding-top: 18px;
+  }
+
+  .actions {
+    padding-bottom: 18px;
+
+    ::ng-deep [dialogActions] {
+      justify-content: flex-end;
+    }
+
+    ::ng-deep [dialogActions] .btn {
+      flex: 0 0 auto;
+    }
+  }
+}

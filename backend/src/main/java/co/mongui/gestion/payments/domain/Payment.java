@@ -1,0 +1,94 @@
+package co.mongui.gestion.payments.domain;
+
+import java.time.Instant;
+import java.util.List;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+/** Pago único de una cuenta (UNIQUE(account_id)). Inmutable: una vez guardado no se modifica. */
+@Entity
+@Table(name = "payment")
+public class Payment {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "account_id", nullable = false, updatable = false)
+    private Long accountId;
+
+    @Column(nullable = false, updatable = false)
+    private long total;
+
+    @Column(name = "idempotency_key", nullable = false, updatable = false)
+    private String idempotencyKey;
+
+    @Column(name = "cashier_id", nullable = false, updatable = false)
+    private Long cashierId;
+
+    @Column(name = "paid_at", nullable = false, updatable = false)
+    private Instant paidAt;
+
+    /** Caja abierta en la que se cobró (E8). Nulo solo en pagos anteriores a la caja. */
+    @Column(name = "cash_session_id", updatable = false)
+    private Long cashSessionId;
+
+    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @JoinColumn(name = "payment_id", nullable = false, updatable = false)
+    private List<PaymentLine> lines;
+
+    protected Payment() {
+    }
+
+    public Payment(Long accountId, long total, String idempotencyKey, Long cashierId, Instant paidAt,
+            Long cashSessionId, List<PaymentLine> lines) {
+        this.accountId = accountId;
+        this.total = total;
+        this.idempotencyKey = idempotencyKey;
+        this.cashierId = cashierId;
+        this.paidAt = paidAt;
+        this.cashSessionId = cashSessionId;
+        this.lines = List.copyOf(lines);
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getAccountId() {
+        return accountId;
+    }
+
+    public long getTotal() {
+        return total;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public Long getCashierId() {
+        return cashierId;
+    }
+
+    public Instant getPaidAt() {
+        return paidAt;
+    }
+
+    public Long getCashSessionId() {
+        return cashSessionId;
+    }
+
+    public List<PaymentLine> getLines() {
+        return lines;
+    }
+}

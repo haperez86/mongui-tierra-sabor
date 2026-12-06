@@ -1,0 +1,34 @@
+.stock {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.preview {
+  margin: -6px 0 12px;
+}
+
+.quantity-row {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, auto);
+}
+
+.count-result {
+  dl {
+    display: grid;
+    gap: 6px 12px;
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 0;
+  }
+
+  dt {
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}

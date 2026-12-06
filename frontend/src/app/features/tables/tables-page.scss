@@ -1,0 +1,30 @@
+@use 'styles/breakpoints' as bp;
+
+.section-title {
+  margin-bottom: 0;
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+
+  @include bp.up(bp.$bp-tablet) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+// Two actions side by side on phones, auto width from tablet.
+.head-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+  }
+}

@@ -1,0 +1,102 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Mesas</div>
+    <h1>Mesas</h1>
+    <p class="muted">
+      @if (isAdmin()) {
+        Administra las mesas de Monguí, su código QR y su PIN de respaldo.
+      } @else if (isWaiter()) {
+        Identifica la mesa con su QR o con el número y el PIN.
+      } @else {
+        Las mesas activas del salón.
+      }
+    </p>
+  </div>
+</div>
+
+@if (isWaiter()) {
+  <app-identify-panel />
+}
+
+<section class="card" aria-labelledby="tables-title">
+  <div class="panel-head">
+    <h2 id="tables-title" class="section-title">Salón</h2>
+    @if (isAdmin()) {
+      <div class="head-actions">
+        <a class="btn" routerLink="/mesas/hoja-qr" data-testid="open-qr-sheet">Hoja de QR</a>
+        <button type="button" class="btn primary" data-testid="new-table" (click)="creating.set(true)">Nueva mesa</button>
+      </div>
+    }
+  </div>
+
+  @if (tables.error()) {
+    <p class="form-error" role="alert" data-testid="tables-error">No se pudieron cargar las mesas.</p>
+  }
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="tables-empty">{{ tables.isLoading() ? 'Cargando las mesas…' : 'Todavía no hay mesas.' }}</p>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Mesas del salón</caption>
+        <thead>
+          <tr>
+            <th scope="col">Mesa</th>
+            <th scope="col">Capacidad</th>
+            <th scope="col">Estado</th>
+            @if (isAdmin()) {
+              <th scope="col"><span class="sr-only">Acciones</span></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of rows(); track t.id) {
+            <tr data-testid="table-row">
+              <td class="cell-name"><b data-testid="table-number">Mesa {{ t.number }}</b></td>
+              <td data-label="Capacidad" data-testid="table-capacity">{{ t.capacity }} personas</td>
+              <td data-label="Estado">
+                <span [class]="!t.active ? 'pill danger' : t.status === 'OCCUPIED' ? 'pill busy' : 'pill'" data-testid="table-status">
+                  {{ !t.active ? 'Inactiva' : t.status === 'OCCUPIED' ? 'Ocupada' : 'Libre' }}
+                </span>
+                @if (t.status === 'OCCUPIED' && t.account?.waiter; as w) {
+                  <small class="muted" data-testid="table-waiter">{{ w.name }}</small>
+                }
+              </td>
+              @if (isAdmin()) {
+                <td class="cell-actions wrap">
+                  <button type="button" class="btn small" data-testid="edit-table" [attr.aria-label]="'Editar mesa ' + t.number" (click)="editing.set(t)">
+                    Editar
+                  </button>
+                  @if (t.active) {
+                    <button type="button" class="btn small" data-testid="table-access" [attr.aria-label]="'QR y PIN de la mesa ' + t.number" (click)="showing.set(t)">
+                      QR y PIN
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="btn small"
+                    data-testid="toggle-table"
+                    [disabled]="busyId() === t.id"
+                    [attr.aria-label]="(t.active ? 'Desactivar mesa ' : 'Activar mesa ') + t.number"
+                    (click)="toggleActive(t)"
+                  >
+                    {{ t.active ? 'Desactivar' : 'Activar' }}
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (creating()) {
+  <app-table-form (saved)="onSaved($event)" (closed)="creating.set(false)" />
+}
+@if (editing(); as t) {
+  <app-table-form [table]="t" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+}
+@if (showing(); as t) {
+  <app-table-access-dialog [table]="t" (closed)="showing.set(null)" />
+}

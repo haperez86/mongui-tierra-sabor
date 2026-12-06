@@ -1,0 +1,38 @@
+@use 'styles/breakpoints' as bp;
+
+.identify {
+  margin-bottom: 16px;
+}
+
+.section-title {
+  margin-bottom: 12px;
+}
+
+.mode {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+
+.pair {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: minmax(0, 1fr);
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.identify-submit {
+  width: 100%;
+
+  @include bp.up(bp.$bp-tablet) {
+    width: auto;
+  }
+}
+
+.current p {
+  margin: 0 0 8px;
+}

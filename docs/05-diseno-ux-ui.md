@@ -63,7 +63,7 @@ Escala 4 px: 4 · 8 · 12 · 16 · 24 · 32. Radio 12 px en tarjetas, 10 px en b
 |---|---|
 | Botón primario / secundario / peligro / ghost | Alto 48 px (cocina/mesero), 40 px (admin/caja); estados hover, active, disabled, loading |
 | Badge de estado | Píldora con icono + texto (§2.2) |
-| Tarjeta de mesa | Número grande, capacidad, estado, responsable |
+| Tarjeta de mesa | Número grande, capacidad, estado, responsable (en mesas ocupadas, el nombre del mesero; lo devuelve `GET /tables` a WAITER y CASHIER) |
 | Ticket de cocina (`kds-ticket`) | Cabecera: mesa + comanda + cronómetro; cuerpo: líneas de plato; borde izquierdo coloreado por antigüedad (normal < 10 min, aviso 10–15, crítico > 15; umbrales = DP-20) |
 | Línea de plato | `cantidad × nombre`, observación resaltada, badge, botón de siguiente acción |
 | Banner de alerta | Fijo arriba, verde, `¡Pedido listo!` + mesa + plato + observación + botones **Entendido** y **Ver cuenta** |
@@ -182,7 +182,7 @@ Cuentas │ Caja                         Caja: ABIERTA  Efectivo esperado $ 120.
 | Persistencia | El banner no desaparece hasta "Entendido"; la pestaña "Listos" se deriva del estado del plato | — |
 | App cerrada | **No garantizado** en MVP: alertas dentro de la aplicación únicamente. Web Push es fase posterior (DP-14) y depende de permisos del navegador y del sistema | — |
 
-Resumen de comanda completa: banner azul "Comanda 1 de Mesa 4 completa" cuando todos sus platos (≥2) están listos/entregados.
+Resumen de comanda completa: banner azul "Comanda 1 de Mesa 4 completa" cuando todos sus platos activos (≥2) están listos/entregados. Forma parte del frontend del mesero y se implementa en T8b, Unidad 1 (aprobado 2026-12-05).
 
 ## 7. Estados de interacción
 

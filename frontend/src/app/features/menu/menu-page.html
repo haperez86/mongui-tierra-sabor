@@ -1,0 +1,68 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Menú</div>
+    <h1>Menú y productos</h1>
+    <p class="muted">
+      @if (isAdmin()) {
+        Administra la carta de Monguí: categorías, productos y su estado.
+      } @else {
+        La carta de Monguí con lo que hoy está disponible.
+      }
+    </p>
+  </div>
+</div>
+
+@if (isAdmin()) {
+  <div class="tabs" role="tablist" aria-label="Secciones del menú">
+    <button
+      type="button"
+      role="tab"
+      id="tab-products"
+      class="tab"
+      data-testid="tab-products"
+      aria-controls="panel-menu"
+      [attr.aria-selected]="tab() === 'products'"
+      [class.active]="tab() === 'products'"
+      (click)="tab.set('products')"
+    >
+      Productos
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-categories"
+      class="tab"
+      data-testid="tab-categories"
+      aria-controls="panel-menu"
+      [attr.aria-selected]="tab() === 'categories'"
+      [class.active]="tab() === 'categories'"
+      (click)="tab.set('categories')"
+    >
+      Categorías
+    </button>
+  </div>
+}
+
+<div id="panel-menu" [attr.role]="isAdmin() ? 'tabpanel' : null" [attr.aria-labelledby]="isAdmin() ? 'tab-' + tab() : null">
+  @if (!isAdmin() || tab() === 'products') {
+    <app-products-panel
+      [products]="productRows()"
+      [categories]="categoryRows()"
+      [articles]="articleRows()"
+      [links]="linkRows()"
+      [canEdit]="isAdmin()"
+      [showPrice]="showPrice()"
+      [loading]="products.isLoading()"
+      [failed]="!!products.error()"
+      (changed)="reload()"
+    />
+  } @else {
+    <app-categories-panel
+      [categories]="categoryRows()"
+      [products]="productRows()"
+      [loading]="categories.isLoading()"
+      [failed]="!!categories.error()"
+      (changed)="reload()"
+    />
+  }
+</div>

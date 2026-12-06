@@ -1,0 +1,84 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Usuarios</div>
+    <h1>Usuarios y perfiles</h1>
+    <p class="muted">Equipo de Monguí: crea usuarios, actívalos o desactívalos y restablece contraseñas.</p>
+  </div>
+  <button type="button" class="btn primary" data-testid="new-user" (click)="creating.set(true)">Nuevo usuario</button>
+</div>
+
+<section class="card" aria-labelledby="users-title">
+  <h2 id="users-title" class="section-title">Equipo</h2>
+  @if (users.error()) {
+    <p class="form-error" role="alert" data-testid="users-error">No se pudo cargar el listado de usuarios.</p>
+  }
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="users-empty">{{ users.isLoading() ? 'Cargando usuarios…' : 'No hay usuarios.' }}</p>
+  } @else {
+    <!-- One table: rendered as a table from ~760px of available width, as stacked cards below it. -->
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Usuarios del sistema</caption>
+        <thead>
+          <tr>
+            <th scope="col">Nombre</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Perfil</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of rows(); track u.id) {
+            <tr data-testid="user-row">
+              <td class="cell-name">
+                <b>{{ u.fullName }}</b>
+                @if (u.id === myId()) {
+                  <span class="muted">(tú)</span>
+                }
+              </td>
+              <td class="break-anywhere" data-label="Usuario" data-testid="user-username">{{ u.username }}</td>
+              <td data-label="Perfil" data-testid="user-role">{{ roleLabels[u.role] }}</td>
+              <td data-label="Estado">
+                <span [class]="u.active ? 'pill' : 'pill danger'" data-testid="user-status">{{
+                  u.active ? 'Activo' : 'Inactivo'
+                }}</span>
+              </td>
+              <td class="cell-actions">
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="reset-password"
+                  (click)="resetting.set(u)"
+                  [attr.aria-label]="'Restablecer contraseña de ' + u.username"
+                >
+                  Restablecer contraseña
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="toggle-active"
+                  [disabled]="busyId() === u.id || (u.id === myId() && u.active)"
+                  (click)="toggleActive(u)"
+                  [attr.aria-label]="(u.active ? 'Desactivar a ' : 'Activar a ') + u.username"
+                >
+                  {{ u.active ? 'Desactivar' : 'Activar' }}
+                </button>
+                @if (u.id === myId() && u.active) {
+                  <small class="muted self-hint" data-testid="self-hint">{{ selfHint }}</small>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (creating()) {
+  <app-user-form (saved)="onCreated($event)" (closed)="creating.set(false)" />
+}
+@if (resetting(); as u) {
+  <app-password-dialog [user]="u" (saved)="onPasswordReset()" (closed)="resetting.set(null)" />
+}

@@ -1,0 +1,22 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-height: var(--tap-min);
+  color: inherit;
+  text-decoration: none;
+}
+
+.total {
+  margin-left: auto;
+  font-weight: 800;
+}

@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: mongui
+  config:
+    # backend/.env (no versionado) con DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, TABLE_SECRET (desarrollo: mongui_dev)
+    # y, para las pruebas, DB_TEST_URL, DB_TEST_USER, DB_TEST_PASSWORD (mongui_test, que las pruebas limpian)
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/mongui}
+    username: ${DB_USER:mongui}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    deserialization:
+      # Un decimal (p. ej. 2.5) en un campo entero da 400 en ese campo en vez de redondearse
+      accept-float-as-int: false
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8082
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  tables:
+    # Obligatorio (32+ caracteres, sin valor por defecto): firma el token del QR, el PIN y el pase de mesa.
+    secret: ${TABLE_SECRET:}
+  business-zone: America/Bogota
+  auth:
+    # Tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria de una sola instancia)
+    max-failed-attempts: 5
+    lockout: PT15M
+
+mongui:
+  inventory:
+    # Gramos de una libra comercial (1 a 1000). Solo afecta cantidades nuevas: cada movimiento guarda su cantidad base.
+    pound-grams: 500

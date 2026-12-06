@@ -1,0 +1,124 @@
+<app-dialog [title]="'Movimiento · ' + article().name" [busy]="submitting()" (closed)="onClose()">
+  @if (result(); as r) {
+    <div class="count-result" data-testid="count-result">
+      <p><b>Conteo registrado.</b></p>
+      <dl>
+        <dt>Existencia teórica</dt>
+        <dd data-testid="result-expected">{{ format(r.expectedBefore ?? 0) }}</dd>
+        <dt>Cantidad contada</dt>
+        <dd data-testid="result-counted">{{ format(r.counted ?? 0) }}</dd>
+        <dt>Diferencia</dt>
+        <dd data-testid="result-difference">{{ (r.difference ?? 0) > 0 ? '+' : '' }}{{ format(r.difference ?? 0) }}</dd>
+        <dt>Existencia final</dt>
+        <dd data-testid="result-after">{{ format(r.quantityAfter) }}</dd>
+      </dl>
+    </div>
+  } @else {
+    <form id="movement-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+      <p class="stock" data-testid="movement-stock">
+        {{ model().type === 'ADJUSTMENT' ? 'Existencia teórica' : 'Existencia actual' }}:
+        <b>{{ format(model().type === 'ADJUSTMENT' ? expected() : article().quantityOnHand) }}</b>
+      </p>
+      @if (stale()) {
+        <p class="form-error" role="alert" data-testid="count-stale">{{ staleNotice }}</p>
+      }
+      @if (!article().active) {
+        <p class="muted" data-testid="inactive-note">El artículo está inactivo: solo se admite un ajuste.</p>
+      }
+
+      <div class="field">
+        <label for="mf-type">Tipo *</label>
+        <select id="mf-type" data-testid="movement-type" [value]="model().type" (change)="setType($any($event.target).value)">
+          @for (t of types(); track t) {
+            <option [value]="t">{{ labels[t] }}{{ t === 'ADJUSTMENT' ? ' (conteo físico)' : '' }}</option>
+          }
+        </select>
+      </div>
+
+      @if (model().type === 'ENTRY' && activePresentations().length) {
+        <div class="field">
+          <label for="mf-presentation">Presentación de compra</label>
+          <select id="mf-presentation" data-testid="movement-presentation" [formField]="movementForm.presentationId">
+            <option value="">Sin presentación (por unidad)</option>
+            @for (p of activePresentations(); track p.id) {
+              <option [value]="p.id">{{ p.name }} ({{ p.baseLabel }})</option>
+            }
+          </select>
+        </div>
+      }
+
+      <div class="field">
+        <label for="mf-quantity">
+          @if (selectedPresentation(); as p) {
+            Número de presentaciones ({{ p.name }}) *
+          } @else {
+            {{ model().type === 'ADJUSTMENT' ? 'Cantidad contada *' : 'Cantidad *' }}
+          }
+        </label>
+        <div class="quantity-row">
+          <input
+            id="mf-quantity"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            data-testid="movement-quantity"
+            [formField]="movementForm.quantity"
+            [attr.aria-invalid]="!!errorOf(movementForm.quantity)"
+          />
+          @if (!selectedPresentation()) {
+            <select aria-label="Unidad" data-testid="movement-unit" [formField]="movementForm.unit">
+              @for (u of unitOptions(); track u.unit) {
+                <option [value]="u.unit">{{ unitNames[u.unit] }}</option>
+              }
+            </select>
+          }
+        </div>
+        @if (poundNote() && !selectedPresentation()) {
+          <p class="muted" data-testid="pound-note">{{ poundNote() }}</p>
+        }
+        @if (errorOf(movementForm.quantity); as error) {
+          <p class="field-error" data-testid="error-quantity">{{ error }}</p>
+        }
+      </div>
+
+      @if (preview(); as text) {
+        <p class="muted preview" data-testid="movement-preview">{{ text }}</p>
+      }
+
+      <div class="field">
+        <label for="mf-reason-code">Motivo *</label>
+        <select id="mf-reason-code" data-testid="movement-reason-code" [formField]="movementForm.reasonCode">
+          @for (c of reasonOptions(); track c) {
+            <option [value]="c">{{ reasonLabels[c] }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="mf-reason">{{ model().type === 'ADJUSTMENT' ? 'Detalle *' : 'Detalle' }}</label>
+        <input
+          id="mf-reason"
+          type="text"
+          autocomplete="off"
+          data-testid="movement-reason"
+          [formField]="movementForm.reason"
+          [attr.aria-invalid]="!!errorOf(movementForm.reason)"
+        />
+        @if (errorOf(movementForm.reason); as error) {
+          <p class="field-error" data-testid="error-reason">{{ error }}</p>
+        }
+      </div>
+    </form>
+  }
+
+  <div dialogActions>
+    @if (result()) {
+      <button type="button" class="btn primary" data-testid="close-count" (click)="onClose()">Cerrar</button>
+    } @else {
+      <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+      <button type="submit" form="movement-form" class="btn primary" data-testid="save-movement" [disabled]="submitting()">
+        {{ submitting() ? 'Guardando…' : model().type === 'ADJUSTMENT' ? 'Confirmar conteo' : 'Registrar' }}
+      </button>
+    }
+  </div>
+</app-dialog>

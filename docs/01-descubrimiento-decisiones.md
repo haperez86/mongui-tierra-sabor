@@ -16,9 +16,9 @@
 
 | ID | Regla | Origen |
 |---|---|---|
-| RC-01 | Inventario por **producto vendible** (no por ingrediente). | Prompt §3 |
-| RC-02 | Recetas fuera del alcance inicial. | Prompt §3 |
-| RC-03 | No se descuentan ingredientes. | Prompt §3 |
+| RC-01 | ~~Inventario por **producto vendible** (no por ingrediente).~~ **Cambia (2026-12-04):** el inventario es el catálogo maestro de artículos (bebidas, ingredientes, insumos y otros); el menú vincula productos a artículos de forma opcional. | Prompt §3; decisión del dueño 2026-12-04 |
+| RC-02 | ~~Recetas fuera del alcance inicial.~~ **Cambia (2026-12-04):** las recetas se implementan en la Fase 4 o posterior; la Fase 3 no las incluye. | Prompt §3; decisión del dueño 2026-12-04 |
+| RC-03 | ~~No se descuentan ingredientes.~~ **Cambia (2026-12-04):** los ingredientes se registran en inventario; su descuento por receta llega con las recetas (Fase 4 o posterior). | Prompt §3; decisión del dueño 2026-12-04 |
 | RC-04 | Una sola cocina (sin estaciones). | Prompt §3 |
 | RC-05 | El estado se gestiona **por plato/ítem**, no por comanda. | Prompt §3 |
 | RC-06 | Observación individual por plato, **campo de texto opcional** (sin módulo de modificadores). | Prompt §3 |
@@ -42,7 +42,7 @@ Cada una tiene su ID de decisión en `08-decisiones-pendientes.md`. La demo y lo
 | RP-01 | Mesero responsable = el que abre la cuenta. Solo él marca `DELIVERED` y solicita cierre. | DP-01 |
 | RP-02 | Los productos que no pasan por cocina (ej. gaseosa) nacen en `READY` sin alerta y el mesero los marca `DELIVERED`. | DP-02 |
 | RP-03 | Cocina solo avanza hacia adelante (`PENDING→IN_PREPARATION→READY`); no hay retroceso. | DP-03 |
-| RP-04 | El mesero cancela un plato solo en `PENDING`. En `IN_PREPARATION` o posterior requiere aprobación (rol por definir). | DP-04 |
+| RP-04 | El mesero cancela un plato solo en `PENDING`. En `IN_PREPARATION` o posterior requiere aprobación del Admin: en la Fase 5 el Admin cancela directamente, sin motivo obligatorio ni flujo de solicitud (ver `odd/tasks/fase-5-cuentas-comandas-cocina.md`). | DP-04 |
 | RP-05 | Una cuenta tiene estados `OPEN → PAYMENT_REQUESTED → CLOSED`. En `PAYMENT_REQUESTED` no se agregan comandas; el mesero puede reabrir. | DP-05 |
 | RP-06 | El cajero puede cobrar con platos sin entregar solo con confirmación explícita. | DP-06 |
 | RP-07 | Un pago puede combinar varios medios (ej. efectivo + Nequi) sobre **una** cuenta. No es división de cuenta (RC-08). | DP-07 |
@@ -90,7 +90,7 @@ Lectura de `docs/05-decisiones.md` (solo lectura, sin modificar La Cava).
 | Estados del plato | D63: el mesero marca Listo y Entregado; `IN_PREPARATION` sin uso. | Cocina marca `IN_PREPARATION` y `READY`; mesero marca `DELIVERED`. | RC-12/13. |
 | Aviso de cobro | D64: aviso "Cuenta lista para cobrar" a cajero/admin. | Se conserva como evento `account.payment-requested`. | Aprovecha lo que funcionó. |
 | Medios de pago | D77: independientes (`CASH`, `NEQUI`, `DAVIPLATA`, `TRANSFER`, `CARD`). | Igual, configurables por el Administrador. | Reutilización. |
-| Recetas | D66: cada combo es un producto con su stock, sin recetas. | Igual: inventario por producto vendible (RC-01). | Reutilización. |
+| Recetas | D66: cada combo es un producto con su stock, sin recetas. | Cambia desde 2026-12-04 (RC-01 a RC-03): inventario maestro de artículos y recetas en la Fase 4 o posterior. | Reutilización, ajustada. |
 | Concurrencia | H1: cobro y pedido simultáneos devuelven 201/201. | Bloqueo + versión + estado (diseño en `03` y `06`). | Corrección de diseño desde el inicio. |
 | Idempotencia | H2: doble envío = dos pedidos y doble descuento. | `Idempotency-Key` obligatoria en comanda y pago. | Corrección de diseño desde el inicio. |
 
@@ -99,3 +99,16 @@ Verificación: `32c6b77` existe en el checkout local; HEAD (`fa45562`) está un 
 ## 7. Decisiones pendientes
 
 Ver `docs/08-decisiones-pendientes.md` (DP-01 … DP-25).
+
+## Cambio de alcance del 2026-12-04: inventario maestro
+
+**Decisión del dueño.** El inventario y el menú son módulos distintos. El inventario es el catálogo maestro de artículos e insumos (nombre, tipo, unidad, estado, existencias y movimientos). El menú no tiene un catálogo propio de existencias: publica productos con nombre visible, descripción, precio, categoría y disponibilidad, y los vincula de forma opcional a un artículo de inventario indicando cuántas unidades se descuentan por venta.
+
+**Qué cambia respecto de RC-01, RC-02 y RC-03.**
+- Los ingredientes e insumos se registran en inventario (antes solo se controlaba el producto vendible).
+- Las recetas, antes excluidas, se implementan en la Fase 4 o posterior. La Fase 3 no las incluye ni descuenta nada por ventas.
+- Los productos del menú sin vinculación pueden venderse sin descuento automático y se identifican como "no controlados".
+
+**Por qué.** El modelo anterior colgaba el inventario del producto de la carta: para registrar un ingrediente había que inventarle un precio y una categoría, y retirar un producto de la carta bloqueaba las entradas y salidas de su existencia. Eso mezclaba presentación comercial con control de existencias.
+
+**Qué se conserva.** El historial de movimientos (inmutable), la idempotencia, las restricciones de existencias y las protecciones de concurrencia. Detalle del modelo y del contrato en `docs/19`.

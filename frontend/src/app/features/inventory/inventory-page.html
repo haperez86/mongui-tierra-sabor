@@ -1,0 +1,173 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Inventario</div>
+    <h1>Inventario</h1>
+    <p class="muted">
+      Catálogo de artículos e insumos: bebidas, ingredientes y más. Registra entradas, salidas y ajustes, y consulta el
+      historial. El menú puede vincularse a un artículo, pero no depende de él.
+    </p>
+  </div>
+</div>
+
+<div class="stats" data-testid="inventory-stats">
+  <div class="stat">
+    <span class="stat-value" data-testid="stat-active">{{ stats().active }}</span>
+    <span class="stat-label">Activos</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value" data-testid="stat-inactive">{{ stats().inactive }}</span>
+    <span class="stat-label">Inactivos</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value" data-testid="stat-out">{{ stats().out }}</span>
+    <span class="stat-label">Agotados</span>
+  </div>
+  <div class="stat" [class.alert]="alerts().length > 0">
+    <span class="stat-value" data-testid="stat-alerts">{{ alerts().length }}</span>
+    <span class="stat-label">Alertas</span>
+  </div>
+</div>
+
+@if (alerts().length) {
+  <section class="card alerts" aria-labelledby="alerts-title" data-testid="alerts-panel">
+    <h2 id="alerts-title" class="section-title">Bajo inventario</h2>
+    <ul class="alert-list">
+      @for (a of alerts(); track a.itemId) {
+        <li data-testid="alert-row">
+          <b data-testid="alert-name">{{ a.name }}</b>
+          <span class="muted" data-testid="alert-detail">
+            {{ format(a, a.quantityOnHand) }} de mínimo {{ format(a, a.minStock) }}
+          </span>
+          <span [class]="a.level === 'OUT' ? 'pill danger' : 'pill busy'" data-testid="alert-level">{{ levelLabel(a.level) }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+<section class="card" aria-labelledby="inventory-title">
+  <div class="panel-head">
+    <h2 id="inventory-title" class="section-title">Artículos</h2>
+    <button type="button" class="btn primary" data-testid="new-article" (click)="creating.set(true)">Nuevo artículo</button>
+  </div>
+
+  <div class="filters">
+    <div class="field">
+      <label for="inv-search">Buscar</label>
+      <input
+        id="inv-search"
+        type="search"
+        autocomplete="off"
+        placeholder="Nombre del artículo"
+        data-testid="inventory-search"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </div>
+    <div class="field">
+      <label for="inv-type">Tipo</label>
+      <select id="inv-type" data-testid="inventory-type-filter" [value]="typeFilter()" (change)="typeFilter.set($any($event.target).value)">
+        <option value="">Todos</option>
+        @for (t of itemTypes; track t[0]) {
+          <option [value]="t[0]">{{ t[1] }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="inv-filter">Estado</label>
+      <select id="inv-filter" data-testid="inventory-filter" [value]="stateFilter()" (change)="stateFilter.set($any($event.target).value)">
+        <option value="all">Todos</option>
+        <option value="active">Activos</option>
+        <option value="inactive">Inactivos</option>
+        <option value="out">Agotados</option>
+      </select>
+    </div>
+  </div>
+
+  @if (items.error()) {
+    <p class="form-error" role="alert" data-testid="inventory-error">No se pudo cargar el inventario.</p>
+  }
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="inventory-empty">
+      {{ items.isLoading() ? 'Cargando el inventario…' : all().length === 0 ? 'Todavía no hay artículos.' : 'Ningún artículo coincide con los filtros.' }}
+    </p>
+  } @else {
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Artículos del inventario</caption>
+        <thead>
+          <tr>
+            <th scope="col">Artículo</th>
+            <th scope="col">Existencia</th>
+            <th scope="col">Estado</th>
+            <th scope="col">En el menú</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of rows(); track a.id) {
+            <tr data-testid="inventory-row">
+              <td class="cell-name break-anywhere">
+                <b data-testid="inventory-name">{{ a.name }}</b>
+                <span class="muted desc" data-testid="inventory-type">{{ typeLabels[a.itemType] }}</span>
+              </td>
+              <td data-label="Existencia" class="cell-qty" data-testid="inventory-quantity">
+                {{ format(a, a.quantityOnHand) }}
+                @if (a.minStock != null) {
+                  <span class="muted desc" data-testid="inventory-min">Mínimo: {{ format(a, a.minStock) }}</span>
+                }
+                @if (a.lowLevel === 'LOW') {
+                  <span class="pill busy" data-testid="inventory-low">Stock bajo</span>
+                }
+              </td>
+              <td data-label="Estado">
+                <span [class]="statusOf(a).css" data-testid="inventory-status">{{ statusOf(a).label }}</span>
+              </td>
+              <td data-label="En el menú" data-testid="inventory-links">{{ usageOf(a) }}</td>
+              <td class="cell-actions wrap">
+                <button type="button" class="btn small" data-testid="register-movement" [attr.aria-label]="'Registrar movimiento de ' + a.name" (click)="moving.set(a)">
+                  Movimiento
+                </button>
+                <button type="button" class="btn small" data-testid="manage-presentations" [attr.aria-label]="'Presentaciones de ' + a.name" (click)="packaging.set(a)">
+                  Presentaciones
+                </button>
+                <button type="button" class="btn small" data-testid="view-history" [attr.aria-label]="'Ver historial de ' + a.name" (click)="viewing.set(a)">
+                  Historial
+                </button>
+                <button type="button" class="btn small" data-testid="edit-article" [attr.aria-label]="'Editar ' + a.name" (click)="editing.set(a)">
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="toggle-article"
+                  [disabled]="busyId() === a.id"
+                  [attr.aria-label]="(a.active ? 'Desactivar ' : 'Activar ') + a.name"
+                  (click)="toggleActive(a)"
+                >
+                  {{ a.active ? 'Desactivar' : 'Activar' }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (creating()) {
+  <app-article-form (saved)="onCreated($event)" (closed)="creating.set(false)" />
+}
+@if (editing(); as a) {
+  <app-article-form [article]="a" (saved)="onEdited($event)" (closed)="editing.set(null)" />
+}
+@if (moving(); as a) {
+  <app-movement-form [article]="a" (saved)="onMoved(a)" (closed)="moving.set(null)" />
+}
+@if (viewing(); as a) {
+  <app-history-dialog [article]="a" (closed)="viewing.set(null)" />
+}
+@if (packaging(); as a) {
+  <app-presentations-dialog [article]="a" (closed)="packaging.set(null)" />
+}

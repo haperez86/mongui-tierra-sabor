@@ -1,0 +1,50 @@
+<app-dialog [title]="'Acceso de la mesa ' + table().number" [busy]="busy()" (closed)="closed.emit()">
+  @if (access(); as a) {
+    <div class="qr-box">
+      <app-qr-code [content]="a.qr" [label]="'QR de la mesa ' + a.number" />
+    </div>
+    <p class="muted qr-text" data-testid="qr-content">{{ a.qr }}</p>
+
+    <dl class="facts">
+      <dt>PIN de respaldo</dt>
+      <dd class="pin" data-testid="table-pin">{{ a.pin }}</dd>
+    </dl>
+    @if (a.pinLocked) {
+      <p class="form-error" role="status" data-testid="pin-locked">
+        El PIN está bloqueado por intentos fallidos hasta las {{ a.pinLockedUntil | date: 'shortTime' }}. Regenerar el
+        QR o el PIN lo libera.
+      </p>
+    }
+
+    @if (pending(); as p) {
+      <div class="confirm" role="alert" data-testid="confirm-box">
+        <p>
+          @if (p === 'qr') {
+            El QR impreso de esta mesa dejará de servir. El PIN no cambia. ¿Regenerar el QR?
+          } @else {
+            El PIN actual dejará de servir. El QR no cambia. ¿Regenerar el PIN?
+          }
+        </p>
+        <div class="confirm-actions">
+          <button type="button" class="btn" [disabled]="busy()" (click)="pending.set(null)">Cancelar</button>
+          <button type="button" class="btn danger" data-testid="confirm-regenerate" [disabled]="busy()" (click)="confirm()">
+            {{ busy() ? 'Regenerando…' : 'Sí, regenerar' }}
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="regen">
+        <button type="button" class="btn" data-testid="regenerate-qr" (click)="pending.set('qr')">Regenerar QR</button>
+        <button type="button" class="btn" data-testid="regenerate-pin" (click)="pending.set('pin')">Regenerar PIN</button>
+      </div>
+    }
+  } @else if (failed()) {
+    <p class="form-error" role="alert">No se pudo cargar el acceso de la mesa.</p>
+  } @else {
+    <p class="muted">Cargando…</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn primary" [disabled]="busy()" (click)="closed.emit()">Cerrar</button>
+  </div>
+</app-dialog>

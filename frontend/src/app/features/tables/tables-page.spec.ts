@@ -1,0 +1,400 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { ACCOUNTS_URL } from '../accounts/accounts.service';
+import { Role } from '../../core/auth/role';
+import { storeTestSession } from '../../core/auth/testing';
+import { CAPACITY_INVALID, NUMBER_INVALID } from './table-form';
+import { DiningTable, Resolved, TableAccess } from './tables.model';
+import { TABLES_URL } from './tables.service';
+import { TablesPage } from './tables-page';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const T2: DiningTable = { id: 2, number: 2, capacity: 4, active: true, status: 'FREE' };
+const T1: DiningTable = { id: 1, number: 1, capacity: 2, active: true, status: 'FREE' };
+const OFF: DiningTable = { id: 3, number: 3, capacity: 6, active: false, status: 'INACTIVE' };
+
+const ACCESS: TableAccess = {
+  id: 2,
+  number: 2,
+  capacity: 4,
+  active: true,
+  qr: 'MONGUI:MESA:2:abcdefghijklmnopqrstuv',
+  pin: '4821',
+  pinLocked: false,
+  pinLockedUntil: null,
+};
+
+describe('TablesPage', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<TablesPage>;
+  let root: HTMLElement;
+
+  async function create(role: Role, tables: DiningTable[] = [T2, T1, OFF]): Promise<void> {
+    storeTestSession(role);
+    fixture = TestBed.createComponent(TablesPage);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'GET' && r.url === TABLES_URL).flush(tables);
+    await settle();
+    await fixture.whenStable();
+  }
+
+  const $ = (selector: string) => root.querySelector<HTMLElement>(selector);
+  const all = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
+  const text = (selector: string) => $(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  async function type(selector: string, value: string): Promise<void> {
+    const input = $(selector) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  /** `httpResource.reload()` issues its request from an effect: flush it before expecting the GET. */
+  async function reloaded(tables: DiningTable[]): Promise<void> {
+    fixture.detectChanges();
+    await settle(); // whenStable() would wait for the very request we are about to flush
+    http.expectOne((r) => r.method === 'GET' && r.url === TABLES_URL).flush(tables);
+    await settle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function click(selector: string): Promise<void> {
+    ($(selector) as HTMLElement).click();
+    await settle();
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  describe('by profile', () => {
+    it('the administrator sees every table sorted by number, with management controls and no identify panel', async () => {
+      await create('ADMIN');
+
+      expect(all('[data-testid="table-number"]').map((e) => e.textContent?.trim())).toEqual(['Mesa 1', 'Mesa 2', 'Mesa 3']);
+      expect(all('[data-testid="table-status"]').map((e) => e.textContent?.trim())).toEqual(['Libre', 'Libre', 'Inactiva']);
+      expect($('[data-testid="new-table"]')).not.toBeNull();
+      expect($('[data-testid="open-qr-sheet"]')).not.toBeNull();
+      expect(all('[data-testid="table-access"]').length).toBe(2); // inactive tables have no QR to show
+      expect($('[data-testid="identify-submit"]')).toBeNull();
+    });
+
+    it('the waiter identifies tables and cannot manage them', async () => {
+      await create('WAITER', [T1, T2]);
+
+      expect($('[data-testid="identify-submit"]')).not.toBeNull();
+      expect($('[data-testid="new-table"]')).toBeNull();
+      expect($('[data-testid="edit-table"]')).toBeNull();
+      expect($('[data-testid="toggle-table"]')).toBeNull();
+    });
+
+    it('the cashier only reads the tables', async () => {
+      await create('CASHIER', [T1, T2]);
+
+      expect(all('[data-testid="table-row"]').length).toBe(2);
+      expect($('[data-testid="identify-submit"]')).toBeNull();
+      expect($('[data-testid="new-table"]')).toBeNull();
+    });
+  });
+
+  describe('create and edit (administrator)', () => {
+    it('validates number and capacity before sending anything', async () => {
+      await create('ADMIN');
+      await click('[data-testid="new-table"]');
+      await type('#tf-number', '0');
+      await type('#tf-capacity', '');
+      await click('[data-testid="save-table"]');
+
+      expect(text('[data-testid="error-number"]')).toBe(NUMBER_INVALID);
+      expect(text('[data-testid="error-capacity"]')).toBe(CAPACITY_INVALID);
+      http.expectNone((r) => r.method === 'POST');
+    });
+
+    it('creates a table and reloads the list', async () => {
+      await create('ADMIN');
+      await click('[data-testid="new-table"]');
+      await type('#tf-number', '7');
+      await type('#tf-capacity', '5');
+      await click('[data-testid="save-table"]');
+
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === TABLES_URL);
+      expect(post.request.body).toEqual({ number: 7, capacity: 5 });
+      post.flush({ id: 9, number: 7, capacity: 5, active: true, status: 'FREE' }, { status: 201, statusText: 'Created' });
+      await settle();
+      await reloaded([T1, T2]);
+      expect($('[role="dialog"]')).toBeNull();
+    });
+
+    it('shows a taken number on the number field', async () => {
+      await create('ADMIN');
+      await click('[data-testid="new-table"]');
+      await type('#tf-number', '2');
+      await type('#tf-capacity', '4');
+      await click('[data-testid="save-table"]');
+
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === TABLES_URL)
+        .flush({ status: 409, detail: 'Ya existe una mesa activa con ese número.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="error-number"]')).toBe('Ya existe una mesa activa con ese número.');
+    });
+
+    it('editing only changes the capacity: the number is read-only', async () => {
+      await create('ADMIN');
+      await click('[data-testid="edit-table"]');
+      expect(($('#tf-number') as HTMLInputElement).readOnly).toBe(true);
+      await type('#tf-capacity', '8');
+      await click('[data-testid="save-table"]');
+
+      const patch = http.expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/1`);
+      expect(patch.request.body).toEqual({ capacity: 8 });
+      patch.flush({ ...T1, capacity: 8 });
+      await settle();
+      await reloaded([{ ...T1, capacity: 8 }]);
+    });
+
+    it('deactivating and activating send the flag; a 409 on reactivation is reported', async () => {
+      await create('ADMIN');
+      await click('[data-testid="toggle-table"]');
+      const off = http.expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/1/active`);
+      expect(off.request.body).toEqual({ active: false });
+      off.flush({ ...T1, active: false, status: 'INACTIVE' });
+      await settle();
+      await reloaded([{ ...T1, active: false, status: 'INACTIVE' }, T2, OFF]);
+
+      all('[data-testid="toggle-table"]')[2].click();
+      await settle();
+      const on = http.expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/3/active`);
+      expect(on.request.body).toEqual({ active: true });
+      on.flush({ status: 409, detail: 'Ya hay otra mesa activa con ese número.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+    });
+  });
+
+  describe('QR and PIN dialog (administrator)', () => {
+    async function openAccess(): Promise<void> {
+      await create('ADMIN');
+      ($('[data-testid="table-access"]:not([aria-label*="mesa 1"])') as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      http.expectOne((r) => r.method === 'GET' && r.url === `${TABLES_URL}/2/qr`).flush(ACCESS);
+      await settle();
+      fixture.detectChanges();
+    }
+
+    it('shows the QR content, the PIN and an SVG QR', async () => {
+      await openAccess();
+
+      expect(text('[data-testid="qr-content"]')).toBe(ACCESS.qr);
+      expect(text('[data-testid="table-pin"]')).toBe('4821');
+      expect($('app-table-access-dialog svg[role="img"]')?.getAttribute('aria-label')).toBe('QR de la mesa 2');
+      expect($('[data-testid="pin-locked"]')).toBeNull();
+    });
+
+    it('regenerating the QR asks first, then posts, and the new content replaces the old one', async () => {
+      await openAccess();
+      await click('[data-testid="regenerate-qr"]');
+      http.expectNone((r) => r.method === 'POST');
+      expect(text('[data-testid="confirm-box"]')).toContain('El PIN no cambia');
+
+      await click('[data-testid="confirm-regenerate"]');
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/2/qr/regenerate`)
+        .flush({ ...ACCESS, qr: 'MONGUI:MESA:2:zzzzzzzzzzzzzzzzzzzzzz' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="qr-content"]')).toBe('MONGUI:MESA:2:zzzzzzzzzzzzzzzzzzzzzz');
+      expect(text('[data-testid="table-pin"]')).toBe('4821');
+    });
+
+    it('regenerating the PIN keeps the QR; cancelling sends nothing', async () => {
+      await openAccess();
+      await click('[data-testid="regenerate-pin"]');
+      expect(text('[data-testid="confirm-box"]')).toContain('El QR no cambia');
+      await click('[data-testid="confirm-box"] .btn:not(.danger)');
+      http.expectNone((r) => r.method === 'POST');
+
+      await click('[data-testid="regenerate-pin"]');
+      await click('[data-testid="confirm-regenerate"]');
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/2/pin/regenerate`)
+        .flush({ ...ACCESS, pin: '1357' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="table-pin"]')).toBe('1357');
+      expect(text('[data-testid="qr-content"]')).toBe(ACCESS.qr);
+    });
+
+    it('says when the PIN is locked', async () => {
+      await create('ADMIN');
+      ($('[data-testid="table-access"]:not([aria-label*="mesa 1"])') as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      http
+        .expectOne((r) => r.url === `${TABLES_URL}/2/qr`)
+        .flush({ ...ACCESS, pinLocked: true, pinLockedUntil: new Date(Date.now() + 600_000).toISOString() });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="pin-locked"]')).toContain('bloqueado');
+    });
+  });
+
+  describe('identify a table (waiter)', () => {
+    const RESOLVED: Resolved = {
+      table: T2,
+      pass: { token: 'MP1.2.5.9999999999.sig', expiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString() },
+    };
+
+    it('keeps the button disabled until the number and a 4-digit PIN are valid', async () => {
+      await create('WAITER', [T1, T2]);
+      const submit = () => ($('[data-testid="identify-submit"]') as HTMLButtonElement).disabled;
+
+      expect(submit()).toBe(true);
+      await type('[data-testid="identify-number"]', '2');
+      await type('[data-testid="identify-pin"]', '48');
+      fixture.detectChanges();
+      expect(submit()).toBe(true);
+      await type('[data-testid="identify-pin"]', '4821');
+      fixture.detectChanges();
+      expect(submit()).toBe(false);
+    });
+
+    it('identifies by number and PIN and shows the table with its pass expiry', async () => {
+      await create('WAITER', [T1, T2]);
+      await type('[data-testid="identify-number"]', '2');
+      await type('[data-testid="identify-pin"]', '4821');
+      await click('[data-testid="identify-submit"]');
+
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/resolve`);
+      expect(post.request.body).toEqual({ number: 2, pin: '4821' });
+      post.flush(RESOLVED);
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="current-table"]')).toContain('Mesa 2');
+      expect(text('[data-testid="current-table"]')).toContain('Pase vigente hasta');
+
+      await click('[data-testid="forget-table"]');
+      expect($('[data-testid="current-table"]')).toBeNull();
+    });
+
+    it('identifies by QR content', async () => {
+      await create('WAITER', [T1, T2]);
+      await click('[data-testid="mode-qr"]');
+      await type('[data-testid="identify-qr"]', ' MONGUI:MESA:2:abcdefghijklmnopqrstuv ');
+      await click('[data-testid="identify-submit"]');
+
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/resolve`);
+      expect(post.request.body).toEqual({ qr: 'MONGUI:MESA:2:abcdefghijklmnopqrstuv' });
+      post.flush(RESOLVED);
+    });
+
+    it.each([
+      [422, 'Número de mesa o PIN incorrectos.'],
+      [429, 'Demasiados intentos. Intenta de nuevo en 15 minutos.'],
+      [409, 'La mesa está inactiva.'],
+    ])('shows the server message for a %i and clears the PIN, never keeping it on screen', async (status, detail) => {
+      await create('WAITER', [T1, T2]);
+      await type('[data-testid="identify-number"]', '2');
+      await type('[data-testid="identify-pin"]', '0000');
+      await click('[data-testid="identify-submit"]');
+
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/resolve`)
+        .flush({ status, detail }, { status, statusText: 'x' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="identify-error"]')).toBe(detail);
+      expect(($('[data-testid="identify-pin"]') as HTMLInputElement).value).toBe('');
+      expect($('[data-testid="current-table"]')).toBeNull();
+    });
+
+    it('the PIN field is a password field, so it is not shown over the shoulder', async () => {
+      await create('WAITER', [T1]);
+      expect(($('[data-testid="identify-pin"]') as HTMLInputElement).type).toBe('password');
+    });
+
+    describe('open account', () => {
+      let navigate: ReturnType<typeof vi.spyOn>;
+
+      async function identified(): Promise<void> {
+        navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        await create('WAITER', [T1, T2]);
+        await type('[data-testid="identify-number"]', '2');
+        await type('[data-testid="identify-pin"]', '4821');
+        await click('[data-testid="identify-submit"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === `${TABLES_URL}/resolve`).flush(RESOLVED);
+        await settle();
+        fixture.detectChanges();
+      }
+
+      it('opens the account of the identified table and goes to it', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        const post = http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL);
+        expect(post.request.body).toEqual({ tableId: 2 });
+        post.flush({ id: 5, tableId: 2 }, { status: 201, statusText: 'Created' });
+        await settle();
+        expect(navigate).toHaveBeenCalledWith(['/cuentas', 5]);
+      });
+
+      it('if the table already has an account of mine, goes to it instead of failing', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa ya está ocupada.', code: 'TABLE_OCCUPIED' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        http.expectOne((r) => r.method === 'GET' && r.url === ACCOUNTS_URL).flush([{ id: 8, tableId: 2 }]);
+        await settle();
+        expect(navigate).toHaveBeenCalledWith(['/cuentas', 8]);
+      });
+
+      it('if the account belongs to another waiter, shows the server message', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa ya está ocupada.', code: 'TABLE_OCCUPIED' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        http.expectOne((r) => r.method === 'GET' && r.url === ACCOUNTS_URL).flush([]);
+        await settle();
+        fixture.detectChanges();
+        expect(text('[data-testid="open-account-error"]')).toBe('La mesa ya está ocupada.');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('shows the message of an inactive table', async () => {
+        await identified();
+        await click('[data-testid="open-account"]');
+        http.expectOne((r) => r.method === 'POST' && r.url === ACCOUNTS_URL)
+          .flush({ detail: 'La mesa está inactiva.', code: 'TABLE_INACTIVE' }, { status: 409, statusText: 'Conflict' });
+        await settle();
+        fixture.detectChanges();
+        expect(text('[data-testid="open-account-error"]')).toBe('La mesa está inactiva.');
+      });
+    });
+  });
+
+  describe('occupied tables', () => {
+    it('shows "Ocupada" with the waiter name', async () => {
+      const busy: DiningTable = { ...T1, status: 'OCCUPIED', account: { waiter: { id: 4, name: 'Laura Gómez' } } };
+      await create('WAITER', [busy, T2]);
+      expect(all('[data-testid="table-status"]').map((e) => e.textContent?.trim())).toEqual(['Ocupada', 'Libre']);
+      expect(text('[data-testid="table-waiter"]')).toBe('Laura Gómez');
+    });
+  });
+});
+

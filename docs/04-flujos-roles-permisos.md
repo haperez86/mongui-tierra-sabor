@@ -44,7 +44,7 @@ flowchart TD
   A3 -->|marca producto DISH o DIRECT, track_stock| A4
 ```
 
-**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, consulta de caja, cancelaciones de plato posteriores a `PENDING` (DP-04).
+**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, consulta de caja, cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
 **No puede:** abrir cuentas, marcar estados de cocina, cobrar.
 
 ## 3. Mesero
@@ -70,7 +70,7 @@ flowchart TD
   W12 -->|reabrir| W4
 ```
 
-**Puede:** ver mesas, abrir cuenta, agregar comandas y observaciones, cancelar `PENDING`, marcar `DELIVERED`, solicitar cierre — **solo en sus cuentas** (RP-01).
+**Puede:** ver mesas, abrir cuenta, agregar comandas y observaciones, cancelar `PENDING` con la cuenta `OPEN` (después recibe `409 REQUIRES_APPROVAL`), marcar `DELIVERED`, solicitar cierre — **solo en sus cuentas** (RP-01).
 **No puede:** ver precios de otras cuentas, cambiar estados de cocina, cobrar, administrar.
 
 ## 4. Preparación / Cocina
@@ -83,13 +83,14 @@ flowchart TD
   K3 -->|Iniciar| K4[IN_PREPARATION]
   K4 -->|Listo| K5[READY]
   K5 --> K6[Genera notificación al mesero responsable]
-  K6 --> K7[Muestra estado de la alerta: Creada / Recibida / Atendida]
+  K6 --> K7[Muestra estado de la alerta y el mesero: Creada / Recibida / Atendida]
   K1 --> K8[Historial del turno]
   K3 -.->|plato cancelado por mesero| K9[Se muestra CANCELADO]
 ```
 
 **Puede:** ver tablero, `PENDING→IN_PREPARATION`, `IN_PREPARATION→READY`, historial del turno.
 **No puede:** ver precios o pagos, entregar, cancelar, retroceder estados (RP-03).
+En el tablero solo se ven `Creada` y `Recibida` con el nombre del mesero responsable (aprobado 2026-12-05, T8b): `Atendida` coincide con la entrega y el plato sale del tablero; el historial está fuera de la Fase 5.
 
 ## 5. Cajero
 
@@ -144,6 +145,7 @@ Si el mesero está desconectado: el evento queda en `CREATED`; al reconectar, el
 | Desde → Hacia | Evento | Canal |
 |---|---|---|
 | Mesero → Cocina | Comanda creada, plato cancelado | SSE `kds.*` |
+| Admin o mesero → Mesero responsable | Plato cancelado (retira su alerta y su plato de "Listos") | SSE `kds.item.cancelled` |
 | Cocina → Mesero | Plato listo, comanda completa | SSE `item.ready`, `command.complete` |
 | Mesero → Cajero/Admin | Cierre solicitado | SSE `account.payment-requested` |
 | Cajero → Mesero | Cuenta cerrada (mesa libre) | SSE `account.closed` |

@@ -1,0 +1,53 @@
+<section class="card identify" aria-labelledby="identify-title">
+  <h2 id="identify-title" class="section-title">Identificar mesa</h2>
+
+  @if (current(); as c) {
+    <div class="current" role="status" data-testid="current-table">
+      <p>
+        <b>Mesa {{ c.table.number }}</b> identificada · capacidad {{ c.table.capacity }}.
+      </p>
+      <p class="muted">Pase vigente hasta las {{ c.pass.expiresAt | date: 'shortTime' }}.</p>
+      <button type="button" class="btn primary" data-testid="open-account" [disabled]="busy()" (click)="openAccount()">Abrir cuenta</button>
+      <button type="button" class="btn" data-testid="forget-table" (click)="forget()">Cambiar de mesa</button>
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="open-account-error">{{ error() }}</p>
+      }
+    </div>
+  } @else {
+    <div class="mode" role="group" aria-label="Cómo identificar la mesa">
+      <button type="button" class="btn" data-testid="mode-pin" [class.primary]="mode() === 'pin'" [attr.aria-pressed]="mode() === 'pin'" (click)="mode.set('pin')">
+        Número y PIN
+      </button>
+      <button type="button" class="btn" data-testid="mode-qr" [class.primary]="mode() === 'qr'" [attr.aria-pressed]="mode() === 'qr'" (click)="mode.set('qr')">
+        Código QR
+      </button>
+    </div>
+
+    <form (submit)="submit(); $event.preventDefault()" novalidate>
+      @if (mode() === 'pin') {
+        <div class="pair">
+          <div class="field">
+            <label for="id-number">Número de mesa</label>
+            <input id="id-number" type="text" inputmode="numeric" autocomplete="off" data-testid="identify-number" [value]="number()" (input)="number.set($any($event.target).value)" />
+          </div>
+          <div class="field">
+            <label for="id-pin">PIN (4 dígitos)</label>
+            <input id="id-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" data-testid="identify-pin" [value]="pin()" (input)="pin.set($any($event.target).value)" />
+          </div>
+        </div>
+      } @else {
+        <div class="field">
+          <label for="id-qr">Contenido del QR</label>
+          <input id="id-qr" type="text" autocomplete="off" placeholder="MONGUI:MESA:…" data-testid="identify-qr" [value]="qr()" (input)="qr.set($any($event.target).value)" />
+        </div>
+      }
+
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="identify-error">{{ error() }}</p>
+      }
+      <button type="submit" class="btn primary identify-submit" data-testid="identify-submit" [disabled]="!valid() || busy()">
+        {{ busy() ? 'Identificando…' : 'Identificar mesa' }}
+      </button>
+    </form>
+  }
+</section>
