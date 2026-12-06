@@ -1,15 +1,17 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ApplicationRef, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { AlertsService } from '../../core/alerts/alerts.service';
 import { ACCOUNT_STATUS_LABELS, AccountDetail, ITEM_STATUS_LABELS, SendResult, formatCop } from './accounts.model';
 import { AccountsService } from './accounts.service';
+import { CommandTicket } from './command-ticket';
 import { OrderDialog } from './order-dialog';
 
 /** Account detail: commands and dishes with their state, deliver, request close / reopen, add dishes. */
 @Component({
   selector: 'app-account-page',
-  imports: [RouterLink, OrderDialog],
+  imports: [RouterLink, OrderDialog, CommandTicket],
+  host: { '(window:afterprint)': 'printingId.set(null)' },
   templateUrl: './account-page.html',
   styleUrl: './account-page.scss',
 })
@@ -19,6 +21,7 @@ export class AccountPage implements OnInit {
 
   readonly #accounts = inject(AccountsService);
   readonly #alerts = inject(AlertsService);
+  readonly #app = inject(ApplicationRef);
 
   protected readonly account = signal<AccountDetail | null>(null);
   protected readonly loading = signal(true);
@@ -27,6 +30,8 @@ export class AccountPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly confirmingClose = signal(false);
   protected readonly ordering = signal(false);
+  /** Command whose kitchen ticket is being printed; only that ticket is visible in the print layout. */
+  protected readonly printingId = signal<number | null>(null);
   protected readonly accountLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly money = formatCop;
@@ -46,6 +51,13 @@ export class AccountPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** Marks the command's ticket, renders it and opens the print dialog (80 mm thermal layout). */
+  protected printCommand(commandId: number): void {
+    this.printingId.set(commandId);
+    this.#app.tick();
+    window.print();
   }
 
   protected async deliver(itemId: number): Promise<void> {

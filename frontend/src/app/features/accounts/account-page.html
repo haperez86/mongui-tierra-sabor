@@ -1,4 +1,4 @@
-<a class="back" routerLink="/cuentas">← Cuentas</a>
+<a class="back no-print" routerLink="/cuentas">← Cuentas</a>
 
 @if (error()) {
   <p class="form-error" role="alert" data-testid="account-error">{{ error() }}</p>
@@ -7,6 +7,7 @@
 }
 
 @if (account(); as a) {
+  <div class="no-print">
   <header class="page-head">
     <div>
       <p class="eyebrow">Ticket {{ a.ticketNumber }}</p>
@@ -31,7 +32,10 @@
   }
   @for (c of a.commands; track c.id) {
     <section class="card command" data-testid="command">
-      <h2 class="section-title">Comanda {{ c.sequence }}</h2>
+      <div class="command-head">
+        <h2 class="section-title">Comanda {{ c.sequence }}</h2>
+        <button type="button" class="btn small" data-testid="print-command" (click)="printCommand(c.id)">Imprimir comanda</button>
+      </div>
       <ul class="items">
         @for (i of c.items; track i.id) {
           <li class="item" data-testid="account-item">
@@ -72,5 +76,10 @@
 
   @if (ordering()) {
     <app-order-dialog [accountId]="a.id" [tableNumber]="a.table.number" (sent)="onSent($event)" (closed)="ordering.set(false)" />
+  }
+  </div>
+
+  @for (c of a.commands; track c.id) {
+    <app-command-ticket [command]="c" [tableNumber]="a.table.number" [ticketNumber]="a.ticketNumber" [active]="printingId() === c.id" />
   }
 }

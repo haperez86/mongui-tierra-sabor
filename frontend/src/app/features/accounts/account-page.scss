@@ -50,3 +50,15 @@
 .confirm {
   margin-top: 10px;
 }
+
+.command-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  .section-title {
+    margin: 0;
+  }
+}

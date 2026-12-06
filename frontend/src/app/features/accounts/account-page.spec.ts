@@ -127,4 +127,54 @@ describe('AccountPage', () => {
     await create({ ...DETAIL, commands: [], total: 0 });
     expect($('[data-testid="no-commands"]')).not.toBeNull();
   });
+
+  describe('kitchen ticket (E9-2)', () => {
+    const ticket = () => $('app-command-ticket') as HTMLElement;
+    const inTicket = (s: string) => ticket().querySelector(s);
+
+    it('renders one hidden ticket per command with number, table, ticket, time, dishes, quantities and notes', async () => {
+      await create();
+      expect(inTicket('[data-testid="ticket-title"]')?.textContent).toContain('COMANDA 1');
+      expect(inTicket('[data-testid="ticket-table"]')?.textContent).toContain('MESA 4');
+      expect(inTicket('[data-testid="ticket-ticket"]')?.textContent).toContain('Ticket 12');
+      // 18:05 UTC is 13:05 in Bogota
+      expect(inTicket('[data-testid="ticket-when"]')?.textContent).toMatch(/13:05/);
+      const items = ticket().querySelectorAll('[data-testid="ticket-item"]');
+      expect(items).toHaveLength(2);
+      expect(items[0].textContent).toContain('1 x');
+      expect(items[0].textContent).toContain('Papas fritas');
+      expect(items[0].querySelector('[data-testid="ticket-note"]')?.textContent).toContain('OBS: sin sal');
+      expect(items[1].textContent).toContain('2 x');
+      expect(items[1].textContent).toContain('Trucha');
+      expect(items[1].querySelector('[data-testid="ticket-note"]')).toBeNull();
+      expect(ticket().classList.contains('active')).toBe(false);
+    });
+
+    it('does not print cancelled dishes', async () => {
+      const items = [...DETAIL.commands[0].items, { id: 24, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'CANCELLED' as const }];
+      await create({ ...DETAIL, commands: [{ ...DETAIL.commands[0], items }] });
+      expect(ticket().textContent).not.toContain('Sopa');
+      expect(ticket().querySelectorAll('[data-testid="ticket-item"]')).toHaveLength(2);
+    });
+
+    it('"Imprimir comanda" activates that ticket and opens the print dialog; afterprint clears it', async () => {
+      await create();
+      let activeWhenPrinting = false;
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {
+        activeWhenPrinting = ticket().classList.contains('active');
+      });
+      $('[data-testid="print-command"]')?.click();
+      expect(print).toHaveBeenCalledTimes(1);
+      expect(activeWhenPrinting).toBe(true);
+      window.dispatchEvent(new Event('afterprint'));
+      await settle();
+      expect(ticket().classList.contains('active')).toBe(false);
+      print.mockRestore();
+    });
+
+    it('prints from a closed account too, and the screen content is marked no-print', async () => {
+      await create({ ...DETAIL, status: 'CLOSED' });
+      expect($('.no-print [data-testid="print-command"]')).not.toBeNull();
+    });
+  });
 });

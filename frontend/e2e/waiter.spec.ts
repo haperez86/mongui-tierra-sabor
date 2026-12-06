@@ -108,3 +108,34 @@ test.describe('waiter: accounts, order and ready alerts', () => {
     await expect(page.getByTestId('no-commands')).toBeVisible();
   });
 });
+
+test.describe('waiter: kitchen ticket (E9-2)', () => {
+  test('print view: only the 80 mm ticket, no navigation or app elements', async ({ page, browserName }, testInfo) => {
+    await openAs(page, '/cuentas/5');
+    await page.evaluate(() => {
+      (window as unknown as { print: () => void }).print = () => undefined;
+    });
+    await page.getByTestId('print-command').first().click();
+    await page.emulateMedia({ media: 'print' });
+
+    for (const hidden of ['.topbar', '.sidebar', '[data-testid="bottom-nav"]', '.back', '[data-testid="account-item"]']) {
+      await expect(page.locator(hidden).first(), `${hidden} is not printed`).toBeHidden();
+    }
+    const ticket = page.getByTestId('command-ticket').first();
+    await expect(ticket).toBeVisible();
+    await expect(page.getByTestId('ticket-title').first()).toHaveText('COMANDA 1');
+    await expect(page.getByTestId('ticket-table').first()).toContainText('MESA');
+    await expect(page.getByTestId('ticket-item').first()).toContainText('x');
+    const widthMm = ((await ticket.boundingBox())!.width / 96) * 25.4;
+    expect(widthMm, 'ticket is at most 80 mm wide').toBeLessThanOrEqual(80);
+    expect(widthMm).toBeGreaterThan(60);
+
+    if (browserName === 'chromium') {
+      const pdf = await page.pdf({ preferCSSPageSize: true });
+      const text = pdf.toString('latin1');
+      expect(text, '80 mm wide page (about 227 pt)').toContain('MediaBox [0 0 227.');
+      await testInfo.attach('comanda-80mm.pdf', { body: pdf, contentType: 'application/pdf' });
+    }
+    await snap(page, testInfo, 'command-ticket-print');
+  });
+});
