@@ -3,7 +3,7 @@ import { NAV_ITEMS, navItemsFor, navLabel } from './nav-items';
 
 describe('navigation items', () => {
   it.each<[Role, string[]]>([
-    ['ADMIN', ['inicio', 'cuentas', 'pedidos', 'caja', 'arqueo', 'menu', 'inventario', 'informes', 'usuarios']],
+    ['ADMIN', ['inicio', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'inventario', 'informes', 'usuarios']],
     ['CASHIER', ['inicio', 'menu', 'mesas', 'cobros']],
     ['WAITER', ['inicio', 'menu', 'mesas', 'cuentas', 'listos']],
     ['KITCHEN', ['inicio', 'menu', 'cocina']],
@@ -16,7 +16,7 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'mesas', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'cocina', 'inventario', 'informes', 'usuarios']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'mesas', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'cocina', 'inventario', 'informes', 'usuarios']);
   });
 
   it('the administrator has no Mesas or Cocina in the menu (they are Dashboard accesses), and the others keep them', () => {
@@ -36,7 +36,7 @@ describe('navigation items', () => {
   });
 
   it('the cash register belongs to the administrator only: the cashier has neither Caja nor Arqueo', () => {
-    for (const path of ['caja', 'arqueo']) {
+    for (const path of ['caja', 'arqueo', 'arqueo/historial']) {
       expect(navItemsFor('ADMIN').map((i) => i.path)).toContain(path);
       for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
         expect(navItemsFor(role).map((i) => i.path)).not.toContain(path);

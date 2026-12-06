@@ -223,9 +223,79 @@ test.describe('cash register and payments across roles', () => {
     }
   }
 
+  for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
+    test(`${role} neither sees the history in the menu nor reaches /arqueo/historial`, async ({ page }) => {
+      await openAs(page, role, '/inicio');
+      await expect(page.getByRole('link', { name: 'Historial de caja' })).toHaveCount(0);
+      await page.goto('/arqueo/historial');
+      await expect(page).not.toHaveURL(/\/arqueo\/historial$/);
+      await expect(page.getByTestId('ch-row')).toHaveCount(0);
+    });
+  }
+
   test('ADMIN sees "Caja" and "Arqueo de caja" in the menu', async ({ page }) => {
     await openAs(page, 'ADMIN', '/inicio');
     await expect(page.getByRole('link', { name: 'Caja', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Arqueo de caja', exact: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('admin: Historial de caja (Phase 7C)', () => {
+  test('lists closed sessions with who opened/closed, figures and result, and fits the viewport', async ({ page }, testInfo) => {
+    await openAs(page, 'ADMIN', '/arqueo/historial');
+    await expect(page.getByRole('heading', { name: 'Historial de caja' })).toBeVisible();
+    await expect(page.getByTestId('ch-row')).toHaveCount(20);
+    await expect(page.getByTestId('ch-total')).toContainText('25 turnos cerrados');
+    const first = page.getByTestId('ch-row').first();
+    await expect(first.getByTestId('ch-people')).toContainText('Abrió Administrador demo · Cerró Otra Admin');
+    await expect(first.getByTestId('ch-opening')).toContainText('100.000');
+    await expect(first.getByTestId('ch-sales')).toContainText('45.000');
+    await expect(first.getByTestId('ch-in')).toContainText('20.000');
+    await expect(first.getByTestId('ch-out')).toContainText('5.000');
+    await expect(first.getByTestId('ch-expected')).toContainText('160.000');
+    await expect(first.getByTestId('ch-counted')).toContainText('155.000');
+    await expect(first.getByTestId('ch-result')).toHaveText('Faltante');
+    await expect(first.getByTestId('ch-observations')).toContainText('Faltó dar un vuelto');
+    await expect(page.getByTestId('ch-row').nth(1).getByTestId('ch-result')).toHaveText('Sobrante');
+    await expect(page.getByTestId('ch-row').nth(2).getByTestId('ch-result')).toHaveText('Exacto');
+    await expectNoHorizontalOverflow(page, 'cash history');
+    await expectTouchTargets(page, 'cash history');
+    await snap(page, testInfo, 'cash-history');
+  });
+
+  test('shows the movements of one session on demand', async ({ page }, testInfo) => {
+    await openAs(page, 'ADMIN', '/arqueo/historial');
+    await page.getByTestId('ch-toggle').first().click();
+    await expect(page.getByTestId('ch-movement')).toHaveCount(2);
+    await expect(page.getByTestId('ch-movement').first()).toContainText('Aporte del dueño');
+    await expect(page.getByTestId('ch-movement').nth(1)).toContainText('Hielo');
+    await expect(page.getByTestId('ch-counts')).toContainText('3 × ');
+    await expectNoHorizontalOverflow(page, 'cash history detail');
+    await snap(page, testInfo, 'cash-history-detail');
+    await page.getByTestId('ch-toggle').nth(1).click();
+    await expect(page.getByTestId('ch-no-movements')).toBeVisible();
+    await expect(page.getByTestId('ch-movement')).toHaveCount(0);
+  });
+
+  test('paginates and rejects an inverted range without calling the server', async ({ page }) => {
+    await openAs(page, 'ADMIN', '/arqueo/historial');
+    await expect(page.getByTestId('ch-page')).toContainText('Página 1 de 2');
+    await expect(page.getByTestId('ch-prev')).toBeDisabled();
+    await page.getByTestId('ch-next').click();
+    await expect(page.getByTestId('ch-row')).toHaveCount(5);
+    await expect(page.getByTestId('ch-page')).toContainText('Página 2 de 2');
+    await expect(page.getByTestId('ch-next')).toBeDisabled();
+    await page.getByTestId('ch-from').fill('2026-12-10');
+    await page.getByTestId('ch-to').fill('2026-12-01');
+    await page.getByTestId('ch-apply').click();
+    await expect(page.getByTestId('ch-form-error')).toContainText('no puede ser posterior');
+  });
+
+  test('is reachable from the menu and from Arqueo, and links back', async ({ page }) => {
+    await openAs(page, 'ADMIN', '/arqueo');
+    await page.getByTestId('go-history').click();
+    await expect(page).toHaveURL(/\/arqueo\/historial$/);
+    await page.getByTestId('back-to-count').click();
+    await expect(page).toHaveURL(/\/arqueo$/);
   });
 });

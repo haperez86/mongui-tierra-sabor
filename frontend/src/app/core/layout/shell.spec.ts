@@ -55,7 +55,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
+    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
     ['CASHIER', ['Inicio', 'Menú', 'Mesas', 'Cobros']],
     ['WAITER', ['Inicio', 'Menú', 'Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Inicio', 'Menú', 'Cocina']],
@@ -125,7 +125,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toEqual(['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']); // names stay in the DOM
+      expect(navLabels()).toEqual(['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

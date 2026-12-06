@@ -3,6 +3,7 @@ package co.mongui.gestion.shared.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -57,6 +58,7 @@ import co.mongui.gestion.inventory.application.RecipeService;
 import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
+import co.mongui.gestion.cash.application.CashHistoryService;
 import co.mongui.gestion.cash.application.CashService;
 import co.mongui.gestion.payments.application.PaymentService;
 import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
@@ -161,6 +163,9 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private CashService cashService;
+
+    @MockitoBean
+    private CashHistoryService cashHistoryService;
 
     @MockitoBean
     private AppUserRepository appUserRepository;
@@ -738,5 +743,37 @@ class UsersApiSecuritySliceTest {
         assertDenied(call(get(CASH + "/current"), as("CASHIER"), null), false);
         assertDenied(call(get("/api/v1/reports/sales"), as("CASHIER"), null), false);
         verifyNoInteractions(cashService, salesReportService);
+    }
+
+    @Test
+    @DisplayName("7C historial de caja: solo ADMIN lista y consulta el detalle; cajero, mesero y cocina 403 aun con parámetros inválidos; sin sesión 401")
+    void cashHistoryIsAdminOnly() throws Exception {
+        for (String url : List.of(CASH, CASH + "?from=2026-12-01&to=2026-12-31&page=0&size=20", CASH + "?from=x&size=999",
+                CASH + "/7", CASH + "/abc")) {
+            assertDenied(call(get(url), null, null), true);
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(url), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(cashHistoryService, cashService);
+
+        when(cashHistoryService.search(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new CashHistoryService.Result(List.of(), 0, 20, 0, 0));
+        call(get(CASH), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.sessions").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        // la validación corre después de autorizar: fechas ilegibles dan 400 al administrador
+        call(get(CASH + "?from=x"), as("ADMIN"), null).andExpect(status().isBadRequest());
+        // /current sigue siendo "la caja abierta", no un turno con id
+        when(cashService.current()).thenReturn(java.util.Optional.empty());
+        call(get(CASH + "/current"), as("ADMIN"), null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
+    }
+
+    @Test
+    @DisplayName("7C historial de caja: el detalle de un turno inexistente es 404 para ADMIN")
+    void cashSessionDetailForAdmin() throws Exception {
+        when(cashService.detailOf(anyLong())).thenThrow(BusinessException.notFound("No existe el turno de caja."));
+
+        call(get(CASH + "/99"), as("ADMIN"), null).andExpect(status().isNotFound());
     }
 }

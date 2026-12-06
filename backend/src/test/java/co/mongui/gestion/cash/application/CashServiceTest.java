@@ -294,4 +294,33 @@ class CashServiceTest {
         assertThat(session.getStatus()).isEqualTo(CashSessionStatus.CLOSED);
         assertThat(session.getDifference()).isEqualTo(-55_000);
     }
+
+    // ---- detalle de un turno (historial, Fase 7C)
+
+    @Test
+    @DisplayName("detalle de un turno cerrado: esperado, contado y diferencia son los guardados al cerrar, con sus movimientos")
+    void detailOfAClosedSessionUsesTheStoredFigures() {
+        session.recordCount("Todo bien", NOW.minusSeconds(60), 155_000);
+        session.close(CASHIER, NOW, 155_000, 150_000);
+        when(sessions.findById(1L)).thenReturn(Optional.of(session));
+        when(counts.findByCashSessionIdOrderByDenominationDesc(1L)).thenReturn(List.of());
+        when(movements.findByCashSessionIdOrderByCreatedAtAscIdAsc(1L)).thenReturn(List.of());
+
+        var detail = service.detailOf(1L);
+
+        assertThat(detail.expectedCash()).isEqualTo(155_000);
+        assertThat(detail.countedCash()).isEqualTo(150_000);
+        assertThat(detail.difference()).isEqualTo(-5_000);
+        assertThat(detail.result()).isEqualTo(co.mongui.gestion.cash.domain.CashResult.SHORTAGE);
+        assertThat(detail.cashSales()).isEqualTo(50_000);
+        assertThat(detail.countStale()).isFalse();
+    }
+
+    @Test
+    @DisplayName("detalle de un turno que no existe: 404")
+    void detailOfAnUnknownSession() {
+        when(sessions.findById(99L)).thenReturn(Optional.empty());
+
+        assertRejected(() -> service.detailOf(99L), HttpStatus.NOT_FOUND, null);
+    }
 }

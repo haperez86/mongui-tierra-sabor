@@ -70,3 +70,36 @@ export const CASH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   COUNT_REQUIRED: 'Realiza el arqueo antes de cerrar la caja.',
   COUNT_STALE: 'Hubo movimientos o cobros en efectivo después del conteo: vuelve a guardarlo para cerrar.',
 };
+
+/** One closed session of the history (`GET /cash-sessions`): the figures stored at closing plus the aggregates of the session. */
+export interface CashHistoryRow {
+  readonly id: number;
+  readonly openedAt: string;
+  readonly openedBy: string;
+  readonly closedAt: string;
+  readonly closedBy: string;
+  readonly openingAmount: number;
+  readonly cashSales: number;
+  readonly cashIn: number;
+  readonly cashOut: number;
+  readonly expectedCash: number;
+  readonly countedCash: number;
+  readonly difference: number;
+  readonly result: CashResult;
+  readonly observations: string | null;
+}
+
+export interface CashHistoryPage {
+  readonly sessions: readonly CashHistoryRow[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}
+
+export interface CashHistoryQuery {
+  readonly from?: string;
+  readonly to?: string;
+  readonly page?: number;
+  readonly size?: number;
+}

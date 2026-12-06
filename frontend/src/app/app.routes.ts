@@ -83,6 +83,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/cash/arqueo-page').then((m) => m.ArqueoPage),
       },
       {
+        path: 'arqueo/historial',
+        title: 'Historial de caja · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/cash/cash-history-page').then((m) => m.CashHistoryPage),
+      },
+      {
         path: 'cocina',
         title: 'Cocina · Monguí',
         data: { roles: ['KITCHEN', 'ADMIN'] },

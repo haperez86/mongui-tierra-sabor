@@ -190,6 +190,13 @@ public class CashService {
         return detail(session, saved);
     }
 
+    /** Un turno (abierto o cerrado) con sus movimientos y conteo; 404 si no existe. */
+    @Transactional(readOnly = true)
+    public Detail detailOf(long id) {
+        CashSession session = sessions.findById(id).orElseThrow(() -> BusinessException.notFound("No existe el turno de caja."));
+        return detail(session, counts.findByCashSessionIdOrderByDenominationDesc(id));
+    }
+
     private CashSession lockOpen() {
         return sessions.lockOpen().orElseThrow(() -> BusinessException.coded(HttpStatus.CONFLICT, "CASH_NOT_OPEN", NOT_OPEN));
     }

@@ -1,8 +1,8 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { problemCode } from '../../shared/forms/problem-code';
-import { CashCountLine, CashMovement, CashMovementRequest, CashSession } from './cash.model';
+import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession } from './cash.model';
 
 export const CASH_URL = '/api/v1/cash-sessions';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
@@ -44,5 +44,20 @@ export class CashService {
   /** Closes the open session (no body). */
   close(): Promise<CashSession> {
     return firstValueFrom(this.#http.post<CashSession>(CASH_CLOSE_URL, null));
+  }
+
+  /** History of closed sessions (admin): filtered by day range and paginated by the backend. */
+  history(query: CashHistoryQuery): Promise<CashHistoryPage> {
+    let params = new HttpParams();
+    if (query.from) params = params.set('from', query.from);
+    if (query.to) params = params.set('to', query.to);
+    if (query.page) params = params.set('page', query.page);
+    if (query.size) params = params.set('size', query.size);
+    return firstValueFrom(this.#http.get<CashHistoryPage>(CASH_URL, { params }));
+  }
+
+  /** One session with its movements and denomination count. */
+  session(id: number): Promise<CashSession> {
+    return firstValueFrom(this.#http.get<CashSession>(`${CASH_URL}/${id}`));
   }
 }

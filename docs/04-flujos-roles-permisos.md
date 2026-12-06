@@ -39,12 +39,12 @@ flowchart TD
   A1 --> A5[Mesas]
   A5 --> A6[Generar / consultar / regenerar QR]
   A1 --> A7[Medios de pago]
-  A1 --> A8[Caja: abrir, movimientos, arqueo y cierre]
+  A1 --> A8[Caja: abrir, movimientos, arqueo, cierre e historial]
   A1 --> A9[Reportes]
   A3 -->|marca producto DISH o DIRECT, track_stock| A4
 ```
 
-**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, administración de la caja (abrir con base inicial, ingresos y egresos, arqueo y cierre; el historial llega en la Fase 7C), cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
+**Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, administración de la caja (abrir con base inicial, ingresos y egresos, arqueo, cierre e historial de turnos cerrados), cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
 **No puede:** abrir cuentas, marcar estados de cocina, cobrar.
 
 ## 3. Mesero

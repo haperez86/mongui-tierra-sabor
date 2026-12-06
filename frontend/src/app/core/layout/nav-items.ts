@@ -13,6 +13,8 @@ export interface NavItem {
   readonly orderByRole?: Partial<Record<Role, number>>;
   /** Shows the count of dishes ready to deliver (E6-4). */
   readonly readyBadge?: boolean;
+  /** Active only on this exact URL, not on the ones nested under it (Arqueo vs Arqueo/historial). */
+  readonly exact?: boolean;
 }
 
 /**
@@ -31,7 +33,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], readyBadge: true },
   { path: 'cobros', label: 'Cobros', icon: 'cuenta', roles: ['CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'inventario', roles: ['ADMIN'], orderByRole: { ADMIN: 42 } },
-  { path: 'arqueo', label: 'Arqueo de caja', icon: 'cuenta', roles: ['ADMIN'], orderByRole: { ADMIN: 43 } },
+  { path: 'arqueo', label: 'Arqueo de caja', icon: 'cuenta', roles: ['ADMIN'], orderByRole: { ADMIN: 43 }, exact: true },
+  { path: 'arqueo/historial', label: 'Historial de caja', icon: 'cuenta', roles: ['ADMIN'], orderByRole: { ADMIN: 44 } },
   { path: 'cocina', label: 'Cocina', icon: 'cuenta', roles: ['KITCHEN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'cuenta', roles: ['ADMIN'] },

@@ -48,7 +48,7 @@ Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedi
 | Registrar pago y cerrar cuenta | — | — | — | ✔ |
 | Configurar medios de pago | ✔ | — | — | — |
 | Abrir caja / movimientos / arqueo / cierre | ✔ | — | — | — |
-| Historial de caja *(Fase 7C, pendiente)* | ✔ | — | — | — |
+| Historial de caja (`/arqueo/historial`, Fase 7C) | ✔ | — | — | — |
 | Reportes | ✔ | — | — | — |
 
 Regla transversal: la cocina **nunca ve precios ni datos de pago**.
@@ -65,7 +65,7 @@ Regla transversal: la cocina **nunca ve precios ni datos de pago**.
 | M6 Comandas | Crear, agregar, cancelar plato, estados por plato | WAITER, KITCHEN |
 | M7 Alertas | Eventos SSE, notificaciones, recuperación | WAITER (destino), KITCHEN (origen), CASHIER/ADMIN (cierre) |
 | M8 Pagos | Registro, medios, comprobante | CASHIER |
-| M9 Caja | Apertura, movimientos, arqueo, cierre, historial *(historial: Fase 7C)* | ADMIN |
+| M9 Caja | Apertura, movimientos, arqueo, cierre, historial | ADMIN |
 | M10 Reportes | Ventas, productos, medios de pago, tiempos de cocina | ADMIN |
 
 ## 6. Conceptos clave: cuenta, comanda, plato

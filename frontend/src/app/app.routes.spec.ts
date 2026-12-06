@@ -35,10 +35,12 @@ describe('routes', () => {
     expect(child('caja')?.title).toBe('Caja · Monguí');
     expect(child('arqueo')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('arqueo')?.title).toBe('Arqueo de caja · Monguí');
+    expect(child('arqueo/historial')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('arqueo/historial')?.title).toBe('Historial de caja · Monguí');
   });
 
   it('the cash register is not under any cashier route; /cobros stays the cashier only', () => {
-    for (const path of ['caja', 'arqueo']) {
+    for (const path of ['caja', 'arqueo', 'arqueo/historial']) {
       expect(child(path)?.data?.['roles']).not.toContain('CASHIER');
     }
     expect(child('cobros')?.data?.['roles']).toEqual(['CASHIER']);

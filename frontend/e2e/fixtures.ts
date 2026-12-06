@@ -634,6 +634,32 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
     }
+    // ---- cash history (ADMIN only): 25 closed sessions, newest first; paginated like the backend (size <= 50)
+    const historyRoute = path.match(/\/cash-sessions(?:\/(\d+))?$/);
+    if (historyRoute && method === 'GET' && (historyRoute[1] || !path.endsWith('/current'))) {
+      if (role !== 'ADMIN') return json(403, { status: 403, code: 'FORBIDDEN', detail: 'No tienes permiso para esta acción.' });
+      const all = Array.from({ length: 25 }, (_, i) => {
+        const id = 25 - i;
+        const counted = id === 25 ? 155000 : id === 24 ? 103000 : 100000;
+        return {
+          id, openedAt: '2026-12-0' + (1 + (i % 6)) + 'T13:00:00Z', openedBy: 'Administrador demo', closedAt: '2026-12-0' + (1 + (i % 6)) + 'T23:00:00Z',
+          closedBy: id === 25 ? 'Otra Admin' : 'Administrador demo', openingAmount: 100000, cashSales: id === 25 ? 45000 : 0, cashIn: id === 25 ? 20000 : 0,
+          cashOut: id === 25 ? 5000 : 0, expectedCash: id === 25 ? 160000 : 100000, countedCash: counted,
+          difference: counted - (id === 25 ? 160000 : 100000), result: counted === (id === 25 ? 160000 : 100000) ? 'EXACT' : counted < (id === 25 ? 160000 : 100000) ? 'SHORTAGE' : 'SURPLUS',
+          observations: id === 25 ? 'Faltó dar un vuelto' : null,
+        };
+      });
+      if (historyRoute[1]) {
+        const row = all.find((r) => r.id === Number(historyRoute[1]));
+        if (!row) return json(404, { status: 404, code: 'NOT_FOUND', detail: 'No existe el turno de caja.' });
+        return json(200, { ...row, status: 'CLOSED', counts: [{ denomination: 50000, quantity: 3 }, { denomination: 5000, quantity: 1 }], countSavedAt: row.closedAt, countStale: false,
+          movements: row.id === 25 ? [{ id: 1, type: 'IN', amount: 20000, reason: 'Aporte del dueño', userName: 'Administrador demo', createdAt: '2026-12-01T15:00:00Z' },
+            { id: 2, type: 'OUT', amount: 5000, reason: 'Hielo', userName: 'Administrador demo', createdAt: '2026-12-01T16:00:00Z' }] : [] });
+      }
+      const size = Number(url.searchParams.get('size') ?? 20);
+      const pageNo = Number(url.searchParams.get('page') ?? 0);
+      return json(200, { sessions: all.slice(pageNo * size, pageNo * size + size), page: pageNo, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) });
+    }
     // ---- cash register and count (ADMIN only, like the backend: the cashier only collects)
     const cashRoute = path.match(/\/cash-sessions(\/current(?:\/(movements|count|close))?)?$/);
     if (cashRoute) {

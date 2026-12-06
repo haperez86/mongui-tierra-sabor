@@ -56,6 +56,7 @@
         <a
           [routerLink]="item.path"
           routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: !!item.exact }"
           ariaCurrentWhenActive="page"
           data-testid="nav-link"
           [attr.title]="collapsed() ? item.label : null"
@@ -93,6 +94,7 @@
       <a
         [routerLink]="item.path"
         routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: !!item.exact }"
         ariaCurrentWhenActive="page"
         data-testid="bottom-nav-link"
       >
