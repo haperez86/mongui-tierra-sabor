@@ -11,6 +11,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,7 +56,14 @@ import co.mongui.gestion.inventory.application.RecipeService;
 import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
+import co.mongui.gestion.cash.application.CashService;
+import co.mongui.gestion.payments.application.PaymentService;
+import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
+import co.mongui.gestion.reports.application.SalesReportService;
+import co.mongui.gestion.reports.application.SalesReportView;
+import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.shared.idempotency.IdempotencyService;
+import co.mongui.gestion.users.infrastructure.AppUserRepository;
 import co.mongui.gestion.tables.application.TableOccupancy;
 import co.mongui.gestion.tables.application.TableResolveService;
 import co.mongui.gestion.tables.application.TableService;
@@ -138,6 +146,23 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private UnitConversion unitConversion;
+
+    // Cobros, caja e informes: los controladores nuevos necesitan sus servicios y repositorios (se prueban aquí solo
+    // la autorización por rol y que el servicio no se invoque sin permiso).
+    @MockitoBean
+    private PaymentService paymentService;
+
+    @MockitoBean
+    private PaymentMethodRepository paymentMethodRepository;
+
+    @MockitoBean
+    private CashService cashService;
+
+    @MockitoBean
+    private AppUserRepository appUserRepository;
+
+    @MockitoBean
+    private SalesReportService salesReportService;
 
     @MockitoBean
     private IdempotencyService idempotencyService;
@@ -503,5 +528,156 @@ class UsersApiSecuritySliceTest {
             call(post("/api/v1/items/7/cancel"), as(role), null).andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.accountVersion").value(3));
         }
+    }
+
+    // ---- Cobros, caja e informes (E7, E8 mínimo, E9-1): matriz de roles de los endpoints implementados.
+
+    private static final String PAYMENT = "/api/v1/accounts/1/payment";
+    private static final String PAY_BODY = "{\"expectedVersion\":1,\"lines\":[{\"method\":\"CASH\",\"amount\":1000}]}";
+    private static final String CASH = "/api/v1/cash-sessions";
+    private static final String CONFLICT = "El servicio respondió";
+
+    private static void assertDenied(ResultActions result, boolean anonymous) throws Exception {
+        result.andExpect(anonymous ? status().isUnauthorized() : status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("E7 cobro: solo CASHIER llega al servicio; sin sesión 401; admin, mesero y cocina 403 aunque lleven clave y cuerpo válido")
+    void paymentRoles() throws Exception {
+        when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any()))
+                .thenThrow(BusinessException.conflict(CONFLICT));
+
+        assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), null, PAY_BODY), true);
+        for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), as(role), PAY_BODY), false);
+            // la capa de seguridad rechaza antes de enlazar el cuerpo y la cabecera: ni 400 por cuerpo inválido ni por
+            // falta de Idempotency-Key
+            assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), as(role), "{}"), false);
+            assertDenied(call(post(PAYMENT), as(role), PAY_BODY), false);
+            assertDenied(call(post(PAYMENT), as(role), "{}"), false);
+        }
+        verifyNoInteractions(idempotencyService, paymentService);
+
+        // CASHIER pasa la autorización: llega a la operación idempotente (que aquí responde 409).
+        call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("CASHIER"), PAY_BODY).andExpect(status().isConflict());
+        // y con cuerpo inválido recibe 400, no 403: la autorización pasó y la validación corre después
+        call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("CASHIER"), "{}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("E7 medios de pago: CASHIER y ADMIN consultan; mesero y cocina 403; sin sesión 401")
+    void paymentMethodsRoles() throws Exception {
+        when(paymentMethodRepository.findByActiveTrueOrderBySortOrderAscCodeAsc()).thenReturn(List.of());
+
+        assertDenied(call(get("/api/v1/payment-methods"), null, null), true);
+        for (String role : List.of("WAITER", "KITCHEN")) {
+            assertDenied(call(get("/api/v1/payment-methods"), as(role), null), false);
+        }
+        for (String role : List.of("CASHIER", "ADMIN")) {
+            call(get("/api/v1/payment-methods"), as(role), null).andExpect(status().isOk());
+        }
+    }
+
+    private static final String MOVEMENT_BODY = "{\"type\":\"IN\",\"amount\":1000,\"reason\":\"Base\"}";
+    private static final String COUNT_BODY = "{\"counts\":[{\"denomination\":1000,\"quantity\":1}],\"observations\":\"\"}";
+
+    private static List<MockHttpServletRequestBuilder> cashierOnlyCashRequests() {
+        return List.of(post(CASH), post(CASH + "/current/movements"), put(CASH + "/current/count"),
+                post(CASH + "/current/close"));
+    }
+
+    private static String cashBody(int index) {
+        return switch (index) {
+            case 0 -> "{\"openingAmount\":100000}";
+            case 1 -> MOVEMENT_BODY;
+            case 2 -> COUNT_BODY;
+            default -> null;
+        };
+    }
+
+    @Test
+    @DisplayName("E8 caja: abrir, movimientos, arqueo y cierre son solo de CASHIER; admin, mesero y cocina 403; sin sesión 401")
+    void cashOperationsAreCashierOnly() throws Exception {
+        var requests = cashierOnlyCashRequests();
+        for (int i = 0; i < requests.size(); i++) {
+            assertDenied(call(requests.get(i), null, cashBody(i)), true);
+            for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+                assertDenied(call(requests.get(i), as(role), cashBody(i)), false);
+            }
+        }
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("E8 caja: CASHIER llega al servicio en cada operación (el servicio responde 409 y se invoca)")
+    void cashierReachesTheCashService() throws Exception {
+        var closed = BusinessException.coded(org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", "No hay caja abierta.");
+        when(cashService.open(anyLong(), anyLong())).thenThrow(closed);
+        when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(closed);
+        when(cashService.saveCount(any(), any())).thenThrow(closed);
+        when(cashService.close(anyLong())).thenThrow(closed);
+
+        var requests = cashierOnlyCashRequests();
+        for (int i = 0; i < requests.size(); i++) {
+            call(requests.get(i), as("CASHIER"), cashBody(i)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
+        }
+    }
+
+    @Test
+    @DisplayName("E8 caja: el estado actual lo consultan CASHIER y ADMIN (404 CASH_NOT_OPEN sin caja); mesero y cocina 403; sin sesión 401")
+    void currentCashRoles() throws Exception {
+        when(cashService.current()).thenReturn(java.util.Optional.empty());
+
+        assertDenied(call(get(CASH + "/current"), null, null), true);
+        for (String role : List.of("WAITER", "KITCHEN")) {
+            assertDenied(call(get(CASH + "/current"), as(role), null), false);
+        }
+        for (String role : List.of("CASHIER", "ADMIN")) {
+            call(get(CASH + "/current"), as(role), null).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
+        }
+    }
+
+    @Test
+    @DisplayName("E8 caja: sin permiso y con cuerpo inválido, 403 antes de validar; CASHIER sí recibe 400")
+    void cashAuthorizationBeforeValidation() throws Exception {
+        assertDenied(call(post(CASH), as("ADMIN"), "{}"), false);
+        assertDenied(call(post(CASH + "/current/movements"), as("WAITER"), "{}"), false);
+        assertDenied(call(put(CASH + "/current/count"), as("KITCHEN"), "{}"), false);
+        assertDenied(call(post(CASH + "/current/movements"), as("ADMIN"), "{}"), false);
+        call(post(CASH), as("CASHIER"), "{}").andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("Seguridad por URL: rutas desconocidas de caja e informes se deniegan por rol y las de otros módulos no cambian")
+    void urlRulesDoNotShadowOtherModules() throws Exception {
+        // comodines de los módulos nuevos: un rol no autorizado recibe 403 también en subrutas
+        assertDenied(call(post(CASH + "/current/other"), as("ADMIN"), null), false);
+        assertDenied(call(get("/api/v1/reports/other"), as("CASHIER"), null), false);
+        // los patrones nuevos no interceptan las rutas de cuentas: sigue mandando su propia regla
+        assertDenied(call(post(ACCOUNTS + "/1/request-close"), as("CASHIER"), null), false);
+        assertDenied(call(post(ACCOUNTS), as("ADMIN"), OPEN_ACCOUNT), false);
+        call(get(ACCOUNTS), as("ADMIN"), null).andExpect(status().isOk());
+        // el cobro es del cajero aunque el mesero sea quien abre y cierra cuentas
+        assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("WAITER"), PAY_BODY), false);
+    }
+
+    @Test
+    @DisplayName("E9-1 informe de ventas: solo ADMIN; cajero, mesero y cocina 403; sin sesión 401; el servicio no se invoca sin permiso")
+    void salesReportRoles() throws Exception {
+        assertDenied(call(get("/api/v1/reports/sales"), null, null), true);
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(get("/api/v1/reports/sales"), as(role), null), false);
+            assertDenied(call(get("/api/v1/reports/sales?month=2026-12"), as(role), null), false);
+        }
+        verifyNoInteractions(salesReportService);
+
+        when(salesReportService.report(any(), any(), any())).thenReturn(new SalesReportView(
+                new SalesReportView.Period("2026-12", java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31)),
+                0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
+        call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
     }
 }

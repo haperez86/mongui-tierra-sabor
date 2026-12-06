@@ -55,6 +55,14 @@ class SecurityConfig {
                                 "/api/v1/accounts/*/reopen", "/api/v1/accounts/*/commands").hasRole("WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts", "/api/v1/accounts/*")
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER")
+                        // Cobro y medios de pago: cobra solo el cajero; el cajero y el administrador ven los medios.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts/*/payment").hasRole("CASHIER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payment-methods").hasAnyRole("CASHIER", "ADMIN")
+                        // Caja: el cajero la opera; el cajero y el administrador consultan la caja abierta.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/cash-sessions/current").hasAnyRole("CASHIER", "ADMIN")
+                        .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("CASHIER")
+                        // Informes: solo el administrador.
+                        .requestMatchers("/api/v1/reports", "/api/v1/reports/**").hasRole("ADMIN")
                         // Platos y cocina: cocina y mesero cambian el estado de un plato (cada transición tiene su rol);
                         // el tablero es de cocina y del administrador.
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/items/*/status").hasAnyRole("KITCHEN", "WAITER")
