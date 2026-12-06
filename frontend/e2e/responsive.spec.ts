@@ -11,7 +11,7 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'];
+const NAV_ADMIN = ['/inicio', '/cuentas', '/pedidos', '/menu', '/inventario', '/informes', '/usuarios'];
 const NAV_WAITER = ['/inicio', '/menu', '/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
@@ -191,13 +191,13 @@ test.describe('shell and /inicio', () => {
 
   test('bottom bar: the open section is highlighted, choosing it again keeps working, and the avatar opens the user panel with the profile and sign out', async ({ page }) => {
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
-    await openAdmin(page, '/mesas');
-    const current = page.getByTestId('bottom-nav-link').filter({ hasText: 'Mesas' });
+    await openAdmin(page, '/cuentas');
+    const current = page.getByTestId('bottom-nav-link').filter({ hasText: 'Cuentas' });
     await expect(current).toHaveClass(/active/);
     await expect(current).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' })).not.toHaveClass(/active/);
     await current.click();
-    await expect(page).toHaveURL(/\/mesas$/);
+    await expect(page).toHaveURL(/\/cuentas$/);
     await page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' }).click();
     await expect(page).toHaveURL(/\/menu$/);
     // The drawer is the secondary menu: profile and sign out, and it closes after use.

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { storeTestSession } from '../../core/auth/testing';
 import { Account } from './accounts.model';
 import { ACCOUNTS_URL } from './accounts.service';
 import { AccountsPage } from './accounts-page';
@@ -17,6 +18,8 @@ const ACCOUNT: Account = {
 };
 
 describe('AccountsPage', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
   let root: HTMLElement;
   let fixture: ComponentFixture<AccountsPage>;
   let http: HttpTestingController;
@@ -62,5 +65,30 @@ describe('AccountsPage', () => {
     http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
     await settle();
     expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(1);
+  });
+
+  it('for the administrator: supervision wording, the responsible waiter and no waiter-only empty message', async () => {
+    storeTestSession('ADMIN');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect($('.eyebrow')?.textContent).toContain('Supervisión');
+    expect($('[data-testid="account-waiter"]')?.textContent).toContain('Laura Gómez');
+  });
+
+  it('for the administrator an empty list is not "abre una desde Mesas"', async () => {
+    storeTestSession('ADMIN');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([]);
+    await settle();
+    expect($('[data-testid="accounts-empty"]')?.textContent).not.toContain('Abre una desde Mesas');
+  });
+
+  it('for the waiter the responsible waiter is not repeated on every row', async () => {
+    storeTestSession('WAITER');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect($('[data-testid="account-waiter"]')).toBeNull();
   });
 });

@@ -15,6 +15,8 @@ public interface CommandItemRepository extends JpaRepository<CommandItem, Long> 
 
     List<CommandItem> findByAccountIdOrderByIdAsc(Long accountId);
 
+    List<CommandItem> findByCommandIdInOrderByIdAsc(Collection<Long> commandIds);
+
     /**
      * El plato bloqueado (FOR UPDATE): dos cambios de estado simultáneos del mismo plato se serializan y el segundo ve
      * el estado ya cambiado ({@code STALE_STATE}). Orden de bloqueos: cuenta, producto y, por último, platos; los

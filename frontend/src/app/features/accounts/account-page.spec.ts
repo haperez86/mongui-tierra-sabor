@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { AlertsService } from '../../core/alerts/alerts.service';
+import { storeTestSession } from '../../core/auth/testing';
 import { AccountDetail } from './accounts.model';
 import { ACCOUNTS_URL, ITEMS_URL } from './accounts.service';
 import { AccountPage } from './account-page';
@@ -49,7 +50,11 @@ describe('AccountPage', () => {
     await settle();
   }
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+  afterEach(() => localStorage.clear());
 
   it('shows the account, its commands, dishes with state, observation and total', async () => {
     await create();
@@ -175,6 +180,28 @@ describe('AccountPage', () => {
     it('prints from a closed account too, and the screen content is marked no-print', async () => {
       await create({ ...DETAIL, status: 'CLOSED' });
       expect($('.no-print [data-testid="print-command"]')).not.toBeNull();
+    });
+  });
+
+  describe('as the administrator (supervision only)', () => {
+    const readyAndOpen: AccountDetail = DETAIL;
+
+    it('shows the responsible waiter and the state, but offers no waiter action', async () => {
+      storeTestSession('ADMIN');
+      await create(readyAndOpen);
+      expect($('[data-testid="account-waiter"]')?.textContent).toContain('Laura Gómez');
+      expect($('[data-testid="account-status"]')?.textContent).toContain('Abierta');
+      expect(root.querySelectorAll('[data-testid="account-item"]')).toHaveLength(2);
+      for (const id of ['add-items', 'deliver', 'request-close', 'reopen']) {
+        expect(root.querySelector('[data-testid="' + id + '"]'), id + ' is not offered').toBeNull();
+      }
+    });
+
+    it('does not offer reopen on an account with the close requested', async () => {
+      storeTestSession('ADMIN');
+      await create({ ...DETAIL, status: 'PAYMENT_REQUESTED' });
+      expect($('[data-testid="account-status"]')?.textContent).toContain('Cierre solicitado');
+      expect($('[data-testid="reopen"]')).toBeNull();
     });
   });
 });

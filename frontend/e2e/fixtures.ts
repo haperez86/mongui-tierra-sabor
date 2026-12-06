@@ -677,6 +677,31 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
         return json(200, closed);
       }
     }
+    // ---- admin: order supervision (ADMIN only, read-only).
+    if (path.endsWith('/orders') && method === 'GET') {
+      if (role !== 'ADMIN') {
+        return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      }
+      const table = url.searchParams.get('table');
+      const status = url.searchParams.get('status');
+      const orders = [...acc.details.values()].flatMap((d) =>
+        d.commands.map((c) => ({
+          commandId: c.id,
+          sequence: c.sequence,
+          sentAt: c.sentAt,
+          accountId: d.id,
+          ticketNumber: d.ticketNumber,
+          accountStatus: d.status,
+          tableNumber: d.table.number,
+          waiterName: d.waiterName,
+          items: c.items,
+        })),
+      );
+      return json(200, {
+        orders: orders.filter((o) => (!table || o.tableNumber === Number(table)) && (!status || o.items.some((i) => i.status === status))),
+        truncated: false,
+      });
+    }
     // ---- admin: sales report (ADMIN only).
     if (path.endsWith('/reports/sales') && method === 'GET') {
       if (role !== 'ADMIN') {

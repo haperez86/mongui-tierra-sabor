@@ -43,14 +43,20 @@ export const routes: Routes = [
       {
         path: 'cuentas',
         title: 'Cuentas · Monguí',
-        data: { roles: ['WAITER'] },
+        data: { roles: ['WAITER', 'ADMIN'] },
         loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage),
       },
       {
         path: 'cuentas/:id',
         title: 'Cuenta · Monguí',
-        data: { roles: ['WAITER'] },
+        data: { roles: ['WAITER', 'ADMIN'] },
         loadComponent: () => import('./features/accounts/account-page').then((m) => m.AccountPage),
+      },
+      {
+        path: 'pedidos',
+        title: 'Pedidos · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/orders/orders-page').then((m) => m.OrdersPage),
       },
       {
         path: 'listos',

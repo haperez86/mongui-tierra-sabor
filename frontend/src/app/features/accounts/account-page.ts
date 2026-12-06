@@ -1,5 +1,6 @@
 import { ApplicationRef, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { AlertsService } from '../../core/alerts/alerts.service';
 import { ACCOUNT_STATUS_LABELS, AccountDetail, ITEM_STATUS_LABELS, SendResult, formatCop } from './accounts.model';
@@ -21,6 +22,7 @@ export class AccountPage implements OnInit {
 
   readonly #accounts = inject(AccountsService);
   readonly #alerts = inject(AlertsService);
+  readonly #auth = inject(AuthService);
   readonly #app = inject(ApplicationRef);
 
   protected readonly account = signal<AccountDetail | null>(null);
@@ -35,7 +37,9 @@ export class AccountPage implements OnInit {
   protected readonly accountLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly money = formatCop;
-  protected readonly canOrder = computed(() => this.account()?.status === 'OPEN');
+  /** The administrator only supervises: ordering, delivering, closing and reopening stay with the waiter. */
+  protected readonly supervising = computed(() => this.#auth.role() === 'ADMIN');
+  protected readonly canOrder = computed(() => !this.supervising() && this.account()?.status === 'OPEN');
 
   ngOnInit(): void {
     void this.load();

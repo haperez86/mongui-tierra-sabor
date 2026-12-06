@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import co.mongui.gestion.accounts.application.AccountService;
+import co.mongui.gestion.accounts.application.OrderQueryService;
 import co.mongui.gestion.accounts.application.CommandService;
 import co.mongui.gestion.accounts.application.ItemCancellationService;
 import co.mongui.gestion.accounts.application.ItemStatusService;
@@ -149,6 +150,9 @@ class UsersApiSecuritySliceTest {
 
     // Cobros, caja e informes: los controladores nuevos necesitan sus servicios y repositorios (se prueban aquí solo
     // la autorización por rol y que el servicio no se invoque sin permiso).
+    @MockitoBean
+    private OrderQueryService orderQueryService;
+
     @MockitoBean
     private PaymentService paymentService;
 
@@ -679,5 +683,36 @@ class UsersApiSecuritySliceTest {
                 0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
         call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
+    }
+
+    @Test
+    @DisplayName("Fase 7A pedidos: solo ADMIN consulta; cajero, mesero y cocina 403 aun con parámetros inválidos; sin sesión 401")
+    void ordersAreAdminOnly() throws Exception {
+        assertDenied(call(get("/api/v1/orders"), null, null), true);
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(get("/api/v1/orders"), as(role), null), false);
+            assertDenied(call(get("/api/v1/orders?status=NOPE&from=x"), as(role), null), false);
+        }
+        verifyNoInteractions(orderQueryService);
+
+        when(orderQueryService.search(any(), any(), any(), any())).thenReturn(new OrderQueryService.Result(List.of(), false));
+        call(get("/api/v1/orders"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.orders").isEmpty()).andExpect(jsonPath("$.truncated").value(false));
+        // la validación corre después de autorizar: un estado desconocido da 400 al administrador
+        call(get("/api/v1/orders?status=NOPE"), as("ADMIN"), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Fase 7A cuentas: ADMIN y CASHIER consultan; abrir, solicitar cierre, reabrir y enviar comandas siguen siendo solo del mesero")
+    void accountsReadForAdminAndCashierWritesForWaiterOnly() throws Exception {
+        for (String role : List.of("ADMIN", "CASHIER")) {
+            call(get(ACCOUNTS), as(role), null).andExpect(status().isOk());
+            assertDenied(call(post(ACCOUNTS), as(role), OPEN_ACCOUNT), false);
+            assertDenied(call(post(ACCOUNTS + "/1/request-close"), as(role), null), false);
+            assertDenied(call(post(ACCOUNTS + "/1/reopen"), as(role), null), false);
+            assertDenied(call(post(ACCOUNTS + "/1/commands").header("Idempotency-Key", "k-1"), as(role), "{}"), false);
+        }
+        // el administrador no cambia estados de cocina ni entrega: PATCH /items/*/status es de cocina y mesero
+        assertDenied(call(patch("/api/v1/items/1/status"), as("ADMIN"), "{\"from\":\"READY\",\"to\":\"DELIVERED\"}"), false);
     }
 }

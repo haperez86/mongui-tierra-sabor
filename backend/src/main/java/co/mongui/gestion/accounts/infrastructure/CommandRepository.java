@@ -12,6 +12,10 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
 
     List<Command> findByAccountIdOrderBySequenceAsc(Long accountId);
 
+    /** Comandas enviadas en el rango [from, to), la más reciente primero (consulta del administrador). */
+    @Query("select c from Command c where c.sentAt >= :from and c.sentAt < :to order by c.sentAt desc, c.id desc")
+    List<Command> findSentBetween(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
+
     /**
      * La comanda bloqueada (FOR UPDATE). Quien evalúa el resumen "comanda completa" la bloquea antes de contar los
      * platos: dos platos que pasan a {@code READY} a la vez se serializan y el segundo ve al primero ya confirmado,

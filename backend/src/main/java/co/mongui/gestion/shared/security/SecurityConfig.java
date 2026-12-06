@@ -63,6 +63,8 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("CASHIER")
                         // Informes: solo el administrador.
                         .requestMatchers("/api/v1/reports", "/api/v1/reports/**").hasRole("ADMIN")
+                        // Pedidos (supervisión de comandas): solo el administrador.
+                        .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole("ADMIN")
                         // Platos y cocina: cocina y mesero cambian el estado de un plato (cada transición tiene su rol);
                         // el tablero es de cocina y del administrador.
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/items/*/status").hasAnyRole("KITCHEN", "WAITER")

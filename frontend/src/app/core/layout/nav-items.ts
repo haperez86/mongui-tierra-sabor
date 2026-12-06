@@ -9,6 +9,8 @@ export interface NavItem {
   readonly roles: readonly Role[];
   /** Per-role label override. */
   readonly labelByRole?: Partial<Record<Role, string>>;
+  /** Per-role position override (default: 10 × the index in NAV_ITEMS), so one role can have its own order. */
+  readonly orderByRole?: Partial<Record<Role, number>>;
   /** Shows the count of dishes ready to deliver (E6-4). */
   readonly readyBadge?: boolean;
 }
@@ -20,21 +22,27 @@ export interface NavItem {
  * The same list feeds the desktop sidebar and the mobile drawer, so no destination is lost on small screens.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { path: 'inicio', label: 'Inicio', icon: 'home', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
-  { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
-  { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['ADMIN', 'WAITER', 'CASHIER'] },
-  { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['WAITER'] },
+  { path: 'inicio', label: 'Inicio', icon: 'home', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'], labelByRole: { ADMIN: 'Dashboard' } },
+  { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'], orderByRole: { ADMIN: 45 } },
+  // The administrator reaches /mesas and /cocina from the Dashboard (operational accesses), not from the menu.
+  { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['WAITER', 'CASHIER'] },
+  { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['ADMIN', 'WAITER'] },
+  { path: 'pedidos', label: 'Pedidos', icon: 'cuenta', roles: ['ADMIN'] },
   { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], readyBadge: true },
   { path: 'cobros', label: 'Cobros', icon: 'cuenta', roles: ['CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'inventario', roles: ['CASHIER'] },
-  { path: 'cocina', label: 'Cocina', icon: 'cuenta', roles: ['ADMIN', 'KITCHEN'] },
+  { path: 'cocina', label: 'Cocina', icon: 'cuenta', roles: ['KITCHEN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'cuenta', roles: ['ADMIN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
 ];
 
 export function navItemsFor(role: Role | null): readonly NavItem[] {
-  return role ? NAV_ITEMS.filter((i) => i.roles.includes(role)) : [];
+  if (!role) {
+    return [];
+  }
+  const position = (item: NavItem) => item.orderByRole?.[role] ?? NAV_ITEMS.indexOf(item) * 10;
+  return NAV_ITEMS.filter((i) => i.roles.includes(role)).sort((a, b) => position(a) - position(b));
 }
 
 export function navLabel(item: NavItem, role: Role | null): string {

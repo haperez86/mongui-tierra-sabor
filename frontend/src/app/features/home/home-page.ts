@@ -11,6 +11,15 @@ interface RoleHome {
    * one without it arrives in a later phase. Each phase just adds the `path` when its screen ships.
    */
   readonly modules: readonly RoleModule[];
+  /** Operational accesses: screens that exist but are not in the menu of this role. */
+  readonly operations?: readonly RoleOperation[];
+}
+
+interface RoleOperation {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly path: string;
 }
 
 interface RoleModule {
@@ -28,6 +37,10 @@ export const ROLE_HOMES: Record<Role, RoleHome> = {
       { label: 'Mesas y códigos QR' },
       { label: 'Inventario' },
       { label: 'Caja e informes' },
+    ],
+    operations: [
+      { id: 'mesas', title: 'Administrar mesas y códigos QR', description: 'Crea mesas, imprime sus códigos QR y gestiona su PIN.', path: '/mesas' },
+      { id: 'cocina', title: 'Supervisión de cocina', description: 'Consulta el tablero de cocina con los platos en preparación y listos.', path: '/cocina' },
     ],
   },
   CASHIER: {
@@ -61,6 +74,7 @@ export class HomePage {
   protected readonly role = this.#auth.role;
   protected readonly roleLabel = computed(() => ROLE_LABELS[this.role() ?? 'ADMIN']);
   protected readonly home = computed(() => ROLE_HOMES[this.role() ?? 'ADMIN']);
+  protected readonly operations = computed(() => this.home().operations ?? []);
   protected readonly available = computed(() => this.home().modules.filter((m) => m.path));
   protected readonly upcoming = computed(() => this.home().modules.filter((m) => !m.path));
 }

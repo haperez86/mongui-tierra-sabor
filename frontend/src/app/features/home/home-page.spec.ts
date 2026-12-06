@@ -85,4 +85,18 @@ describe('HomePage', () => {
       );
     }
   });
+
+  it('the administrator gets two operational accesses: tables and QR codes, and kitchen supervision', () => {
+    const admin = render('ADMIN');
+    const cards = Array.from(admin.querySelectorAll('[data-testid="home-operations"] a'));
+    expect(cards.map((a) => a.getAttribute('href'))).toEqual(['/mesas', '/cocina']);
+    expect(admin.querySelector('[data-testid="home-op-mesas"]')?.textContent).toContain('Administrar mesas y códigos QR');
+    expect(admin.querySelector('[data-testid="home-op-cocina"]')?.textContent).toContain('Supervisión de cocina');
+  });
+
+  it('the other roles do not get the operational accesses', () => {
+    for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
+      expect(render(role).querySelector('[data-testid="home-operations"]')).toBeNull();
+    }
+  });
 });
