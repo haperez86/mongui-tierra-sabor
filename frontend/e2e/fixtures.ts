@@ -311,6 +311,31 @@ export function ledgerSeed(now: Date = new Date()): MockLedger {
   };
 }
 
+/** The restaurant profile of the installation, shared between sessions (admin configures, cashier prints). */
+export interface MockRestaurant {
+  name: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  receiptFooter?: string;
+  logo: { type: string; bytes: Buffer } | null;
+  logoVersion: number | null;
+  updatedAt: string;
+  updatedBy?: string;
+  /** Every write the mock received, for assertions. */
+  writes: string[];
+}
+
+export function restaurantSeed(): MockRestaurant {
+  return { name: 'Monguí Tierra y Sabor', logo: null, logoVersion: null, updatedAt: new Date().toISOString(), writes: [] };
+}
+
+/** A real 1x1 PNG, so the file passes the magic-byte check of the mock like it would on the server. */
+export const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const COUNT_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 
 interface MockCashMovement {
@@ -414,7 +439,7 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number } = {}): Promise<MockCash> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number; restaurant?: MockRestaurant } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
@@ -424,6 +449,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
   // Shared between sessions (two cashiers) through `options.ledger`; `cashierId` is who THIS session is, as the server would read it from the token.
   const ledger = options.ledger ?? ledgerSeed();
   const me = options.cashierId ?? 1;
+  const restaurant = options.restaurant ?? restaurantSeed();
   // `options.cash` shares one register between several sessions of the same test (the admin opens it, the cashier pays).
   const cash = options.cash ?? cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
@@ -836,6 +862,77 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
     }
     if (role === 'CASHIER' && path.endsWith('/accounts') && method === 'GET' && url.searchParams.get('status') === 'PAYMENT_REQUESTED') {
       return json(200, pay.pending());
+    }
+    // ---- restaurant profile. Admin reads/changes everything; every role reads its identity and the logo (cashier: receipt
+    // data; others: only the name). Same validation messages as the server.
+    if (path.includes('/restaurant-profile')) {
+      const forbidden = () => json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      const view = () => ({
+        name: restaurant.name,
+        ...(restaurant.address ? { address: restaurant.address } : {}),
+        ...(restaurant.phone ? { phone: restaurant.phone } : {}),
+        ...(restaurant.email ? { email: restaurant.email } : {}),
+        ...(restaurant.receiptFooter ? { receiptFooter: restaurant.receiptFooter } : {}),
+        hasLogo: restaurant.logo !== null,
+        ...(restaurant.logoVersion ? { logoVersion: restaurant.logoVersion } : {}),
+        updatedAt: restaurant.updatedAt,
+        updatedBy: 'Administrador demo',
+      });
+      const touch = () => {
+        restaurant.updatedAt = new Date().toISOString();
+      };
+      if (path.endsWith('/restaurant-profile/identity') && method === 'GET') {
+        const full = role === 'ADMIN' || role === 'CASHIER';
+        return json(200, {
+          name: restaurant.name,
+          ...(full && restaurant.address ? { address: restaurant.address } : {}),
+          ...(full && restaurant.phone ? { phone: restaurant.phone } : {}),
+          ...(full && restaurant.receiptFooter ? { receiptFooter: restaurant.receiptFooter } : {}),
+          hasLogo: restaurant.logo !== null,
+          ...(restaurant.logoVersion ? { logoVersion: restaurant.logoVersion } : {}),
+        });
+      }
+      if (path.endsWith('/restaurant-profile/logo') && method === 'GET') {
+        if (!restaurant.logo) return json(404, { status: 404, detail: 'El restaurante no tiene logo.' });
+        return route.fulfill({ status: 200, contentType: restaurant.logo.type, body: restaurant.logo.bytes, headers: { 'x-content-type-options': 'nosniff' } });
+      }
+      if (role !== 'ADMIN') return forbidden();
+      if (path.endsWith('/restaurant-profile') && method === 'GET') return json(200, view());
+      if (path.endsWith('/restaurant-profile') && method === 'PUT') {
+        const body = request.postDataJSON() as { name?: string; address?: string; phone?: string; email?: string; receiptFooter?: string };
+        const errors: { field: string; message: string }[] = [];
+        if (!body.name?.trim()) errors.push({ field: 'name', message: 'El nombre comercial es obligatorio.' });
+        else if (body.name.trim().length > 80) errors.push({ field: 'name', message: 'El nombre comercial admite máximo 80 caracteres.' });
+        if (errors.length) return json(400, { status: 400, detail: 'Revisa los datos enviados.', errors });
+        const opt = (v?: string) => (v?.trim() ? v.trim() : undefined);
+        restaurant.name = body.name!.trim();
+        restaurant.address = opt(body.address);
+        restaurant.phone = opt(body.phone);
+        restaurant.email = opt(body.email);
+        restaurant.receiptFooter = opt(body.receiptFooter);
+        restaurant.writes.push('PUT profile');
+        touch();
+        return json(200, view());
+      }
+      if (path.endsWith('/restaurant-profile/logo') && method === 'PUT') {
+        const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+        if (bytes.length > 1024 * 1024 + 2048) return json(413, { status: 413, detail: 'El logo no puede superar 1 MB.' });
+        // The server checks the CONTENT: the PNG signature must be inside the file part.
+        const at = bytes.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        if (at < 0) return json(422, { status: 422, code: 'LOGO_INVALID', detail: 'El logo debe ser una imagen PNG o JPEG válida.' });
+        restaurant.logo = { type: 'image/png', bytes: TINY_PNG };
+        restaurant.logoVersion = Date.now();
+        restaurant.writes.push('PUT logo');
+        touch();
+        return json(200, view());
+      }
+      if (path.endsWith('/restaurant-profile/logo') && method === 'DELETE') {
+        restaurant.logo = null;
+        restaurant.logoVersion = null;
+        restaurant.writes.push('DELETE logo');
+        touch();
+        return json(200, view());
+      }
     }
     // ---- cashier: "Mi actividad". The identity is `me`; any cashierId sent in the URL is ignored, like the real server.
     if (path.includes('/cashier/me/') && method === 'GET') {

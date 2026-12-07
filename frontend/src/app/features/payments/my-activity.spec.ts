@@ -39,6 +39,8 @@ describe('MyActivity', () => {
   const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
+    // The receipt shown on screen asks for the business identity once; answer it with the default.
+    for (const r of http.match((q) => q.url === '/api/v1/restaurant-profile/identity')) r.flush({ name: 'Monguí Tierra y Sabor', hasLogo: false });
   };
   const $ = (s: string) => root.querySelector<HTMLElement>(s);
   const all = (s: string) => Array.from(root.querySelectorAll<HTMLElement>(s));

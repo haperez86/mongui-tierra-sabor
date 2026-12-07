@@ -42,6 +42,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'informes', roles: ['ADMIN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
+  { path: 'configuracion', label: 'Configuración', icon: 'settings', roles: ['ADMIN'] },
 ];
 
 /** Entries a phone bar shows (the role's primary ones plus "Más") before the rest move into the "Más" panel. */

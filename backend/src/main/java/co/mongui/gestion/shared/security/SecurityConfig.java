@@ -62,6 +62,11 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/payment-methods").hasAnyRole("CASHIER", "ADMIN")
                         // Mi actividad: el cajero consulta solo sus propios cobros (la identidad sale del token).
                         .requestMatchers("/api/v1/cashier", "/api/v1/cashier/**").hasRole("CASHIER")
+                        // Perfil del restaurante: el administrador lo lee y lo cambia; el personal solo lee su identidad
+                        // para imprimir y el logo (nunca el perfil completo ni el correo). Sin endpoints públicos.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/restaurant-profile/identity", "/api/v1/restaurant-profile/logo")
+                                .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")
+                        .requestMatchers("/api/v1/restaurant-profile", "/api/v1/restaurant-profile/**").hasRole("ADMIN")
                         // Caja y arqueo: los opera solo el administrador (apertura, movimientos, conteo, cierre y consulta
                         // de la caja abierta). El cajero solo cobra.
                         .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("ADMIN")

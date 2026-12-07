@@ -9,11 +9,8 @@
 }
 
 // Thermal 80 mm: about 72 mm of printable width, black on white, monospace, no colors or boxes.
-@media print {
-  :host {
-    display: block;
-  }
-
+// The same thermal layout is used to print and, with `preview`, to show it on screen (settings page).
+@mixin thermal {
   .receipt {
     page: receipt;
     width: 72mm;
@@ -79,4 +76,38 @@
     font-weight: 700;
     text-align: right;
   }
+}
+
+@media print {
+  :host {
+    display: block;
+  }
+
+  @include thermal;
+}
+
+:host(.preview) {
+  display: block;
+
+  .receipt {
+    padding: 4mm 3mm;
+    border: 1px solid var(--line, rgba(0, 0, 0, 0.15));
+    box-shadow: var(--shadow);
+  }
+
+  @include thermal;
+}
+
+.logo {
+  display: block;
+  margin: 0 auto 2mm;
+  max-width: 40mm;
+  max-height: 18mm;
+  object-fit: contain;
+}
+
+.footer {
+  text-align: center;
+  font-size: 10pt;
+  overflow-wrap: anywhere;
 }

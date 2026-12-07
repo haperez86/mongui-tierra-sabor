@@ -4,7 +4,7 @@ import { BOTTOM_BAR_SLOTS, NAV_ITEMS, bottomBarFor, isNavActive, navItemsFor, na
 
 describe('navigation items', () => {
   it.each<[Role, string[]]>([
-    ['ADMIN', ['dashboard', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']],
+    ['ADMIN', ['dashboard', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios', 'configuracion']],
     ['CASHIER', ['cobros', 'mesas']],
     ['WAITER', ['mesas', 'cuentas', 'listos']],
     ['KITCHEN', ['cocina']],
@@ -17,7 +17,7 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios', 'configuracion']);
   });
 
   it('the administrator keeps Mesas and Cocina in the menu; the kitchen only has its board (no Menú, no Dashboard)', () => {
@@ -32,7 +32,7 @@ describe('navigation items', () => {
       const icons = navItemsFor(role).map((i) => i.icon);
       expect(new Set(icons).size, role).toBe(icons.length);
     }
-    expect(NAV_ITEMS.filter((i) => i.roles.includes('ADMIN')).map((i) => i.icon)).toHaveLength(12);
+    expect(NAV_ITEMS.filter((i) => i.roles.includes('ADMIN')).map((i) => i.icon)).toHaveLength(13);
   });
 
   it('every icon used by the menu has drawn paths', () => {
@@ -50,7 +50,7 @@ describe('navigation items', () => {
     }
     const admin = bottomBarFor(navItemsFor('ADMIN'), 'ADMIN');
     expect(admin.bar.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'caja']);
-    expect(admin.more.map((i) => i.path)).toEqual(['arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']);
+    expect(admin.more.map((i) => i.path)).toEqual(['arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios', 'configuracion']);
     expect(bottomBarFor(navItemsFor('WAITER'), 'WAITER').more).toEqual([]);
   });
 

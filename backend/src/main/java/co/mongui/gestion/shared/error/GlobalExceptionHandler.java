@@ -149,6 +149,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Los errores que resuelve Spring MVC (404 de ruta, 405, 415…) también salen en español. */
     @Override
+    protected @Nullable ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).headers(headers)
+                .body(Problems.of(HttpStatus.CONTENT_TOO_LARGE, "El logo no puede superar 1 MB."));
+    }
+
+    @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
         ProblemDetail problem = Problems.of(statusCode, Problems.genericDetail(statusCode));

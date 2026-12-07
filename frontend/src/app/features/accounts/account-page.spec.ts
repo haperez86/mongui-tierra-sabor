@@ -28,9 +28,14 @@ describe('AccountPage', () => {
   let fixture: ComponentFixture<AccountPage>;
   let root: HTMLElement;
   let http: HttpTestingController;
+  /** The kitchen ticket asks for the business name once the account renders; answer it with the default. */
+  const answerIdentity = () => {
+    for (const r of http.match((q) => q.url === '/api/v1/restaurant-profile/identity')) r.flush({ name: 'Monguí Tierra y Sabor', hasLogo: false });
+  };
   const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
+    answerIdentity();
   };
   const $ = (s: string) => root.querySelector<HTMLElement>(s);
 
@@ -153,6 +158,13 @@ describe('AccountPage', () => {
       expect(items[1].textContent).toContain('Trucha');
       expect(items[1].querySelector('[data-testid="ticket-note"]')).toBeNull();
       expect(ticket().classList.contains('active')).toBe(false);
+    });
+
+    it('prints the business name and no price, amount or payment data', async () => {
+      await create();
+      expect(inTicket('[data-testid="ticket-brand"]')?.textContent).toBe('MONGUÍ TIERRA Y SABOR');
+      const content = ticket().textContent ?? '';
+      expect(content).not.toMatch(/\$|COP|TOTAL|Valor|Efectivo|Cambio|Referencia|\d\.\d{3}/i);
     });
 
     it('does not print cancelled dishes', async () => {

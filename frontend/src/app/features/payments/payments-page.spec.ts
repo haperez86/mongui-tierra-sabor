@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL } from '../accounts/accounts.service';
 import { PAYMENT_ERROR_MESSAGES, PAYMENT_FORBIDDEN_MESSAGE, PaymentMethod, referenceRule } from './payments.model';
+import { RESTAURANT_URL } from '../restaurant/restaurant.service';
 import { CASHIER_ME_URL, PAYMENT_METHODS_URL } from './payments.service';
 import { PaymentsPage } from './payments-page';
 
@@ -44,6 +45,7 @@ describe('PaymentsPage', () => {
   let http: HttpTestingController;
   /** "Mi actividad" (its own spec) loads whenever the list view shows; here it just answers empty. */
   const answerActivity = () => {
+    for (const r of http.match((q) => q.url === `${RESTAURANT_URL}/identity`)) r.flush({ name: 'Monguí Tierra y Sabor', hasLogo: false });
     for (const r of http.match((q) => q.url.startsWith(CASHIER_ME_URL))) {
       if (r.request.url.endsWith('/summary')) r.flush({ from: '', to: '', payments: 0, total: 0, average: 0, methods: [] });
       else r.flush({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });

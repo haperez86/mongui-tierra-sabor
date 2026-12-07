@@ -109,6 +109,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
       },
       {
+        path: 'configuracion',
+        title: 'Configuración · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/restaurant/restaurant-settings-page').then((m) => m.RestaurantSettingsPage),
+      },
+      {
         path: 'usuarios',
         title: 'Usuarios · Monguí',
         data: { roles: ['ADMIN'] },

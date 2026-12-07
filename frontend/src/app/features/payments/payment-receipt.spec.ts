@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PaymentReceipt } from './payments.model';
-import { PaymentReceiptTicket } from './payment-receipt';
+import { PaymentReceiptTicket, ReceiptIdentity } from './payment-receipt';
 
 const BASE: PaymentReceipt = { paymentId: 55, ticketNumber: 12, tableNumber: 4, total: 39500, paidAt: '2026-12-06T15:00:00Z', lines: [] };
 
@@ -40,5 +40,47 @@ describe('PaymentReceiptTicket', () => {
     const root = render({ ...BASE, lines: [{ method: 'CASH', methodName: 'Efectivo', amount: 39500 }] });
     expect(root.querySelector('[data-testid="receipt-received"]')).toBeNull();
     expect(root.querySelector('[data-testid="receipt-change"]')).toBeNull();
+  });
+
+  describe('establishment identity', () => {
+    function renderWith(identity: ReceiptIdentity | null, preview = false): HTMLElement {
+      const fixture = TestBed.createComponent(PaymentReceiptTicket);
+      fixture.componentRef.setInput('receipt', { ...BASE, lines: [{ method: 'CASH', methodName: 'Efectivo', amount: 39500 }] });
+      fixture.componentRef.setInput('identity', identity);
+      fixture.componentRef.setInput('preview', preview);
+      fixture.detectChanges();
+      return fixture.nativeElement;
+    }
+
+    it('prints the configured logo, name, address, phone and footer message', () => {
+      const root = renderWith({ name: 'La Cava del Sol', address: 'Calle 1 # 2-3', phone: '3001234567', footer: 'Gracias por su visita', logoUrl: 'blob:logo' });
+      expect((root.querySelector('[data-testid="receipt-logo"]') as HTMLImageElement).getAttribute('src')).toBe('blob:logo');
+      expect(text(root, 'receipt-brand')).toBe('LA CAVA DEL SOL');
+      expect(text(root, 'receipt-address')).toBe('Calle 1 # 2-3');
+      expect(text(root, 'receipt-phone')).toBe('Tel. 3001234567');
+      expect(text(root, 'receipt-footer')).toBe('Gracias por su visita');
+    });
+
+    it('leaves out what is not configured: no logo, address, phone or footer', () => {
+      const root = renderWith({ name: 'La Cava', logoUrl: null });
+      for (const id of ['receipt-logo', 'receipt-address', 'receipt-phone', 'receipt-footer']) expect(root.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+      expect(text(root, 'receipt-brand')).toBe('LA CAVA');
+    });
+
+    it('without a configuration it keeps the current Monguí name', () => {
+      const root = renderWith(null);
+      expect(text(root, 'receipt-brand')).toBe('MONGUÍ TIERRA Y SABOR');
+    });
+
+    it('is hidden from assistive tech unless it is the on-screen preview', () => {
+      expect(renderWith({ name: 'A', logoUrl: null }).getAttribute('aria-hidden')).toBe('true');
+      expect(renderWith({ name: 'A', logoUrl: null }, true).getAttribute('aria-hidden')).toBeNull();
+    });
+
+    it('keeps the totals and lines untouched by the identity', () => {
+      const root = renderWith({ name: 'A', footer: 'Gracias', logoUrl: null });
+      expect(text(root, 'receipt-total')).toMatch(/TOTAL: \$\s?39\.500/);
+      expect(text(root, 'receipt-line')).toContain('Valor: $ 39.500');
+    });
   });
 });

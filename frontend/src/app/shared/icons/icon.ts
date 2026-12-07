@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 export type IconName =
   | 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta'
-  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more';
+  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -39,6 +39,7 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   cobros: ['M3 6h18v12H3z', 'M3 10h18', 'M7 15h3'],
   // Three dots: the "Más" entry of the mobile bar.
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  settings: ['M4 7h16', 'M14 4v6', 'M4 17h16', 'M9 14v6'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 

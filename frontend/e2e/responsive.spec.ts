@@ -12,7 +12,7 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'];
+const NAV_ADMIN = ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios', '/configuracion'];
 const NAV_WAITER = ['/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
@@ -345,14 +345,14 @@ test.describe('bottom bar of the administrator (four sections plus "Más")', () 
     }
   });
 
-  test('"Más" opens a panel with the other eight modules, targets of at least 44 px, no overflow, and closes by X, Escape and backdrop', async ({ page }, testInfo) => {
+  test('"Más" opens a panel with the other nine modules, targets of at least 44 px, no overflow, and closes by X, Escape and backdrop', async ({ page }, testInfo) => {
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
     await openAdmin(page, '/dashboard');
     const more = page.getByTestId('bottom-more');
     await more.click();
     const sheet = page.getByTestId('more-sheet');
     await expect(sheet).toBeVisible();
-    await expect(page.getByTestId('more-link')).toHaveCount(8);
+    await expect(page.getByTestId('more-link')).toHaveCount(9);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     for (const link of await page.getByTestId('more-link').all()) {
       const box = (await link.boundingBox())!;

@@ -1,4 +1,5 @@
 <div class="ticket" data-testid="command-ticket">
+  <p class="brand" data-testid="ticket-brand">{{ restaurantName().toUpperCase() }}</p>
   <p class="title" data-testid="ticket-title">COMANDA {{ command().sequence }}</p>
   <p class="table" data-testid="ticket-table">MESA {{ tableNumber() }}</p>
   <p class="meta" data-testid="ticket-ticket">Ticket {{ ticketNumber() }}</p>

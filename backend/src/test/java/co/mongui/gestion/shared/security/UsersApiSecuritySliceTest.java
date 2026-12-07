@@ -10,7 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -31,6 +33,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -181,6 +184,9 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private co.mongui.gestion.cashier.application.CashierActivityService cashierActivityService;
+
+    @MockitoBean
+    private co.mongui.gestion.restaurant.application.RestaurantProfileService restaurantProfileService;
 
     @MockitoBean
     private IdempotencyService idempotencyService;
@@ -738,6 +744,99 @@ class UsersApiSecuritySliceTest {
                 0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
         call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
+    }
+
+    private static final String PROFILE = "/api/v1/restaurant-profile";
+    private static final String PROFILE_BODY = "{\"name\":\"La Cava\",\"address\":\"Calle 1\"}";
+
+    @Test
+    @DisplayName("Perfil del restaurante: solo ADMIN lee el perfil completo y lo cambia; los demás 403 y sin sesión 401 antes del servicio")
+    void restaurantProfileIsAdminOnly() throws Exception {
+        for (var request : List.of(get(PROFILE), put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY),
+                delete(PROFILE + "/logo"), put(PROFILE + "/logo"), get(PROFILE + "/other"))) {
+            assertDenied(call(request, null, null), true);
+        }
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(get(PROFILE), as(role), null), false);
+            assertDenied(call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY), as(role), null), false);
+            assertDenied(call(delete(PROFILE + "/logo"), as(role), null), false);
+            assertDenied(mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                    .file(new MockMultipartFile("file", "x.png", "image/png", new byte[] { 1 })).with(as(role))), false);
+        }
+        verifyNoInteractions(restaurantProfileService);
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: el ADMIN lo consulta, valida y cambia; la identidad del cajero es la del token")
+    void adminReadsAndUpdatesTheProfile() throws Exception {
+        var profile = new co.mongui.gestion.restaurant.application.RestaurantProfileView.Profile("La Cava", "Calle 1", null, null, null,
+                false, null, Instant.parse("2026-12-07T15:00:00Z"), "Administrador demo");
+        when(restaurantProfileService.get()).thenReturn(profile);
+        when(restaurantProfileService.update(anyLong(), any(), any(), any(), any(), any())).thenReturn(profile);
+        call(get(PROFILE), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("La Cava"))
+                .andExpect(jsonPath("$.hasLogo").value(false));
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY), as("ADMIN"), null).andExpect(status().isOk());
+        verify(restaurantProfileService).update(org.mockito.ArgumentMatchers.eq(5L), org.mockito.ArgumentMatchers.eq("La Cava"),
+                org.mockito.ArgumentMatchers.eq("Calle 1"), any(), any(), any());
+        // la validación corre después de autorizar
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"), as("ADMIN"), null)
+                .andExpect(status().isBadRequest());
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"A\",\"email\":\"x\"}"), as("ADMIN"), null)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: la identidad y el logo los leen los cuatro roles; el cajero recibe datos de comprobante, los demás solo el nombre")
+    void staffReadsOnlyTheIdentityTheyNeed() throws Exception {
+        assertDenied(call(get(PROFILE + "/identity"), null, null), true);
+        assertDenied(call(get(PROFILE + "/logo"), null, null), true);
+        when(restaurantProfileService.identity(true)).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.Identity(
+                "La Cava", "Calle 1", "300", "Gracias", true, 7L));
+        when(restaurantProfileService.identity(false)).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.Identity(
+                "La Cava", null, null, null, true, 7L));
+        for (String role : List.of("ADMIN", "CASHIER")) {
+            call(get(PROFILE + "/identity"), as(role), null).andExpect(status().isOk()).andExpect(jsonPath("$.address").value("Calle 1"))
+                    .andExpect(jsonPath("$.receiptFooter").value("Gracias")).andExpect(jsonPath("$.email").doesNotExist());
+        }
+        for (String role : List.of("WAITER", "KITCHEN")) {
+            call(get(PROFILE + "/identity"), as(role), null).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("La Cava"))
+                    .andExpect(jsonPath("$.address").doesNotExist()).andExpect(jsonPath("$.phone").doesNotExist())
+                    .andExpect(jsonPath("$.receiptFooter").doesNotExist()).andExpect(jsonPath("$.email").doesNotExist());
+        }
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: el logo se sirve con el tipo detectado, nosniff y caché privada; sin logo 404")
+    void logoIsServedToStaffWithSafeHeaders() throws Exception {
+        when(restaurantProfileService.logo()).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.LogoContent(
+                "image/png", new byte[] { 1, 2, 3 }, 7L));
+        for (String role : List.of("ADMIN", "CASHIER", "WAITER", "KITCHEN")) {
+            call(get(PROFILE + "/logo"), as(role), null).andExpect(status().isOk()).andExpect(header().string("Content-Type", "image/png"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("private")))
+                    .andExpect(header().string("ETag", "\"7\""));
+        }
+        when(restaurantProfileService.logo()).thenThrow(BusinessException.notFound("El restaurante no tiene logo."));
+        call(get(PROFILE + "/logo"), as("CASHIER"), null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: subir logo es de ADMIN; más de 1 MB es 413 sin llegar al servicio; eliminar llega al servicio")
+    void adminManagesTheLogo() throws Exception {
+        var profile = new co.mongui.gestion.restaurant.application.RestaurantProfileView.Profile("La Cava", null, null, null, null,
+                true, 7L, Instant.parse("2026-12-07T15:00:00Z"), null);
+        when(restaurantProfileService.saveLogo(anyLong(), any())).thenReturn(profile);
+        when(restaurantProfileService.deleteLogo(anyLong())).thenReturn(profile);
+        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                .file(new MockMultipartFile("file", "logo.png", "image/png", new byte[] { 1, 2, 3 })).with(as("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasLogo").value(true));
+        verify(restaurantProfileService).saveLogo(org.mockito.ArgumentMatchers.eq(5L), any());
+        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                .file(new MockMultipartFile("file", "big.png", "image/png", new byte[1024 * 1024 + 1])).with(as("ADMIN")))
+                .andExpect(status().isPayloadTooLarge());
+        verify(restaurantProfileService, org.mockito.Mockito.times(1)).saveLogo(anyLong(), any());
+        call(delete(PROFILE + "/logo"), as("ADMIN"), null).andExpect(status().isOk());
+        verify(restaurantProfileService).deleteLogo(5L);
     }
 
     @Test

@@ -81,12 +81,12 @@ test.describe('admin: Dashboard accesses and menu', () => {
     await expect(page).toHaveURL(/\/cocina$/);
   });
 
-  test('the administrator reaches all twelve modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
+  test('the administrator reaches all thirteen modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
     await openAsAdmin(page, '/dashboard');
     const hrefs = await reachableDestinations(page);
-    expect(hrefs).toHaveLength(12);
+    expect(hrefs).toHaveLength(13);
     expect([...hrefs].sort()).toEqual(
-      ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'].sort(),
+      ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios', '/configuracion'].sort(),
     );
     expect(hrefs[0]).toBe('/dashboard');
   });
