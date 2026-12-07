@@ -39,7 +39,7 @@ test.describe('kitchen board', () => {
     await openBoard(page);
     await expect(page.getByTestId('ticket')).toHaveCount(2);
     await expect(page.getByTestId('ticket').first()).toHaveAttribute('data-age', 'normal');
-    await expect(page.getByTestId('ticket').nth(1)).toHaveAttribute('data-age', 'critical');
+    await expect(page.getByTestId('ticket').nth(1)).toHaveAttribute('data-age', 'done');
     await expect(page.getByTestId('ticket-note')).toContainText('SIN CEBOLLA');
     await expect(page.getByTestId('item-alert')).toContainText('Laura Gómez');
     await expect(page.locator('main')).not.toContainText('$');
@@ -47,12 +47,12 @@ test.describe('kitchen board', () => {
     await snap(page, testInfo, 'kitchen-board');
   });
 
-  test('INICIAR sends the transition and the dish moves to "En preparación"', async ({ page }) => {
+  test('Iniciar sends the transition and the dish moves to "En preparación"', async ({ page }) => {
     const { patches } = await openBoard(page);
     await page.getByTestId('advance').click();
     await expect(page.getByTestId('ticket-item').first()).toHaveAttribute('data-status', 'IN_PREPARATION');
     expect(patches).toEqual([{ from: 'PENDING', to: 'IN_PREPARATION' }]);
-    await expect(page.getByTestId('advance')).toContainText('LISTO');
+    await expect(page.getByTestId('advance')).toContainText('Listo');
   });
 
   test('the READY filter shows only the ready dishes', async ({ page }) => {
@@ -65,5 +65,58 @@ test.describe('kitchen board', () => {
   test('touch targets are large enough', async ({ page }) => {
     await openBoard(page);
     await expectTouchTargets(page, 'kitchen board');
+  });
+
+  test('a dish moves between filters after the server confirms, and the counters follow without changing tab', async ({ page }) => {
+    await openBoard(page);
+    const count = (f: string) => page.getByTestId(`count-${f}`);
+    await expect(count('PENDING')).toHaveText('1');
+    await page.getByTestId('filter-PENDING').click();
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1);
+    await page.getByTestId('advance').click();
+    // It leaves "Pendientes" by itself and the counters move: no manual tab change needed.
+    await expect(page.getByTestId('ticket-item')).toHaveCount(0);
+    await expect(count('PENDING')).toHaveText('0');
+    await expect(count('IN_PREPARATION')).toHaveText('1');
+    await page.getByTestId('filter-IN_PREPARATION').click();
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1);
+    await page.getByTestId('advance').click();
+    await expect(page.getByTestId('count-IN_PREPARATION')).toHaveText('0');
+    await expect(page.getByTestId('count-READY')).toHaveText('2');
+    await page.getByTestId('filter-READY').click();
+    await expect(page.getByTestId('ticket-item')).toHaveCount(2);
+    await expect(page.getByTestId('advance')).toHaveCount(0); // READY is a final state
+  });
+
+  test('a double click sends a single request', async ({ page }) => {
+    const { patches } = await openBoard(page);
+    await page.getByTestId('advance').dblclick();
+    await expect(page.getByTestId('ticket-item').first()).toHaveAttribute('data-status', 'IN_PREPARATION');
+    expect(patches).toHaveLength(1);
+  });
+
+  test('a failed request leaves the visual state untouched and shows the error', async ({ page }) => {
+    await openBoard(page);
+    await page.route('**/api/v1/items/21/status', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ status: 500, detail: 'Error del servidor' }) }),
+    );
+    await page.getByTestId('advance').click();
+    await expect(page.getByTestId('kitchen-error')).toBeVisible();
+    await expect(page.getByTestId('ticket-item').first()).toHaveAttribute('data-status', 'PENDING');
+    await expect(page.getByTestId('count-PENDING')).toHaveText('1');
+    await expect(page.getByTestId('advance')).toBeEnabled(); // can be retried
+  });
+
+  test('the timer of a READY dish is frozen while the pending one keeps counting', async ({ page }) => {
+    await openBoard(page);
+    const timers = page.getByTestId('item-timer');
+    const ready = page.getByTestId('ticket-item').filter({ hasText: 'listo' }).getByTestId('item-timer');
+    const pending = page.getByTestId('ticket-item').first().getByTestId('item-timer');
+    const readyBefore = await ready.textContent();
+    const pendingBefore = await pending.textContent();
+    await page.waitForTimeout(2500);
+    expect(await ready.textContent()).toBe(readyBefore);
+    expect(await pending.textContent()).not.toBe(pendingBefore);
+    await expect(timers).toHaveCount(2);
   });
 });

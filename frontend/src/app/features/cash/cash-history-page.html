@@ -89,11 +89,5 @@
       </li>
     }
   </ul>
-  @if (totalPages() > 1) {
-    <nav class="pager" aria-label="Páginas del historial">
-      <button type="button" class="btn small" data-testid="ch-prev" [disabled]="loading() || page() === 0" (click)="load(page() - 1)">Anterior</button>
-      <span class="muted" data-testid="ch-page">Página {{ page() + 1 }} de {{ totalPages() }}</span>
-      <button type="button" class="btn small" data-testid="ch-next" [disabled]="loading() || page() + 1 >= totalPages()" (click)="load(page() + 1)">Siguiente</button>
-    </nav>
-  }
+  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="load($event)" (sizeChange)="setSize($event)" />
 }

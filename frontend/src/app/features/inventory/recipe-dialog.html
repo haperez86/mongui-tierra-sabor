@@ -18,7 +18,7 @@
               }
             </select>
           </div>
-          <div class="field">
+          <div class="field short">
             <label [for]="'rl-qty-' + l.key">Cantidad por porción</label>
             <div class="quantity-row">
               <input [id]="'rl-qty-' + l.key" inputmode="decimal" autocomplete="off" data-testid="recipe-quantity" [value]="l.quantity" (input)="setQuantity(l.key, $any($event.target).value)" />

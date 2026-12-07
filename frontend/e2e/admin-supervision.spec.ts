@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, expectTouchTargets, isDesktop, mockApi, signInAs, snap, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, expectTouchTargets, isDesktop, mockApi, reachableDestinations, signInAs, snap, test } from './fixtures';
 import { Role } from '../src/app/core/auth/role';
 
 async function openAsAdmin(page: Page, path: string): Promise<void> {
@@ -65,9 +65,9 @@ test.describe('admin: supervise accounts and orders (Phase 7A)', () => {
   });
 });
 
-test.describe('admin: Dashboard accesses and menu (Phase 7A closing)', () => {
-  test('the Dashboard shows the two operational accesses, visible and working at every size', async ({ page }, testInfo) => {
-    await openAsAdmin(page, '/inicio');
+test.describe('admin: Dashboard accesses and menu', () => {
+  test('the Dashboard shows the operational accesses, visible and working at every size', async ({ page }, testInfo) => {
+    await openAsAdmin(page, '/dashboard');
     await expect(page.getByTestId('home-operations')).toBeVisible();
     await expect(page.getByTestId('home-op-mesas')).toBeVisible();
     await expect(page.getByTestId('home-op-cocina')).toBeVisible();
@@ -76,27 +76,21 @@ test.describe('admin: Dashboard accesses and menu (Phase 7A closing)', () => {
     await snap(page, testInfo, 'admin-dashboard');
     await page.getByTestId('home-op-mesas').click();
     await expect(page).toHaveURL(/\/mesas$/);
-    await page.goto('/inicio');
+    await page.goto('/dashboard');
     await page.getByTestId('home-op-cocina').click();
     await expect(page).toHaveURL(/\/cocina$/);
   });
 
-  test('the administrator menu has the Dashboard label and neither Mesas nor Cocina', async ({ page }) => {
-    await openAsAdmin(page, '/inicio');
-    const links = page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link');
-    await expect(links.first()).toBeVisible();
-    const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-    expect(hrefs).toEqual(['/inicio', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/inventario', '/informes', '/usuarios']);
-    await expect(links.first()).toContainText('Dashboard');
+  test('the administrator reaches all twelve modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
+    await openAsAdmin(page, '/dashboard');
+    const hrefs = await reachableDestinations(page);
+    expect(hrefs).toHaveLength(12);
+    expect([...hrefs].sort()).toEqual(
+      ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'].sort(),
+    );
+    expect(hrefs[0]).toBe('/dashboard');
   });
 
-  test('the last section is reachable on small screens (the bar scrolls sideways)', async ({ page }) => {
-    await openAsAdmin(page, '/inicio');
-    const last = page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link').last();
-    await last.scrollIntoViewIfNeeded();
-    await last.click();
-    await expect(page).toHaveURL(/\/usuarios$/);
-  });
 
   for (const [role, path] of [
     ['WAITER', '/cocina'],

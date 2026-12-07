@@ -26,11 +26,11 @@
     <form (submit)="submit(); $event.preventDefault()" novalidate>
       @if (mode() === 'pin') {
         <div class="pair">
-          <div class="field">
+          <div class="field short">
             <label for="id-number">Número de mesa</label>
             <input id="id-number" type="text" inputmode="numeric" autocomplete="off" data-testid="identify-number" [value]="number()" (input)="number.set($any($event.target).value)" />
           </div>
-          <div class="field">
+          <div class="field short">
             <label for="id-pin">PIN (4 dígitos)</label>
             <input id="id-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" data-testid="identify-pin" [value]="pin()" (input)="pin.set($any($event.target).value)" />
           </div>

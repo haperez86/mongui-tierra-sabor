@@ -224,7 +224,7 @@ test.describe('/mesas by profile', () => {
   });
 
   test('KITCHEN and a signed-out visit cannot reach the page', async ({ page }) => {
-    await open(page, 'KITCHEN', '/menu', 'product-row');
+    await open(page, 'KITCHEN', '/cocina', 'ticket');
     await page.goto('/mesas');
     await expect(page).not.toHaveURL(/\/mesas/);
   });

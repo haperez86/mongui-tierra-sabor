@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { ACCOUNT_STATUS_LABELS, Account, formatCop } from './accounts.model';
@@ -8,7 +10,7 @@ import { AccountsService } from './accounts.service';
 /** "Cuentas" (E5): the accounts of the signed-in waiter that are not closed; for the administrator, all of them (Phase 7). */
 @Component({
   selector: 'app-accounts-page',
-  imports: [RouterLink],
+  imports: [RouterLink, Pager],
   templateUrl: './accounts-page.html',
   styleUrl: './accounts-page.scss',
 })
@@ -17,6 +19,7 @@ export class AccountsPage implements OnInit {
   readonly #auth = inject(AuthService);
 
   protected readonly items = signal<readonly Account[]>([]);
+  protected readonly paging = createPaging(() => this.items());
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   /** The administrator supervises every account (read-only); the waiter sees the own ones. */

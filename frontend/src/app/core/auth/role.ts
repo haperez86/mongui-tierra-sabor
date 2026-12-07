@@ -7,12 +7,12 @@ export const ROLE_LABELS: Record<Role, string> = {
   KITCHEN: 'Cocina',
 };
 
-/** Landing screen of every role. Phase 1 has one placeholder home; later phases may point roles elsewhere. */
+/** Landing screen of every role: only the administrator has a dashboard; the others land on their operational module. */
 export const HOME_PATHS: Record<Role, string> = {
-  ADMIN: '/inicio',
-  CASHIER: '/inicio',
-  WAITER: '/inicio',
-  KITCHEN: '/inicio',
+  ADMIN: '/dashboard',
+  CASHIER: '/cobros',
+  WAITER: '/mesas',
+  KITCHEN: '/cocina',
 };
 
 export function homePathFor(role: Role | null): string {

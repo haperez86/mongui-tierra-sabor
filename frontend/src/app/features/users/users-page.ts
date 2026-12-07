@@ -5,6 +5,8 @@ import { ROLE_LABELS } from '../../core/auth/role';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { PasswordDialog } from './password-dialog';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { UserForm } from './user-form';
 import { User } from './user.model';
 import { USERS_URL, UserService } from './user.service';
@@ -14,7 +16,7 @@ export const SELF_DEACTIVATE_HINT = 'No puedes desactivar tu propio usuario.';
 /** Users (Administrator only): list, new user, activate or deactivate, reset password. Table on desktop, cards on small screens. */
 @Component({
   selector: 'app-users-page',
-  imports: [UserForm, PasswordDialog],
+  imports: [UserForm, PasswordDialog, Pager],
   templateUrl: './users-page.html',
   styleUrl: './users-page.scss',
 })
@@ -25,6 +27,7 @@ export class UsersPage {
 
   protected readonly users = httpResource<User[]>(() => USERS_URL);
   protected readonly rows = computed(() => (this.users.hasValue() ? this.users.value() : []));
+  protected readonly paging = createPaging(() => this.rows());
   protected readonly roleLabels = ROLE_LABELS;
   protected readonly selfHint = SELF_DEACTIVATE_HINT;
   /** Id of the signed-in user, to mark "(tú)" and block self-deactivation. */

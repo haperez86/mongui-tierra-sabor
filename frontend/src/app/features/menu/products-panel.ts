@@ -3,6 +3,8 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { Article, ProductLink } from '../inventory/inventory.model';
 import { AVAILABILITY_URL, PRODUCT_MODES_URL } from '../inventory/inventory.service';
 import { RecipeDialog } from '../inventory/recipe-dialog';
@@ -32,7 +34,7 @@ export function normalize(value: string): string {
  */
 @Component({
   selector: 'app-products-panel',
-  imports: [ProductForm, CopCurrencyPipe, RecipeDialog],
+  imports: [ProductForm, CopCurrencyPipe, RecipeDialog, Pager],
   templateUrl: './products-panel.html',
   styleUrl: './menu-panels.scss',
 })
@@ -99,6 +101,7 @@ export class ProductsPanel {
       return !term || normalize(`${p.name} ${p.description ?? ''} ${p.categoryName}`).includes(term);
     });
   });
+  protected readonly paging = createPaging(() => this.rows(), () => [this.search(), this.categoryFilter(), this.statusFilter()]);
 
   /** On the menu: the product is active and so is its category. */
   protected isListed(p: Product): boolean {

@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { Role, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, signInAs, snap, test } from './fixtures';
+import { Role, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, reachableDestinations, signInAs, snap, test } from './fixtures';
 
 async function openAs(page: Page, role: Role, path = '/caja', cashOpen = false) {
   const cash = await mockApi(page, role, { cashOpen });
@@ -234,9 +234,10 @@ test.describe('cash register and payments across roles', () => {
   }
 
   test('ADMIN sees "Caja" and "Arqueo de caja" in the menu', async ({ page }) => {
-    await openAs(page, 'ADMIN', '/inicio');
-    await expect(page.getByRole('link', { name: 'Caja', exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Arqueo de caja', exact: true }).first()).toBeVisible();
+    await openAs(page, 'ADMIN', '/dashboard');
+    const destinations = await reachableDestinations(page);
+    expect(destinations).toContain('/caja');
+    expect(destinations).toContain('/arqueo');
   });
 });
 
@@ -279,12 +280,12 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
 
   test('paginates and rejects an inverted range without calling the server', async ({ page }) => {
     await openAs(page, 'ADMIN', '/arqueo/historial');
-    await expect(page.getByTestId('ch-page')).toContainText('Página 1 de 2');
-    await expect(page.getByTestId('ch-prev')).toBeDisabled();
-    await page.getByTestId('ch-next').click();
+    await expect(page.getByTestId('pager-range')).toContainText('Mostrando 1–20 de 25');
+    await expect(page.getByTestId('pager-prev')).toBeDisabled();
+    await page.getByTestId('pager-next').click();
     await expect(page.getByTestId('ch-row')).toHaveCount(5);
-    await expect(page.getByTestId('ch-page')).toContainText('Página 2 de 2');
-    await expect(page.getByTestId('ch-next')).toBeDisabled();
+    await expect(page.getByTestId('pager-range')).toContainText('Mostrando 21–25 de 25');
+    await expect(page.getByTestId('pager-next')).toBeDisabled();
     await page.getByTestId('ch-from').fill('2026-12-10');
     await page.getByTestId('ch-to').fill('2026-12-01');
     await page.getByTestId('ch-apply').click();

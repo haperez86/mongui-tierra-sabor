@@ -1,12 +1,13 @@
-import { Role } from '../auth/role';
-import { NAV_ITEMS, navItemsFor, navLabel } from './nav-items';
+import { Role, homePathFor } from '../auth/role';
+import { ICON_PATHS } from '../../shared/icons/icon';
+import { BOTTOM_BAR_SLOTS, NAV_ITEMS, bottomBarFor, isNavActive, navItemsFor, navLabel } from './nav-items';
 
 describe('navigation items', () => {
   it.each<[Role, string[]]>([
-    ['ADMIN', ['inicio', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'inventario', 'informes', 'usuarios']],
-    ['CASHIER', ['inicio', 'menu', 'mesas', 'cobros']],
-    ['WAITER', ['inicio', 'menu', 'mesas', 'cuentas', 'listos']],
-    ['KITCHEN', ['inicio', 'menu', 'cocina']],
+    ['ADMIN', ['dashboard', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']],
+    ['CASHIER', ['cobros', 'mesas']],
+    ['WAITER', ['mesas', 'cuentas', 'listos']],
+    ['KITCHEN', ['cocina']],
   ])('%s sees %j', (role, paths) => {
     expect(navItemsFor(role).map((i) => i.path)).toEqual(paths);
   });
@@ -16,22 +17,62 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['inicio', 'menu', 'mesas', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'cocina', 'inventario', 'informes', 'usuarios']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']);
   });
 
-  it('the administrator has no Mesas or Cocina in the menu (they are Dashboard accesses), and the others keep them', () => {
-    expect(navItemsFor('ADMIN').map((i) => i.path)).not.toContain('mesas');
-    expect(navItemsFor('ADMIN').map((i) => i.path)).not.toContain('cocina');
+  it('the administrator keeps Mesas and Cocina in the menu; the kitchen only has its board (no Menú, no Dashboard)', () => {
+    expect(navItemsFor('ADMIN').map((i) => i.path)).toEqual(expect.arrayContaining(['mesas', 'cocina']));
+    expect(navItemsFor('KITCHEN').map((i) => i.path)).toEqual(['cocina']);
     expect(navItemsFor('CASHIER').map((i) => i.path)).toContain('mesas');
     expect(navItemsFor('WAITER').map((i) => i.path)).toContain('mesas');
-    expect(navItemsFor('KITCHEN').map((i) => i.path)).toContain('cocina');
   });
 
-  it('the first entry reads "Dashboard" for the administrator only', () => {
-    const home = NAV_ITEMS[0];
-    expect(navLabel(home, 'ADMIN')).toBe('Dashboard');
+  it('every module of a role has its own icon (no repeated icon among different modules)', () => {
+    for (const role of ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] as const) {
+      const icons = navItemsFor(role).map((i) => i.icon);
+      expect(new Set(icons).size, role).toBe(icons.length);
+    }
+    expect(NAV_ITEMS.filter((i) => i.roles.includes('ADMIN')).map((i) => i.icon)).toHaveLength(12);
+  });
+
+  it('every icon used by the menu has drawn paths', () => {
+    for (const item of NAV_ITEMS) {
+      expect(ICON_PATHS[item.icon].length, item.icon).toBeGreaterThan(0);
+    }
+  });
+
+  it('a phone bar holds at most five slots and nothing is lost: bar + "Más" is the whole menu of the role', () => {
+    for (const role of ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] as const) {
+      const items = navItemsFor(role);
+      const { bar, more } = bottomBarFor(items, role);
+      expect(bar.length + (more.length ? 1 : 0), role).toBeLessThanOrEqual(BOTTOM_BAR_SLOTS);
+      expect([...bar, ...more].map((i) => i.path).sort(), role).toEqual(items.map((i) => i.path).sort());
+    }
+    const admin = bottomBarFor(navItemsFor('ADMIN'), 'ADMIN');
+    expect(admin.bar.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'caja']);
+    expect(admin.more.map((i) => i.path)).toEqual(['arqueo', 'arqueo/historial', 'menu', 'mesas', 'cocina', 'inventario', 'informes', 'usuarios']);
+    expect(bottomBarFor(navItemsFor('WAITER'), 'WAITER').more).toEqual([]);
+  });
+
+  it('isNavActive: prefix for sections, exact for Arqueo so Historial does not light it', () => {
+    const arqueo = { path: 'arqueo', exact: true };
+    expect(isNavActive(arqueo, '/arqueo')).toBe(true);
+    expect(isNavActive(arqueo, '/arqueo/historial')).toBe(false);
+    expect(isNavActive({ path: 'cuentas' }, '/cuentas/12?x=1')).toBe(true);
+    expect(isNavActive({ path: 'cuentas' }, '/cuentas-viejas')).toBe(false);
+  });
+
+  it('only the administrator has a Dashboard entry; no role has a generic "Inicio"', () => {
+    expect(navItemsFor('ADMIN')[0].path).toBe('dashboard');
     for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
-      expect(navLabel(home, role)).toBe('Inicio');
+      expect(navItemsFor(role).map((i) => i.path)).not.toContain('dashboard');
+    }
+    expect(NAV_ITEMS.map((i) => i.label)).not.toContain('Inicio');
+  });
+
+  it('each role starts on its own first module: the first menu entry is its landing page', () => {
+    for (const role of ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] as const) {
+      expect('/' + navItemsFor(role)[0].path, role).toBe(homePathFor(role));
     }
   });
 
@@ -47,7 +88,7 @@ describe('navigation items', () => {
   it('uses the per-role label when there is one, the default otherwise', () => {
     const item = { ...NAV_ITEMS[0], labelByRole: { WAITER: 'Mis mesas' } } as const;
     expect(navLabel(item, 'WAITER')).toBe('Mis mesas');
-    expect(navLabel(item, 'ADMIN')).toBe('Inicio');
-    expect(navLabel(item, null)).toBe('Inicio');
+    expect(navLabel(item, 'ADMIN')).toBe('Dashboard');
+    expect(navLabel(item, null)).toBe('Dashboard');
   });
 });

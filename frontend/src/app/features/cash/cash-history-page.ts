@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Pager } from '../../shared/pager/pager';
 import { problemMessage } from '../../core/http/problem';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { today } from '../orders/orders-page';
@@ -19,7 +20,7 @@ export function daysBefore(iso: string, n: number): string {
 /** "Historial de caja" (admin): closed sessions by day range, with who opened/closed, figures and the movements of each one. */
 @Component({
   selector: 'app-cash-history-page',
-  imports: [RouterLink, CopCurrencyPipe],
+  imports: [RouterLink, CopCurrencyPipe, Pager],
   templateUrl: './cash-history-page.html',
   styleUrl: './cash-history-page.scss',
 })
@@ -33,6 +34,7 @@ export class CashHistoryPage implements OnInit {
   protected readonly formError = signal('');
   protected readonly rows = signal<readonly CashHistoryRow[]>([]);
   protected readonly page = signal(0);
+  protected readonly size = signal(HISTORY_PAGE_SIZE);
   protected readonly totalPages = signal(0);
   protected readonly total = signal(0);
   protected readonly openId = signal<number | null>(null);
@@ -51,6 +53,11 @@ export class CashHistoryPage implements OnInit {
     this[target].set((event.target as HTMLInputElement).value);
   }
 
+  protected setSize(size: number): void {
+    this.size.set(size);
+    void this.load(0);
+  }
+
   protected async load(page = 0): Promise<void> {
     this.formError.set('');
     if (this.from() && this.to() && this.from() > this.to()) {
@@ -60,7 +67,7 @@ export class CashHistoryPage implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      const result = await this.#service.history({ from: this.from(), to: this.to(), page, size: HISTORY_PAGE_SIZE });
+      const result = await this.#service.history({ from: this.from(), to: this.to(), page, size: this.size() });
       this.rows.set(result.sessions);
       this.page.set(result.page);
       this.totalPages.set(result.totalPages);

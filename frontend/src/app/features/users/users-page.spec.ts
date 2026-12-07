@@ -278,11 +278,11 @@ describe('/usuarios route', () => {
     }
   });
 
-  it.each<Role>(['CASHIER', 'WAITER', 'KITCHEN'])('%s is redirected from /usuarios to /inicio', async (role) => {
+  it.each<[Role, string]>([['CASHIER', '/cobros'], ['WAITER', '/mesas'], ['KITCHEN', '/cocina']])('%s is redirected from /usuarios to %s', async (role, home) => {
     storeTestSession(role);
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/usuarios');
 
-    expect(TestBed.inject(Router).url).toBe('/inicio');
+    expect(TestBed.inject(Router).url).toBe(home);
   });
 });

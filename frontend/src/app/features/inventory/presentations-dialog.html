@@ -35,7 +35,7 @@
         <label for="pr-name">Nombre *</label>
         <input id="pr-name" autocomplete="off" data-testid="presentation-name-input" [maxLength]="maxName" [value]="name()" (input)="name.set($any($event.target).value)" />
       </div>
-      <div class="field">
+      <div class="field short">
         <label for="pr-quantity">Contenido *</label>
         <div class="quantity-row">
           <input id="pr-quantity" inputmode="decimal" autocomplete="off" data-testid="presentation-quantity" [value]="quantity()" (input)="quantity.set($any($event.target).value)" />

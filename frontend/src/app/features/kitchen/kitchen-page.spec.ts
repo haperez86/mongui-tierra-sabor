@@ -17,6 +17,7 @@ describe('KitchenPage', () => {
   const tickets = signal<readonly KitchenTicket[]>([]);
   const connection = signal<Connection>('online');
   const offset = signal(0);
+  const loadError = signal(false);
   const change = vi.fn();
   const refresh = vi.fn();
   const start = vi.fn();
@@ -25,7 +26,7 @@ describe('KitchenPage', () => {
 
   async function create(): Promise<void> {
     TestBed.configureTestingModule({
-      providers: [{ provide: KitchenService, useValue: { tickets, connection, serverOffsetMs: offset, change, refresh, start, stop } }],
+      providers: [{ provide: KitchenService, useValue: { tickets, connection, loadError, serverOffsetMs: offset, change, refresh, start, stop } }],
     });
     const fixture = TestBed.createComponent(KitchenPage);
     root = fixture.nativeElement;
@@ -42,6 +43,7 @@ describe('KitchenPage', () => {
     tickets.set([]);
     connection.set('online');
     offset.set(0);
+    loadError.set(false);
     vi.clearAllMocks();
     change.mockResolvedValue(undefined);
     refresh.mockResolvedValue(undefined);
@@ -90,7 +92,7 @@ describe('KitchenPage', () => {
     expect(root.textContent).not.toMatch(/\$|precio/i);
   });
 
-  it('offers INICIAR on a pending dish, LISTO on one in preparation, and nothing on a READY one', async () => {
+  it('offers Iniciar on a pending dish, Listo on one in preparation, and nothing on a READY one', async () => {
     tickets.set([
       ticket(1, 2, [
         { id: 1, product: 'A', quantity: 1, note: null, status: 'PENDING', readyAt: null },
@@ -99,7 +101,7 @@ describe('KitchenPage', () => {
       ]),
     ]);
     await create();
-    expect($$('[data-testid="advance"]').map((b) => b.textContent?.trim())).toEqual(['INICIAR', 'LISTO']);
+    expect($$('[data-testid="advance"]').map((b) => b.textContent?.trim())).toEqual(['Iniciar', 'Listo']);
     $$('[data-testid="advance"]')[0].click();
     expect(change).toHaveBeenCalledWith(1, 'PENDING', 'IN_PREPARATION');
     $$('[data-testid="advance"]')[1].click();
@@ -127,5 +129,86 @@ describe('KitchenPage', () => {
     $('[data-testid="advance"]')?.click();
     await vi.waitFor(() => expect($('[data-testid="kitchen-error"]')).not.toBeNull());
     expect(refresh).toHaveBeenCalled();
+  });
+
+  const item = (id: number, status: 'PENDING' | 'IN_PREPARATION' | 'READY', readyAt: string | null = null) =>
+    ({ id, product: `Plato ${id}`, quantity: 1, note: null, status, readyAt }) as const;
+
+  it('a READY dish shows its time frozen at readyAt and never grows; the others keep counting', async () => {
+    tickets.set([ticket(1, 10, [item(1, 'PENDING'), item(2, 'READY', at(4))])]); // sent 10 min ago, ready 6 min after the send
+    await create();
+    const timers = () => $$('[data-testid="item-timer"]').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
+    expect(timers()).toEqual(['⏱ 10:00', '⏱ 06:00 · listo']);
+    vi.advanceTimersByTime(65_000);
+    TestBed.tick();
+    expect(timers()).toEqual(['⏱ 11:05', '⏱ 06:00 · listo']); // pending +65 s, ready still 06:00
+  });
+
+  it('the command clock stops when every dish is ready (at the last one) and the ticket turns "done"', async () => {
+    tickets.set([ticket(1, 20, [item(1, 'READY', at(12)), item(2, 'READY', at(9))])]);
+    await create();
+    expect($('[data-testid="ticket-timer"]')?.textContent).toContain('11:00'); // 20 − 9 min
+    expect($('[data-testid="ticket"]')?.dataset['age']).toBe('done');
+    vi.advanceTimersByTime(120_000);
+    TestBed.tick();
+    expect($('[data-testid="ticket-timer"]')?.textContent).toContain('11:00');
+    expect($('[data-testid="ticket"]')?.dataset['age']).toBe('done');
+  });
+
+  it('while a command still has an unfinished dish its clock runs and keeps its age color', async () => {
+    tickets.set([ticket(1, 12, [item(1, 'READY', at(5)), item(2, 'IN_PREPARATION')])]);
+    await create();
+    expect($('[data-testid="ticket"]')?.dataset['age']).toBe('warn');
+    expect($('[data-testid="ticket-timer"]')?.textContent).toContain('12:00');
+  });
+
+  it('shows how many dishes each filter holds and updates them with the board', async () => {
+    tickets.set([ticket(1, 2, [item(1, 'PENDING'), item(2, 'PENDING'), item(3, 'IN_PREPARATION'), item(4, 'READY', at(1))])]);
+    await create();
+    const counts = () => ['ALL', 'PENDING', 'IN_PREPARATION', 'READY'].map((f) => $(`[data-testid="count-${f}"]`)?.textContent?.trim());
+    expect(counts()).toEqual(['4', '2', '1', '1']);
+    tickets.set([ticket(1, 2, [item(1, 'IN_PREPARATION'), item(2, 'PENDING'), item(3, 'IN_PREPARATION'), item(4, 'READY', at(1))])]);
+    TestBed.tick();
+    expect(counts()).toEqual(['4', '1', '2', '1']);
+  });
+
+  it('a double tap sends one change, and the button waits while it is in flight', async () => {
+    let finish: () => void = () => undefined;
+    change.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    tickets.set([ticket(1, 2, [item(1, 'PENDING')])]);
+    await create();
+    const button = $('[data-testid="advance"]') as HTMLButtonElement;
+    button.click();
+    button.click();
+    TestBed.tick();
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(($('[data-testid="advance"]') as HTMLButtonElement).disabled).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(($('[data-testid="advance"]') as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('a rejected change leaves the dish as it was (nothing is simulated locally)', async () => {
+    change.mockRejectedValue(new Error('boom'));
+    tickets.set([ticket(1, 2, [item(1, 'PENDING')])]);
+    await create();
+    $('[data-testid="advance"]')?.click();
+    await vi.waitFor(() => expect($('[data-testid="kitchen-error"]')).not.toBeNull());
+    expect($('[data-testid="ticket-item"]')?.dataset['status']).toBe('PENDING');
+  });
+
+  it('a failed board load says so and offers Reintentar', async () => {
+    loadError.set(true);
+    await create();
+    expect($('[data-testid="kitchen-load-error"]')).not.toBeNull();
+    refresh.mockClear();
+    $('[data-testid="kitchen-retry"]')?.click();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebuilds the board from the server every 30 s while the tab is visible', async () => {
+    await create();
+    refresh.mockClear();
+    vi.advanceTimersByTime(30_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

@@ -973,3 +973,30 @@ export async function snap(page: Page, testInfo: TestInfo, name: string, fullPag
 
 export const test = base;
 export { expect };
+
+/** Where each role lands after signing in (only the administrator has a dashboard). */
+export const HOME_BY_ROLE = { ADMIN: '/dashboard', CASHIER: '/cobros', WAITER: '/mesas', KITCHEN: '/cocina' } as const;
+
+/**
+ * Every destination the role can reach from the shell at the current size, in menu order: the sidebar from 1024 px; below
+ * it the bottom bar plus, when the role has a "Más" panel, the entries inside it (the panel is closed again).
+ */
+export async function reachableDestinations(page: Page): Promise<string[]> {
+  if (isDesktop(page)) {
+    const links = page.getByTestId('nav-link');
+    await expect(links.first()).toBeVisible();
+    return (await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
+  }
+  const bar = page.getByTestId('bottom-nav-link');
+  await expect(bar.first()).toBeVisible();
+  const hrefs = (await bar.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
+  const more = page.getByTestId('bottom-more');
+  if (await more.count()) {
+    await more.click();
+    await expect(page.getByTestId('more-sheet')).toBeVisible();
+    hrefs.push(...(((await page.getByTestId('more-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[])));
+    await page.getByTestId('more-close').click();
+    await expect(page.getByTestId('more-sheet')).toBeHidden();
+  }
+  return hrefs;
+}

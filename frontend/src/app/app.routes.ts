@@ -16,16 +16,18 @@ export const routes: Routes = [
     canActivateChild: [roleGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: homeRedirect },
+      // Old bookmarks of the generic home land on the role's own start.
+      { path: 'inicio', pathMatch: 'full', redirectTo: homeRedirect },
       {
-        path: 'inicio',
-        title: 'Inicio · Monguí',
-        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
-        loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
+        path: 'dashboard',
+        title: 'Dashboard · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/home/dashboard/admin-dashboard').then((m) => m.AdminDashboard),
       },
       {
         path: 'menu',
         title: 'Menú · Monguí',
-        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
       },
       {

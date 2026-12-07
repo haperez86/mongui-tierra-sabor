@@ -23,7 +23,7 @@
           <option value="OUT" [selected]="movementType() === 'OUT'">Egreso</option>
         </select>
       </div>
-      <div class="field">
+      <div class="field short">
         <label for="mv-amount">Valor (COP)</label>
         <input
           id="mv-amount"
@@ -87,7 +87,7 @@
     <h2 id="open-title" class="section-title">Abrir caja</h2>
     <p class="muted" data-testid="closed-notice">La caja está cerrada. Ábrela con la base inicial en efectivo para que el cajero pueda cobrar.</p>
     <form novalidate (submit)="open(); $event.preventDefault()">
-      <div class="field">
+      <div class="field short">
         <label for="opening-amount">Base inicial (COP)</label>
         <input
           id="opening-amount"

@@ -129,4 +129,41 @@ describe('KitchenService', () => {
     expect(service.tickets()).toEqual([]);
     expect(service.connection()).toBe('offline');
   });
+
+  it('READY keeps the dish and stamps readyAt with the server clock when the server confirms', async () => {
+    await begin();
+    const done = service.change(21, 'PENDING', 'IN_PREPARATION');
+    http.expectOne((r) => r.method === 'PATCH').flush({ id: 21, status: 'IN_PREPARATION' });
+    await done;
+    expect(item(21).readyAt).toBeNull();
+    const ready = service.change(21, 'IN_PREPARATION', 'READY');
+    http.expectOne((r) => r.method === 'PATCH').flush({ id: 21, status: 'READY' });
+    await ready;
+    expect(item(21).status).toBe('READY');
+    expect(Number.isNaN(Date.parse(item(21).readyAt ?? ''))).toBe(false);
+  });
+
+  it('a rejected change does not touch the board', async () => {
+    await begin();
+    const done = service.change(21, 'PENDING', 'IN_PREPARATION');
+    http.expectOne((r) => r.method === 'PATCH').flush({ detail: 'x' }, { status: 409, statusText: 'Conflict' });
+    await expect(done).rejects.toBeTruthy();
+    expect(item(21).status).toBe('PENDING');
+  });
+
+  it('concurrent refreshes share one request, and a failed load is reported without clearing the board', async () => {
+    await begin();
+    const a = service.refresh();
+    const b = service.refresh();
+    const reqs = http.match(KITCHEN_BOARD_URL);
+    expect(reqs).toHaveLength(1);
+    reqs[0].flush({ detail: 'x' }, { status: 500, statusText: 'Server Error' });
+    await Promise.all([a, b]);
+    expect(service.loadError()).toBe(true);
+    expect(ids()).toEqual([21, 22]); // what was on screen stays
+    const again = service.refresh();
+    http.expectOne(KITCHEN_BOARD_URL).flush(BOARD);
+    await again;
+    expect(service.loadError()).toBe(false);
+  });
 });

@@ -13,7 +13,7 @@ import { DiningTable } from '../../tables/tables.model';
 import { REFRESH } from './dashboard.model';
 import { Poller, PollerEnv } from './poller';
 
-const ENV: PollerEnv = {
+export const POLLER_ENV: PollerEnv = {
   visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   now: () => new Date(),
 };
@@ -34,13 +34,13 @@ export class DashboardService {
   readonly sales = new Poller(() => {
     const today = businessToday();
     return this.#reports.sales({ month: '', from: today, to: today });
-  }, REFRESH.sales, ENV);
+  }, REFRESH.sales, POLLER_ENV);
   /** `null` data = closed register (404 CASH_NOT_OPEN is a state, not an error). */
-  readonly cash = new Poller(() => this.#cash.current(), REFRESH.cash, ENV);
-  readonly accounts = new Poller(() => this.#accounts.list(), REFRESH.accounts, ENV);
-  readonly tables = new Poller(() => firstValueFrom(this.#http.get<DiningTable[]>(TABLES_URL)), REFRESH.tables, ENV);
-  readonly kitchen = new Poller(() => firstValueFrom(this.#http.get<KitchenBoard>(KITCHEN_BOARD_URL)), REFRESH.kitchen, ENV);
-  readonly stock = new Poller(() => firstValueFrom(this.#http.get<StockAlert[]>(ALERTS_URL)), REFRESH.stock, ENV);
+  readonly cash = new Poller(() => this.#cash.current(), REFRESH.cash, POLLER_ENV);
+  readonly accounts = new Poller(() => this.#accounts.list(), REFRESH.accounts, POLLER_ENV);
+  readonly tables = new Poller(() => firstValueFrom(this.#http.get<DiningTable[]>(TABLES_URL)), REFRESH.tables, POLLER_ENV);
+  readonly kitchen = new Poller(() => firstValueFrom(this.#http.get<KitchenBoard>(KITCHEN_BOARD_URL)), REFRESH.kitchen, POLLER_ENV);
+  readonly stock = new Poller(() => firstValueFrom(this.#http.get<StockAlert[]>(ALERTS_URL)), REFRESH.stock, POLLER_ENV);
 
   readonly #pollers = [this.sales, this.cash, this.accounts, this.tables, this.kitchen, this.stock];
   readonly #onVisibility = () => this.#pollers.forEach((p) => p.visibilityChanged());

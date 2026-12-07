@@ -6,7 +6,7 @@ describe('routes', () => {
 
   it('every route title ends with "· Monguí"', () => {
     expect(routes.find((r) => r.path === 'login')?.title).toBe('Iniciar sesión · Monguí');
-    expect(child('inicio')?.title).toBe('Inicio · Monguí');
+    expect(child('dashboard')?.title).toBe('Dashboard · Monguí');
     expect(child('menu')?.title).toBe('Menú · Monguí');
     expect(child('mesas')?.title).toBe('Mesas · Monguí');
     expect(child('inventario')?.title).toBe('Inventario · Monguí');
@@ -14,10 +14,12 @@ describe('routes', () => {
     expect(child('usuarios')?.title).toBe('Usuarios · Monguí');
   });
 
-  it('/usuarios is restricted to ADMIN and /inicio is open to every role', () => {
+  it('only the administrator has /dashboard; /menu is not for the kitchen, which only has /cocina', () => {
     expect(child('usuarios')?.data?.['roles']).toEqual(['ADMIN']);
-    expect(child('inicio')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
-    expect(child('menu')?.data?.['roles']).toEqual(['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN']);
+    expect(child('dashboard')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('inicio')?.redirectTo).toBeDefined(); // old bookmarks go to the role's own start
+    expect(child('menu')?.data?.['roles']).toEqual(['ADMIN']); // the operational carta lives in the order flow, not here
+    expect(child('cocina')?.data?.['roles']).toEqual(['KITCHEN', 'ADMIN']);
     expect(child('mesas')?.data?.['roles']).toEqual(['ADMIN', 'WAITER', 'CASHIER']);
     expect(child('inventario')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('informes')?.data?.['roles']).toEqual(['ADMIN']);

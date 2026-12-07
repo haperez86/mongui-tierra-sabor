@@ -1,5 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { problemMessage } from '../../core/http/problem';
 import { ACCOUNT_STATUS_LABELS, AccountStatus, ITEM_STATUS_LABELS, ItemStatus, formatCop } from '../accounts/accounts.model';
 import { Order, formatWhen } from './orders.model';
@@ -16,7 +18,7 @@ export function today(now: Date = new Date()): string {
 /** "Pedidos" (admin): supervise commands and dishes by day, table and dish status. Read-only. */
 @Component({
   selector: 'app-orders-page',
-  imports: [RouterLink],
+  imports: [RouterLink, Pager],
   templateUrl: './orders-page.html',
   styleUrl: './orders-page.scss',
 })
@@ -31,6 +33,9 @@ export class OrdersPage implements OnInit {
   protected readonly error = signal('');
   protected readonly formError = signal('');
   protected readonly orders = signal<readonly Order[]>([]);
+  /** Counts each query, so a new search starts on page 1 while a reload keeps it. */
+  protected readonly queried = signal(0);
+  protected readonly paging = createPaging(() => this.orders(), () => this.queried());
   protected readonly truncated = signal(false);
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
 
@@ -84,6 +89,7 @@ export class OrdersPage implements OnInit {
     try {
       const page = await this.#service.search({ from, to, table, status: this.status() || undefined });
       this.orders.set(page.orders);
+      this.queried.update((n) => n + 1);
       this.truncated.set(page.truncated);
       this.expanded.set(new Set());
     } catch (e) {

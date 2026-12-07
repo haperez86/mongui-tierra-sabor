@@ -14,7 +14,7 @@
     <label for="od-to">Hasta</label>
     <input id="od-to" type="date" data-testid="od-to" [value]="to()" (input)="onInput('to', $event)" />
   </div>
-  <div class="field">
+  <div class="field short">
     <label for="od-table">Mesa</label>
     <input id="od-table" type="text" inputmode="numeric" data-testid="od-table" placeholder="Todas" [value]="table()" (input)="onInput('table', $event)" />
   </div>
@@ -46,7 +46,7 @@
     <p class="muted" role="status" data-testid="od-truncated">Hay más pedidos de los que se muestran. Acota el rango, la mesa o el estado.</p>
   }
   <ul class="list">
-    @for (o of orders(); track o.commandId) {
+    @for (o of paging.slice(); track o.commandId) {
       <li class="card order" data-testid="order">
         <div class="order-head">
           <b>Comanda {{ o.sequence }} · Mesa {{ o.tableNumber }}</b>
@@ -80,4 +80,5 @@
       </li>
     }
   </ul>
+  <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
 }

@@ -14,7 +14,7 @@ const DASHBOARD_PATHS = ['/reports/sales', '/cash-sessions/current', '/kitchen/b
 async function openDashboard(page: import('@playwright/test').Page, options: { cashOpen?: boolean } = {}): Promise<void> {
   await mockApi(page, 'ADMIN', options);
   await signInAs(page, 'ADMIN');
-  await page.goto('/inicio');
+  await page.goto('/dashboard');
   await expect(page.getByTestId('admin-dashboard')).toBeVisible();
   await expect(page.getByTestId('kpi-collected').getByTestId('tile-value')).toBeVisible();
   await expect(page.getByTestId('dash-kitchen').getByTestId('kitchen-pending')).toBeVisible();
@@ -57,7 +57,7 @@ test.describe('dashboard (ADMIN)', () => {
       fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }) : route.fallback(),
     );
     await signInAs(page, 'ADMIN');
-    await page.goto('/inicio');
+    await page.goto('/dashboard');
     await expect(page.getByTestId('dash-kitchen').getByTestId('card-error')).toBeVisible();
     await expect(page.getByTestId('kpi-collected').getByTestId('tile-value')).toBeVisible();
     await expect(page.getByTestId('dash-stock').getByTestId('stock-out')).toBeVisible();
@@ -80,9 +80,10 @@ test.describe('dashboard (ADMIN)', () => {
   });
 });
 
-test.describe('home of the other roles', () => {
-  for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as Role[]) {
-    test(`${role} keeps its home and never asks for the dashboard data`, async ({ page }) => {
+test.describe('landing of the other roles (only the administrator has a dashboard)', () => {
+  const LANDING = { CASHIER: '/cobros', WAITER: '/mesas', KITCHEN: '/cocina' } as const;
+  for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
+    test(`${role} lands on ${LANDING[role]}, /dashboard bounces back there and the dashboard data is never requested`, async ({ page }) => {
       const asked: string[] = [];
       page.on('request', (r) => {
         const url = r.url();
@@ -90,9 +91,10 @@ test.describe('home of the other roles', () => {
       });
       await mockApi(page, role);
       await signInAs(page, role);
-      await page.goto('/inicio');
-      await expect(page.getByTestId('home-soon')).toBeVisible();
+      await page.goto('/dashboard');
+      await expect(page).toHaveURL(new RegExp(`${LANDING[role]}$`));
       await expect(page.getByTestId('admin-dashboard')).toHaveCount(0);
+      await expect(page.getByTestId('home-soon')).toHaveCount(0);
       await page.waitForTimeout(500);
       expect(asked.filter((u) => !(role === 'KITCHEN' && u.includes('/kitchen/board')))).toEqual([]);
     });

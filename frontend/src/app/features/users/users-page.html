@@ -29,7 +29,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (u of rows(); track u.id) {
+          @for (u of paging.slice(); track u.id) {
             <tr data-testid="user-row">
               <td class="cell-name">
                 <b>{{ u.fullName }}</b>
@@ -72,6 +72,7 @@
           }
         </tbody>
       </table>
+      <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
     </div>
   }
 </section>

@@ -44,10 +44,10 @@ describe('Login', () => {
   });
 
   it.each<[Role, string]>([
-    ['ADMIN', '/inicio'],
-    ['CASHIER', '/inicio'],
-    ['WAITER', '/inicio'],
-    ['KITCHEN', '/inicio'],
+    ['ADMIN', '/dashboard'],
+    ['CASHIER', '/cobros'],
+    ['WAITER', '/mesas'],
+    ['KITCHEN', '/cocina'],
   ])('%s logs in with valid credentials and goes to %s', async (role, home) => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(Login);

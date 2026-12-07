@@ -107,16 +107,31 @@ describe('CashHistoryPage (admin)', () => {
     http.verify();
   });
 
-  it('pages through the results', async () => {
+  it('pages through the results on the server and shows "Mostrando X–Y de N"', async () => {
     await create({ ...PAGE, totalElements: 25, totalPages: 2 });
-    expect(($('[data-testid="ch-prev"]') as HTMLButtonElement).disabled).toBe(true);
-    $('[data-testid="ch-next"]')!.click();
+    expect(($('[data-testid="pager-prev"]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 1–20 de 25');
+    $('[data-testid="pager-next"]')!.click();
     const req = listRequest();
     expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('size')).toBe('20');
     req.flush({ ...PAGE, page: 1, totalElements: 25, totalPages: 2 });
     await settle();
-    expect($('[data-testid="ch-page"]')?.textContent).toContain('Página 2 de 2');
-    expect(($('[data-testid="ch-next"]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 21–25 de 25');
+    expect(($('[data-testid="pager-next"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('changing the page size asks the server for page 0 with the new size, keeping the date filters', async () => {
+    await create({ ...PAGE, totalElements: 60, totalPages: 3 });
+    const select = $('[data-testid="pager-size"]') as HTMLSelectElement;
+    select.value = '50';
+    select.dispatchEvent(new Event('change'));
+    const req = listRequest();
+    expect(req.request.params.get('page') ?? '0').toBe('0'); // page 0 is the server default
+    expect(req.request.params.get('size')).toBe('50');
+    expect(req.request.params.get('from')).toBeTruthy();
+    req.flush({ ...PAGE, size: 50, totalElements: 60, totalPages: 2 });
+    await settle();
   });
 
   it('an empty range says there are no closed sessions', async () => {

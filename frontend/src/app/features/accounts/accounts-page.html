@@ -14,7 +14,7 @@
   <p class="muted" data-testid="accounts-empty">{{ supervising() ? 'No hay cuentas abiertas ni con cierre solicitado.' : 'No tienes cuentas abiertas. Abre una desde Mesas.' }}</p>
 } @else {
   <ul class="list">
-    @for (a of items(); track a.id) {
+    @for (a of paging.slice(); track a.id) {
       <li>
         <a class="card account" data-testid="account-row" [routerLink]="['/cuentas', a.id]">
           <b>Mesa {{ a.tableNumber }}</b>
@@ -28,4 +28,5 @@
       </li>
     }
   </ul>
+  <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
 }
