@@ -1,0 +1,76 @@
+<app-dialog [title]="detail() ? 'Costo · ' + detail()!.name : 'Costo del producto'" (closed)="closed.emit()">
+  @if (failed(); as message) {
+    <p class="form-error" role="alert" data-testid="cd-error">{{ message }}</p>
+    <button type="button" class="btn small" data-testid="cd-retry" (click)="load()">Reintentar</button>
+  } @else if (detail(); as d) {
+    <p class="estimate" data-testid="cd-estimated">Valores estimados con el último costo de compra recibida de cada insumo.</p>
+    <dl class="summary">
+      <div>
+        <dt>Precio de venta</dt>
+        <dd data-testid="cd-price">{{ pesos(d.price) }}</dd>
+      </div>
+      <div>
+        <dt>{{ d.costIsMinimum ? 'Costo mínimo' : 'Costo teórico' }}</dt>
+        <dd data-testid="cd-cost">{{ d.cost === null ? 'No disponible' : pesos(d.cost) }}</dd>
+      </div>
+      <div>
+        <dt>Margen bruto</dt>
+        <dd data-testid="cd-margin">{{ d.margin === null ? 'No disponible' : pesos(d.margin) }}</dd>
+      </div>
+      <div>
+        <dt>Margen %</dt>
+        <dd data-testid="cd-margin-percent">{{ d.marginPercent === null ? 'No disponible' : percent(d.marginPercent) }}</dd>
+      </div>
+    </dl>
+    <p class="status-line">
+      <span [class]="d.status === 'COMPLETE' ? 'pill info' : 'pill busy'" data-testid="cd-status">{{ statusLabels[d.status] }}</span>
+      <span class="muted" data-testid="cd-hint">{{ hints[d.status] }}</span>
+    </p>
+
+    @if (d.ingredients && d.ingredients.length > 0) {
+      <h3 class="section-title">Ingredientes</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <caption class="sr-only">Desglose de costo por ingrediente</caption>
+          <thead>
+            <tr>
+              <th scope="col">Ingrediente</th>
+              <th scope="col">Cantidad por porción</th>
+              <th scope="col">Último costo por unidad base</th>
+              <th scope="col">Costo de la línea</th>
+              <th scope="col">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (i of d.ingredients; track i.itemId) {
+              <tr data-testid="cd-ingredient" [attr.data-cost]="i.costStatus">
+                <td class="cell-name break-anywhere"><b data-testid="cd-item">{{ i.itemName }}</b></td>
+                <td data-label="Cantidad por porción" data-testid="cd-quantity">{{ amount(i.quantity) }} {{ i.unit }}</td>
+                <td data-label="Último costo por unidad base" data-testid="cd-unit-cost">
+                  {{ i.unitCost === null ? 'Sin costo' : unitCost(i.unitCost) + ' / ' + i.unit }}
+                </td>
+                <td data-label="Costo de la línea" data-testid="cd-line-cost">{{ i.lineCost === null ? 'Sin costo' : pesos(i.lineCost) }}</td>
+                <td data-label="Estado">
+                  @if (i.costStatus === 'COSTED') {
+                    <span class="pill info" data-testid="cd-ingredient-status">Con costo</span>
+                    @if (i.purchaseId) {
+                      <small class="muted block" data-testid="cd-source">Compra #{{ i.purchaseId }}@if (i.receivedAt) { · {{ i.receivedAt | date: 'dd/MM/yyyy' }} }</small>
+                    }
+                  } @else {
+                    <span class="pill busy" data-testid="cd-ingredient-status">Sin compras recibidas</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else {
+    <p class="muted" data-testid="cd-loading">Cargando…</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn primary" (click)="closed.emit()">Cerrar</button>
+  </div>
+</app-dialog>

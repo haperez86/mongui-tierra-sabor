@@ -93,6 +93,8 @@ class SecurityConfig {
                         // Proveedores y compras: solo el administrador
                         .requestMatchers("/api/v1/suppliers", "/api/v1/suppliers/**", "/api/v1/purchases", "/api/v1/purchases/**")
                         .hasRole("ADMIN")
+                        // Costos y margen estimado (solo lectura): solo el administrador
+                        .requestMatchers("/api/v1/costing", "/api/v1/costing/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.

@@ -399,6 +399,70 @@ export function procurementSeed(): MockProcurement {
   };
 }
 
+export interface MockIngredientCost {
+  itemId: number;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  unitCost: number | null;
+  lineCost: number | null;
+  costStatus: 'COSTED' | 'NO_COST';
+  purchaseId?: number;
+  receivedAt?: string;
+}
+
+export interface MockProductCost {
+  productId: number;
+  name: string;
+  category: string;
+  active: boolean;
+  stockMode: 'NONE' | 'ITEM' | 'RECIPE';
+  price: number;
+  status: 'COMPLETE' | 'INCOMPLETE' | 'NO_RECIPE' | 'NOT_TRACKED';
+  estimated: boolean;
+  costIsMinimum: boolean;
+  cost: number | null;
+  margin: number | null;
+  marginPercent: number | null;
+  ingredientCount: number;
+  missingCount: number;
+  ingredients: MockIngredientCost[];
+}
+
+/** Costs as the server would answer them: 2 decimals, margin only when the cost is complete. `extra` adds simple complete products for paging. */
+export function costingSeed(extra = 0): MockProductCost[] {
+  const at = '2026-12-05T15:00:00Z';
+  const costed = (itemId: number, itemName: string, quantity: number, unit: string, unitCost: number, purchaseId: number): MockIngredientCost => ({
+    itemId, itemName, quantity, unit, unitCost, lineCost: Math.round(quantity * unitCost * 100) / 100, costStatus: 'COSTED', purchaseId, receivedAt: at,
+  });
+  const complete = (productId: number, name: string, price: number, ingredients: MockIngredientCost[], stockMode: 'ITEM' | 'RECIPE' = 'RECIPE'): MockProductCost => {
+    const cost = Math.round(ingredients.reduce((n, i) => n + (i.lineCost ?? 0), 0) * 100) / 100;
+    return {
+      productId, name, category: 'Platos', active: true, stockMode, price, status: 'COMPLETE', estimated: true, costIsMinimum: false, cost,
+      margin: Math.round((price - cost) * 100) / 100, marginPercent: Math.round(((price - cost) / price) * 10000) / 100,
+      ingredientCount: ingredients.length, missingCount: 0, ingredients,
+    };
+  };
+  const list: MockProductCost[] = [
+    complete(1, 'Arepa rellena', 8000, [costed(2, 'Harina de trigo para panadería', 200, 'g', 3.4, 1), costed(5, 'Leche entera', 30, 'ml', 9, 2)]),
+    complete(2, 'Buñuelo', 3000, [costed(2, 'Harina de trigo para panadería', 300, 'g', 3.4, 1)]),
+    {
+      productId: 3, name: 'Empanada', category: 'Platos', active: true, stockMode: 'RECIPE', price: 4000, status: 'INCOMPLETE', estimated: true, costIsMinimum: true,
+      cost: 680, margin: null, marginPercent: null, ingredientCount: 2, missingCount: 1,
+      ingredients: [
+        costed(2, 'Harina de trigo para panadería', 200, 'g', 3.4, 1),
+        { itemId: 3, itemName: 'Agua con gas', quantity: 1, unit: 'botella', unitCost: null, lineCost: null, costStatus: 'NO_COST' },
+      ],
+    },
+    { productId: 4, name: 'Tinto', category: 'Bebidas', active: true, stockMode: 'NONE', price: 2000, status: 'NOT_TRACKED', estimated: true, costIsMinimum: false, cost: null, margin: null, marginPercent: null, ingredientCount: 0, missingCount: 0, ingredients: [] },
+    { productId: 5, name: 'Sopa del día', category: 'Platos', active: false, stockMode: 'RECIPE', price: 9000, status: 'NO_RECIPE', estimated: true, costIsMinimum: false, cost: null, margin: null, marginPercent: null, ingredientCount: 0, missingCount: 0, ingredients: [] },
+  ];
+  for (let i = 0; i < extra; i++) {
+    list.push(complete(100 + i, `Plato de prueba ${String(i + 1).padStart(2, '0')}`, 10000, [costed(2, 'Harina de trigo para panadería', 100 + i, 'g', 3.4, 1)]));
+  }
+  return list;
+}
+
 const UNIT_FACTORS: Record<string, number> = { G: 1, KG: 1000, LB: 500, ML: 1, L: 1000, UNIT: 1 };
 const UNIT_LABELS: Record<string, string> = { G: 'g', KG: 'kg', LB: 'lb', ML: 'ml', L: 'l', UNIT: 'unidad' };
 const UNIT_TYPES: Record<string, string> = { G: 'GRAM', KG: 'GRAM', LB: 'GRAM', ML: 'MILLILITER', L: 'MILLILITER', UNIT: 'UNIT' };
@@ -531,7 +595,7 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number; restaurant?: MockRestaurant; procurement?: MockProcurement } = {}): Promise<MockCash> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number; restaurant?: MockRestaurant; procurement?: MockProcurement; costing?: MockProductCost[] } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
@@ -543,6 +607,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
   const me = options.cashierId ?? 1;
   const restaurant = options.restaurant ?? restaurantSeed();
   const procurement = options.procurement ?? procurementSeed();
+  const costing = options.costing ?? costingSeed();
   // `options.cash` shares one register between several sessions of the same test (the admin opens it, the cashier pays).
   const cash = options.cash ?? cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
@@ -567,6 +632,36 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
     if (path.endsWith('/categories') && method === 'GET') {
       return json(200, role === 'ADMIN' ? menu.categories : menu.categories.filter((c) => c.active));
     }
+    // ---- costing (ADMIN only, read-only): same filters, sort (missing figures last) and paging as the server
+    if (/\/costing\/products(\/|$)/.test(path)) {
+      if (role !== 'ADMIN') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      if (method !== 'GET') return json(405, { status: 405, detail: 'Método no permitido.' });
+      const summary = ({ ingredients: _ignored, ...rest }: MockProductCost) => rest;
+      const one = path.match(/\/costing\/products\/(\d+)$/);
+      if (one) {
+        const found = costing.find((p) => p.productId === Number(one[1]));
+        return found ? json(200, found) : json(404, { status: 404, detail: 'El producto no existe.' });
+      }
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const status = url.searchParams.get('status');
+      const sort = (url.searchParams.get('sort') ?? 'name') as 'name' | 'price' | 'cost' | 'margin' | 'marginPercent';
+      const dir = url.searchParams.get('direction') === 'desc' ? -1 : 1;
+      const rows = costing.filter((p) => (!status || p.status === status) && (!q || p.name.toLowerCase().includes(q)));
+      rows.sort((a, b) => {
+        const byName = a.name.localeCompare(b.name, 'es') || a.productId - b.productId;
+        if (sort === 'name') return dir * byName;
+        const x = a[sort];
+        const y = b[sort];
+        if (x === null && y === null) return byName;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return x === y ? byName : dir * (x - y);
+      });
+      const page = Number(url.searchParams.get('page') ?? 0);
+      const size = Math.min(Number(url.searchParams.get('size') ?? 20), 100);
+      return json(200, { content: rows.slice(page * size, (page + 1) * size).map(summary), page, size, totalElements: rows.length, totalPages: Math.max(1, Math.ceil(rows.length / size)) });
+    }
+
     if (path.endsWith('/products') && method === 'GET') {
       const visible = menu.products.filter((p) => p.active && menu.categories.find((c) => c.id === p.categoryId)?.active);
       const list = role === 'ADMIN' ? menu.products : visible;

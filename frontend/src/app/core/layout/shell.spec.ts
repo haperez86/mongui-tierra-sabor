@@ -56,7 +56,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Informes', 'Usuarios', 'Configuración']],
+    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
     ['CASHIER', ['Cobros', 'Mesas']],
     ['WAITER', ['Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Cocina']],
@@ -83,14 +83,14 @@ describe('Shell', () => {
       expect($('[data-testid="more-sheet"]')).toBeNull();
     });
 
-    it('opens a panel with the other eleven modules, closes with the X, Escape or the backdrop, and restores the focus', async () => {
+    it('opens a panel with the other twelve modules, closes with the X, Escape or the backdrop, and restores the focus', async () => {
       await create('ADMIN');
       const more = $('[data-testid="bottom-more"]') as HTMLButtonElement;
       more.click();
       fixture.detectChanges();
       expect(more.getAttribute('aria-expanded')).toBe('true');
       expect(Array.from(root.querySelectorAll('[data-testid="more-link"]')).map((a) => a.textContent?.trim())).toEqual([
-        'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Informes', 'Usuarios', 'Configuración',
+        'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración',
       ]);
       $('[data-testid="more-close"]')?.click();
       fixture.detectChanges();
@@ -192,7 +192,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toHaveLength(15); // names stay in the DOM
+      expect(navLabels()).toHaveLength(16); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

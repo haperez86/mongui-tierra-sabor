@@ -1,0 +1,32 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.filters .field {
+  margin: 0;
+  min-width: 140px;
+}
+.filters .grow {
+  flex: 1 1 220px;
+}
+.filter-actions {
+  display: flex;
+  gap: 8px;
+}
+.filter-actions .btn {
+  min-height: var(--tap-min);
+}
+.table-wrap.loading {
+  opacity: 0.6;
+}
+.block {
+  display: block;
+}
+// A figure that cannot be calculated reads as "not available", never as zero.
+.na {
+  color: var(--muted, #6b5b4d);
+  font-style: italic;
+}

@@ -1,0 +1,115 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Rentabilidad</div>
+    <h1>Costos</h1>
+    <p class="muted">Cuánto cuesta preparar cada producto y qué margen deja. Son valores estimados con el último costo de compra recibida.</p>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="costing-title">
+  <h2 id="costing-title" class="section-title">Productos del menú</h2>
+
+  <form class="filters" role="search" (submit)="onSearch($event)">
+    <div class="field grow">
+      <label for="cs-search">Buscar</label>
+      <input id="cs-search" type="search" maxlength="60" autocomplete="off" placeholder="Nombre del producto"
+        data-testid="cs-search" [value]="search()" (input)="search.set($any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="cs-status">Estado del cálculo</label>
+      <select id="cs-status" data-testid="cs-status" [value]="status()" (change)="onStatus($any($event.target).value)">
+        @for (s of filters; track s) {
+          <option [value]="s" [selected]="s === status()">{{ filterLabels[s] }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="cs-sort">Ordenar por</label>
+      <select id="cs-sort" data-testid="cs-sort" [value]="sort()" (change)="onSort($any($event.target).value)">
+        @for (s of sorts; track s) {
+          <option [value]="s" [selected]="s === sort()">{{ sortLabels[s] }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="cs-direction">Sentido</label>
+      <select id="cs-direction" data-testid="cs-direction" [value]="direction()" (change)="onDirection($any($event.target).value)">
+        <option value="asc" [selected]="direction() === 'asc'">Menor a mayor</option>
+        <option value="desc" [selected]="direction() === 'desc'">Mayor a menor</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn" data-testid="cs-apply">Buscar</button>
+      @if (search()) {
+        <button type="button" class="btn" data-testid="cs-clear" (click)="clearSearch()">Limpiar</button>
+      }
+    </div>
+  </form>
+
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="cs-error">No se pudo cargar el listado de costos.</p>
+    <button type="button" class="btn small" data-testid="cs-retry" (click)="load()">Reintentar</button>
+  }
+  @if (data(); as page) {
+    @if (page.content.length === 0) {
+      <p class="muted" data-testid="cs-empty">
+        {{ search() || status() !== 'ALL' ? 'Ningún producto coincide con la búsqueda.' : 'Aún no hay productos en el menú.' }}
+      </p>
+    } @else {
+      <div class="table-wrap" [class.loading]="loading()">
+        <table class="data-table">
+          <caption class="sr-only">Costo teórico y margen bruto estimado por producto</caption>
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col">Precio de venta</th>
+              <th scope="col">Costo teórico (est.)</th>
+              <th scope="col">Margen bruto (est.)</th>
+              <th scope="col">Margen %</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="sr-only">Detalle</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of page.content; track p.productId) {
+              <tr data-testid="cost-row" [attr.data-status]="p.status">
+                <td class="cell-name break-anywhere">
+                  <b data-testid="cost-name">{{ p.name }}</b>
+                  <small class="muted block">{{ p.category }}{{ p.active ? '' : ' · Inactivo' }}</small>
+                </td>
+                <td data-label="Precio de venta" data-testid="cost-price">{{ pesos(p.price) }}</td>
+                <td data-label="Costo teórico (est.)" data-testid="cost-cost" [class.na]="p.cost === null">{{ costText(p) }}</td>
+                <td data-label="Margen bruto (est.)" data-testid="cost-margin" [class.na]="p.margin === null">
+                  {{ p.margin === null ? 'No disponible' : pesos(p.margin) }}
+                </td>
+                <td data-label="Margen %" data-testid="cost-margin-percent" [class.na]="p.marginPercent === null">
+                  {{ p.marginPercent === null ? 'No disponible' : percent(p.marginPercent) }}
+                </td>
+                <td data-label="Estado">
+                  <span [class]="p.status === 'COMPLETE' ? 'pill info' : 'pill busy'" data-testid="cost-status">{{ statusLabels[p.status] }}</span>
+                  @if (p.missingCount > 0) {
+                    <small class="muted block" data-testid="cost-missing">
+                      {{ p.missingCount === 1 ? '1 insumo sin costo' : p.missingCount + ' insumos sin costo' }}
+                    </small>
+                  }
+                </td>
+                <td class="cell-actions">
+                  <button type="button" class="btn small" data-testid="cost-detail" [attr.aria-label]="'Ver el costo de ' + p.name" (click)="viewing.set(p.productId)">
+                    Detalle
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pager [total]="page.totalElements" [page]="page.page" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+    }
+  } @else if (loading()) {
+    <p class="muted" data-testid="cs-loading">Cargando costos…</p>
+  }
+</section>
+
+@if (viewing(); as id) {
+  <app-cost-detail-dialog [productId]="id" (closed)="viewing.set(null)" />
+}

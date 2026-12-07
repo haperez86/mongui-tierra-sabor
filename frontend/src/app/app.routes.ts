@@ -115,6 +115,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/suppliers/suppliers-page').then((m) => m.SuppliersPage),
       },
       {
+        path: 'costos',
+        title: 'Costos · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/costing/costing-page').then((m) => m.CostingPage),
+      },
+      {
         path: 'compras',
         title: 'Compras · Monguí',
         data: { roles: ['ADMIN'] },

@@ -195,6 +195,9 @@ class UsersApiSecuritySliceTest {
     private co.mongui.gestion.purchasing.application.PurchaseService purchaseService;
 
     @MockitoBean
+    private co.mongui.gestion.costing.application.CostingService costingService;
+
+    @MockitoBean
     private IdempotencyService idempotencyService;
 
     @MockitoBean
@@ -1165,5 +1168,67 @@ class UsersApiSecuritySliceTest {
                 org.springframework.http.HttpStatus.CONFLICT, "ALREADY_RECEIVED", "La compra ya fue recibida: no se registró ningún movimiento nuevo."));
         call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ALREADY_RECEIVED"));
+    }
+
+    private static final String COSTING = "/api/v1/costing/products";
+
+    @Test
+    @DisplayName("Costos: sin sesión 401 y cajero, mesero y cocina 403, y el servicio no se invoca")
+    void costingIsAdminOnly() throws Exception {
+        for (String url : List.of(COSTING, COSTING + "/7", COSTING + "?sort=margin&direction=desc")) {
+            assertDenied(call(get(url), null, null), true);
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(url), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(costingService);
+    }
+
+    @Test
+    @DisplayName("Costos: el ADMIN lista con filtros, orden y página; el detalle trae el desglose; es solo lectura")
+    void adminReadsCosting() throws Exception {
+        var cost = new co.mongui.gestion.costing.application.CostingService.ProductCost(7, "Arepa", "Platos", true,
+                co.mongui.gestion.menu.domain.StockMode.RECIPE, 8000,
+                co.mongui.gestion.costing.application.CostingService.Status.COMPLETE, new java.math.BigDecimal("950.00"),
+                new java.math.BigDecimal("7050.00"), new java.math.BigDecimal("88.13"),
+                List.of(new co.mongui.gestion.costing.application.CostingService.Ingredient(10, "Harina", 200, "g",
+                        new java.math.BigDecimal("3.4000"), new java.math.BigDecimal("680.00"), 4L,
+                        Instant.parse("2026-12-07T15:00:00Z"))));
+        when(costingService.list(any(), any(), anyBoolean(), anyInt(), anyInt()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(cost),
+                        org.springframework.data.domain.PageRequest.of(1, 20), 41));
+        when(costingService.get(7L)).thenReturn(cost);
+
+        call(get(COSTING + "?q=are&status=COMPLETE&active=true&sort=marginPercent&direction=desc&page=1&size=20"), as("ADMIN"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Arepa"))
+                .andExpect(jsonPath("$.content[0].status").value("COMPLETE"))
+                .andExpect(jsonPath("$.content[0].estimated").value(true))
+                .andExpect(jsonPath("$.content[0].cost").value(950.00))
+                .andExpect(jsonPath("$.content[0].marginPercent").value(88.13))
+                .andExpect(jsonPath("$.content[0].ingredients").doesNotExist())
+                .andExpect(jsonPath("$.content[0].ingredientCount").value(1))
+                .andExpect(jsonPath("$.totalElements").value(41))
+                .andExpect(jsonPath("$.page").value(1));
+        org.mockito.Mockito.verify(costingService).list(
+                new co.mongui.gestion.costing.application.CostingService.Filter("are",
+                        co.mongui.gestion.costing.application.CostingService.Status.COMPLETE, true),
+                co.mongui.gestion.costing.application.CostingService.SortKey.MARGIN_PERCENT, true, 1, 20);
+
+        call(get(COSTING + "/7"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0].itemName").value("Harina"))
+                .andExpect(jsonPath("$.ingredients[0].unitCost").value(3.4))
+                .andExpect(jsonPath("$.ingredients[0].lineCost").value(680.00))
+                .andExpect(jsonPath("$.ingredients[0].costStatus").value("COSTED"))
+                .andExpect(jsonPath("$.ingredients[0].purchaseId").value(4));
+
+        // Solo lectura: ningún verbo de escritura existe en este recurso.
+        for (var write : List.of(post(COSTING), put(COSTING + "/7"), patch(COSTING + "/7"), delete(COSTING + "/7"))) {
+            call(write, as("ADMIN"), null).andExpect(status().isMethodNotAllowed());
+        }
+        // Parámetros inválidos: 422 con mensaje, y estado desconocido: 400.
+        call(get(COSTING + "?sort=precio"), as("ADMIN"), null).andExpect(status().isUnprocessableContent());
+        call(get(COSTING + "?direction=up"), as("ADMIN"), null).andExpect(status().isUnprocessableContent());
+        call(get(COSTING + "?status=BOGUS"), as("ADMIN"), null).andExpect(status().isBadRequest());
     }
 }

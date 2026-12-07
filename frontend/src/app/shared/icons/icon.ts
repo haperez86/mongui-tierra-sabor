@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 export type IconName =
   | 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta'
-  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings' | 'cart' | 'truck';
+  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings' | 'cart' | 'truck' | 'costos';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -44,6 +44,8 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   cart: ['M3 4h2l2.2 11h10.6l2-8H6.3', 'M10 19.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z', 'M18 19.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z'],
   // Delivery truck: cargo box, cab and two wheels (proveedores).
   truck: ['M3 6h11v10H3z', 'M14 9h4l3 3v4h-7', 'M8.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z', 'M18.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z'],
+  // Price tag with a coin mark (costos y rentabilidad).
+  costos: ['M4 12V5h7l9 9-7 7-9-9z', 'M8 8.5h.01', 'M13 12.5l3 3'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 
