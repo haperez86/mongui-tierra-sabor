@@ -1,0 +1,51 @@
+<app-dialog [title]="supplier() ? 'Editar proveedor' : 'Nuevo proveedor'" [busy]="submitting()" (closed)="onClose()">
+  <form id="supplier-form" (submit)="submit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="sf-name">Nombre *</label>
+      <input id="sf-name" autocomplete="off" [attr.maxlength]="limits.name + 20" data-testid="sf-name" [value]="name()" (input)="edit('name', $event.target)" [attr.aria-invalid]="!!errorOf('name')" />
+      @if (errorOf('name'); as error) { <p class="field-error" data-testid="sf-name-error">{{ error }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="sf-tax">Identificación tributaria (NIT)</label>
+      <input id="sf-tax" autocomplete="off" data-testid="sf-tax" [value]="taxId()" (input)="edit('taxId', $event.target)" [attr.aria-invalid]="!!errorOf('taxId')" />
+      <small class="muted">Opcional.</small>
+      @if (errorOf('taxId'); as error) { <p class="field-error" data-testid="sf-tax-error">{{ error }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="sf-contact">Persona de contacto</label>
+      <input id="sf-contact" autocomplete="off" data-testid="sf-contact" [value]="contactName()" (input)="edit('contactName', $event.target)" [attr.aria-invalid]="!!errorOf('contactName')" />
+      @if (errorOf('contactName'); as error) { <p class="field-error" data-testid="sf-contact-error">{{ error }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="sf-phone">Teléfono</label>
+      <input id="sf-phone" type="tel" autocomplete="off" inputmode="tel" data-testid="sf-phone" [value]="phone()" (input)="edit('phone', $event.target)" [attr.aria-invalid]="!!errorOf('phone')" />
+      @if (errorOf('phone'); as error) { <p class="field-error" data-testid="sf-phone-error">{{ error }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="sf-email">Correo electrónico</label>
+      <input id="sf-email" type="email" autocomplete="off" inputmode="email" data-testid="sf-email" [value]="email()" (input)="edit('email', $event.target)" [attr.aria-invalid]="!!errorOf('email')" />
+      @if (errorOf('email'); as error) { <p class="field-error" data-testid="sf-email-error">{{ error }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="sf-address">Dirección</label>
+      <input id="sf-address" autocomplete="off" data-testid="sf-address" [value]="address()" (input)="edit('address', $event.target)" [attr.aria-invalid]="!!errorOf('address')" />
+      @if (errorOf('address'); as error) { <p class="field-error" data-testid="sf-address-error">{{ error }}</p> }
+    </div>
+
+    @if (generalError()) {
+      <p class="form-error" role="alert" data-testid="sf-error">{{ generalError() }}</p>
+    }
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="supplier-form" class="btn primary" data-testid="sf-save" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : supplier() ? 'Guardar cambios' : 'Crear proveedor' }}
+    </button>
+  </div>
+</app-dialog>

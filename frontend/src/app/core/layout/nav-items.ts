@@ -40,6 +40,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The kitchen only works on its board: no dashboard and no menu.
   { path: 'cocina', label: 'Cocina', icon: 'cocina', roles: ['ADMIN', 'KITCHEN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
+  { path: 'compras', label: 'Compras', icon: 'cart', roles: ['ADMIN'] },
+  { path: 'proveedores', label: 'Proveedores', icon: 'truck', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'informes', roles: ['ADMIN'] },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
   { path: 'configuracion', label: 'Configuración', icon: 'settings', roles: ['ADMIN'] },

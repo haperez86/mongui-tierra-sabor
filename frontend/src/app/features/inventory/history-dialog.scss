@@ -87,3 +87,34 @@
   gap: 4px;
   margin-bottom: 10px;
 }
+
+// Purchase trace: compact two-column card, readable at 360 px.
+.purchase-trace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13px;
+
+  dt {
+    color: var(--muted, #6b5b4d);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--accent-ink);
+  }
+}

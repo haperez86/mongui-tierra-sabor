@@ -90,6 +90,9 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/menu/availability")
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER", "KITCHEN")
                         .requestMatchers("/api/v1/inventory", "/api/v1/inventory/**").hasRole("ADMIN")
+                        // Proveedores y compras: solo el administrador
+                        .requestMatchers("/api/v1/suppliers", "/api/v1/suppliers/**", "/api/v1/purchases", "/api/v1/purchases/**")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.

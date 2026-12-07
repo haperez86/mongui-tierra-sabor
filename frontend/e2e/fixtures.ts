@@ -109,6 +109,11 @@ export interface ApiMovement {
   userId: number;
   userName: string;
   createdAt: string;
+  /** Only the entries of a received purchase carry the trace. */
+  purchaseId?: number;
+  supplierId?: number;
+  unitCost?: number;
+  lineCost?: number;
 }
 
 export interface ApiProductLink {
@@ -311,6 +316,93 @@ export function ledgerSeed(now: Date = new Date()): MockLedger {
   };
 }
 
+export interface MockSupplier {
+  id: number;
+  name: string;
+  taxId?: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MockPurchaseLine {
+  id: number;
+  lineNumber: number;
+  inventoryItemId: number;
+  itemName: string;
+  presentationId?: number;
+  quantity: number;
+  unit?: string;
+  unitLabel: string;
+  baseQuantity?: number;
+  unitCost: number;
+  subtotal: number;
+}
+
+export interface MockPurchase {
+  id: number;
+  supplierId: number;
+  supplierName: string;
+  date: string;
+  documentNumber?: string;
+  notes?: string;
+  status: 'DRAFT' | 'RECEIVED' | 'CANCELLED';
+  total: number;
+  lines: MockPurchaseLine[];
+  createdAt: string;
+  createdBy: string;
+  receivedAt?: string;
+  receivedBy?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+}
+
+/** Suppliers and purchases of the mock server, shared between sessions like the restaurant profile. */
+export interface MockProcurement {
+  suppliers: MockSupplier[];
+  purchases: MockPurchase[];
+  nextSupplierId: number;
+  nextPurchaseId: number;
+  /** Ids of the purchases the mock received, in order (a double reception never adds one). */
+  receptions: number[];
+  /** Every write the mock accepted, for assertions. */
+  writes: string[];
+}
+
+export function procurementSeed(): MockProcurement {
+  const at = '2026-12-01T14:00:00Z';
+  return {
+    suppliers: [
+      { id: 1, name: 'Plaza Mayorista', taxId: '900123456-1', contactName: 'Ana Ruiz', phone: '300 123 4567', email: 'ventas@plaza.co', address: 'Calle 1 # 2-3', active: true, createdAt: at, updatedAt: at },
+      { id: 2, name: 'Lácteos del Valle', phone: '310 987 6543', active: false, createdAt: at, updatedAt: at },
+    ],
+    purchases: [
+      {
+        id: 1, supplierId: 1, supplierName: 'Plaza Mayorista', date: '2026-12-02', documentNumber: 'FAC-001', status: 'RECEIVED', total: 36000, createdAt: at,
+        createdBy: 'Administrador demo', receivedAt: at, receivedBy: 'Administrador demo',
+        lines: [{ id: 1, lineNumber: 1, inventoryItemId: 2, itemName: 'Harina de trigo para panadería', quantity: 12, unit: 'KG', unitLabel: 'kg', baseQuantity: 12000, unitCost: 3000, subtotal: 36000 }],
+      },
+      {
+        id: 2, supplierId: 1, supplierName: 'Plaza Mayorista', date: '2026-12-05', documentNumber: 'FAC-002', notes: 'Pedido semanal', status: 'DRAFT', total: 24000, createdAt: at,
+        createdBy: 'Administrador demo',
+        lines: [{ id: 2, lineNumber: 1, inventoryItemId: 5, itemName: 'Leche entera', quantity: 6, unit: 'L', unitLabel: 'l', unitCost: 4000, subtotal: 24000 }],
+      },
+    ],
+    nextSupplierId: 3,
+    nextPurchaseId: 3,
+    receptions: [],
+    writes: [],
+  };
+}
+
+const UNIT_FACTORS: Record<string, number> = { G: 1, KG: 1000, LB: 500, ML: 1, L: 1000, UNIT: 1 };
+const UNIT_LABELS: Record<string, string> = { G: 'g', KG: 'kg', LB: 'lb', ML: 'ml', L: 'l', UNIT: 'unidad' };
+const UNIT_TYPES: Record<string, string> = { G: 'GRAM', KG: 'GRAM', LB: 'GRAM', ML: 'MILLILITER', L: 'MILLILITER', UNIT: 'UNIT' };
+
 /** The restaurant profile of the installation, shared between sessions (admin configures, cashier prints). */
 export interface MockRestaurant {
   name: string;
@@ -439,7 +531,7 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number; restaurant?: MockRestaurant } = {}): Promise<MockCash> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number; restaurant?: MockRestaurant; procurement?: MockProcurement } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
@@ -450,6 +542,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
   const ledger = options.ledger ?? ledgerSeed();
   const me = options.cashierId ?? 1;
   const restaurant = options.restaurant ?? restaurantSeed();
+  const procurement = options.procurement ?? procurementSeed();
   // `options.cash` shares one register between several sessions of the same test (the admin opens it, the cashier pays).
   const cash = options.cash ?? cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
@@ -605,6 +698,14 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       const duplicated = (name: string, exceptId = 0) => inventory.items.some((a) => a.id !== exceptId && a.name.toLowerCase() === String(name).trim().toLowerCase());
       const duplicate = () => json(409, { status: 409, code: 'DUPLICATE', detail: 'Ya existe un artículo con ese nombre.' });
 
+      if (path.endsWith('/inventory/units') && method === 'GET') {
+        return json(200, Object.keys(UNIT_FACTORS).map((u) => ({ unit: u, unitType: UNIT_TYPES[u], factor: UNIT_FACTORS[u] })));
+      }
+      // Only the flour has a purchase presentation (a 50 kg sack).
+      const presentationsOf = path.match(/\/inventory\/items\/(\d+)\/presentations$/);
+      if (presentationsOf && method === 'GET') {
+        return json(200, Number(presentationsOf[1]) === 2 ? [{ id: 20, itemId: 2, name: 'Bulto', baseQuantity: 50000, baseLabel: '50 kg', active: true }] : []);
+      }
       if (path.endsWith('/inventory/alerts') && method === 'GET') {
         return json(200, [
           { itemId: 3, name: 'Agua con gas', unitType: 'UNIT', unit: 'botella', quantityOnHand: 0, minStock: 6, level: 'OUT' },
@@ -862,6 +963,173 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
     }
     if (role === 'CASHIER' && path.endsWith('/accounts') && method === 'GET' && url.searchParams.get('status') === 'PAYMENT_REQUESTED') {
       return json(200, pay.pending());
+    }
+    // ---- suppliers and purchases (ADMIN only, like the backend). Same validations and messages as the server.
+    if (/\/(suppliers|purchases)(\/|$)/.test(path)) {
+      if (role !== 'ADMIN') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      const stamp = () => new Date().toISOString();
+      const pageOf = <T,>(all: T[]) => {
+        const page = Number(url.searchParams.get('page') ?? 0);
+        const size = Math.min(Number(url.searchParams.get('size') ?? 20), 100);
+        return { content: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length, totalPages: Math.max(1, Math.ceil(all.length / size)) };
+      };
+      const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      const supplierOf = (id: number) => procurement.suppliers.find((x) => x.id === id);
+      const purchaseOf = (id: number) => procurement.purchases.find((x) => x.id === id);
+
+      // -- suppliers
+      const supplierId = path.match(/\/suppliers\/(\d+)(\/active)?$/);
+      if (path.endsWith('/suppliers') && method === 'GET') {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        const active = url.searchParams.get('active');
+        const rows = procurement.suppliers
+          .filter((x) => (active === null ? true : x.active === (active === 'true')))
+          .filter((x) => !q || [x.name, x.taxId, x.contactName, x.phone, x.email].some((f) => f?.toLowerCase().includes(q)))
+          .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        return json(200, pageOf(rows));
+      }
+      if ((path.endsWith('/suppliers') && method === 'POST') || (supplierId && !supplierId[2] && method === 'PUT')) {
+        const body = request.postDataJSON() as Record<string, string>;
+        const editing = supplierId ? supplierOf(Number(supplierId[1])) : undefined;
+        if (supplierId && !editing) return json(404, { status: 404, detail: 'El proveedor no existe.' });
+        const name = clean(body.name);
+        if (!name) return json(400, { status: 400, detail: 'Revisa los datos enviados.', errors: [{ field: 'name', message: 'El nombre del proveedor es obligatorio.' }] });
+        if (procurement.suppliers.some((x) => x.id !== editing?.id && x.name.toLowerCase() === name.toLowerCase())) {
+          return json(409, { status: 409, code: 'DUPLICATE', detail: 'Ya existe un proveedor con ese nombre.' });
+        }
+        const taxId = clean(body.taxId);
+        if (taxId && procurement.suppliers.some((x) => x.id !== editing?.id && x.taxId?.toLowerCase() === taxId.toLowerCase())) {
+          return json(409, { status: 409, code: 'DUPLICATE_TAX_ID', detail: 'Ya existe un proveedor con esa identificación tributaria.' });
+        }
+        const data = { name, taxId, contactName: clean(body.contactName), phone: clean(body.phone), email: clean(body.email), address: clean(body.address), updatedAt: stamp() };
+        if (editing) {
+          Object.assign(editing, data);
+          procurement.writes.push(`PUT supplier ${editing.id}`);
+          return json(200, editing);
+        }
+        const created: MockSupplier = { id: procurement.nextSupplierId++, active: true, createdAt: stamp(), ...data };
+        procurement.suppliers.push(created);
+        procurement.writes.push(`POST supplier ${created.id}`);
+        return json(201, created);
+      }
+      if (supplierId && supplierId[2] && method === 'PATCH') {
+        const found = supplierOf(Number(supplierId[1]));
+        if (!found) return json(404, { status: 404, detail: 'El proveedor no existe.' });
+        found.active = request.postDataJSON().active;
+        found.updatedAt = stamp();
+        procurement.writes.push(`PATCH supplier ${found.id} active=${found.active}`);
+        return json(200, found);
+      }
+      if (supplierId && method === 'GET') {
+        const found = supplierOf(Number(supplierId[1]));
+        return found ? json(200, found) : json(404, { status: 404, detail: 'El proveedor no existe.' });
+      }
+
+      // -- purchases
+      const purchaseId = path.match(/\/purchases\/(\d+)(?:\/(receive|cancel))?$/);
+      if (path.endsWith('/purchases') && method === 'GET') {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        const status = url.searchParams.get('status');
+        const supplier = url.searchParams.get('supplierId');
+        const from = url.searchParams.get('from');
+        const to = url.searchParams.get('to');
+        const rows = procurement.purchases
+          .filter((x) => (!status || x.status === status) && (!supplier || x.supplierId === Number(supplier)))
+          .filter((x) => (!from || x.date >= from) && (!to || x.date <= to))
+          .filter((x) => !q || x.documentNumber?.toLowerCase().includes(q) || x.supplierName.toLowerCase().includes(q))
+          .sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1))
+          .map((x) => ({ id: x.id, supplierId: x.supplierId, supplierName: x.supplierName, date: x.date, documentNumber: x.documentNumber, status: x.status, total: x.total, lineCount: x.lines.length }));
+        return json(200, pageOf(rows));
+      }
+      const build = (body: any, existing?: MockPurchase): { error: ReturnType<typeof json> } | { value: Omit<MockPurchase, 'id' | 'status' | 'createdAt' | 'createdBy'> } => {
+        const bad = (detail: string, status = 400) => ({ error: json(status, { status, detail }) });
+        const supplier = supplierOf(Number(body.supplierId));
+        if (!supplier) return bad('El proveedor no existe.', 404);
+        if (!supplier.active) return { error: json(409, { status: 409, code: 'SUPPLIER_INACTIVE', detail: 'El proveedor está inactivo: actívalo para registrar o recibir compras.' }) };
+        if (!body.date || body.date > new Date().toISOString().slice(0, 10)) return bad('La fecha de la compra no puede ser futura.');
+        const document = clean(body.documentNumber);
+        if (document && procurement.purchases.some((x) => x.id !== existing?.id && x.supplierId === supplier.id && x.status !== 'CANCELLED' && x.documentNumber?.toLowerCase() === document.toLowerCase())) {
+          return { error: json(409, { status: 409, code: 'DUPLICATE_DOCUMENT', detail: 'Ya hay una compra de este proveedor con ese documento.' }) };
+        }
+        const lines: MockPurchaseLine[] = [];
+        const seen = new Set<number>();
+        for (const l of body.lines ?? []) {
+          const item = inventory.items.find((a) => a.id === l.inventoryItemId);
+          if (!item) return bad('El artículo no existe.', 404);
+          if (seen.has(item.id)) return bad('Cada artículo puede aparecer una sola vez en la compra.', 422);
+          seen.add(item.id);
+          if (!item.active) return { error: json(409, { status: 409, code: 'ITEM_INACTIVE', detail: `El artículo "${item.name}" está inactivo: no se puede comprar.` }) };
+          if (!(l.quantity > 0)) return bad(`La cantidad de "${item.name}" debe ser mayor que 0.`);
+          if (!(l.unitCost >= 1) || l.unitCost > 100_000_000) return bad(`El costo unitario de "${item.name}" debe estar entre 1 y 100000000 pesos.`);
+          if (l.unit && UNIT_TYPES[l.unit] !== item.unitType) return bad(`La unidad ${UNIT_LABELS[l.unit]} no es compatible con este artículo.`, 422);
+          lines.push({
+            id: lines.length + 1, lineNumber: lines.length + 1, inventoryItemId: item.id, itemName: item.name, presentationId: l.presentationId ?? undefined, quantity: l.quantity,
+            unit: l.presentationId ? undefined : l.unit, unitLabel: l.presentationId ? 'Bulto (50 kg)' : l.unit === 'UNIT' ? item.unit : UNIT_LABELS[l.unit],
+            unitCost: l.unitCost, subtotal: Math.round(l.quantity * l.unitCost),
+          });
+        }
+        if (lines.length === 0) return bad('La compra necesita entre 1 y 100 líneas.');
+        return { value: { supplierId: supplier.id, supplierName: supplier.name, date: body.date, documentNumber: document, notes: clean(body.notes), total: lines.reduce((n, l) => n + l.subtotal, 0), lines } };
+      };
+      if (path.endsWith('/purchases') && method === 'POST') {
+        const built = build(request.postDataJSON());
+        if ('error' in built) return built.error;
+        const created: MockPurchase = { id: procurement.nextPurchaseId++, status: 'DRAFT', createdAt: stamp(), createdBy: 'Administrador demo', ...built.value };
+        created.lines.forEach((l, i) => (l.id = created.id * 100 + i));
+        procurement.purchases.push(created);
+        procurement.writes.push(`POST purchase ${created.id}`);
+        return json(201, created);
+      }
+      if (purchaseId) {
+        const found = purchaseOf(Number(purchaseId[1]));
+        if (!found) return json(404, { status: 404, detail: 'La compra no existe.' });
+        const action = purchaseId[2];
+        if (!action && method === 'GET') return json(200, found);
+        if (!action && method === 'PUT') {
+          if (found.status !== 'DRAFT') return json(409, { status: 409, code: 'PURCHASE_NOT_DRAFT', detail: found.status === 'RECEIVED' ? 'La compra ya fue recibida: no se puede modificar.' : 'La compra está cancelada: no se puede modificar.' });
+          const built = build(request.postDataJSON(), found);
+          if ('error' in built) return built.error;
+          Object.assign(found, built.value);
+          found.lines.forEach((l, i) => (l.id = found.id * 100 + i));
+          procurement.writes.push(`PUT purchase ${found.id}`);
+          return json(200, found);
+        }
+        if (action === 'receive' && method === 'POST') {
+          if (found.status === 'RECEIVED') return json(409, { status: 409, code: 'ALREADY_RECEIVED', detail: 'La compra ya fue recibida: no se registró ningún movimiento nuevo.' });
+          if (found.status === 'CANCELLED') return json(409, { status: 409, code: 'PURCHASE_CANCELLED', detail: 'La compra está cancelada: no se puede recibir.' });
+          // All or nothing: check every line first, then enter them all.
+          for (const l of found.lines) {
+            const item = inventory.items.find((a) => a.id === l.inventoryItemId)!;
+            if (!item.active) return json(409, { status: 409, code: 'ITEM_INACTIVE', detail: `El artículo "${item.name}" está inactivo: no se puede recibir una compra con él.` });
+          }
+          for (const l of found.lines) {
+            const item = inventory.items.find((a) => a.id === l.inventoryItemId)!;
+            l.baseQuantity = l.presentationId ? l.quantity * 50000 : l.quantity * UNIT_FACTORS[l.unit ?? 'UNIT'];
+            item.quantityOnHand += l.baseQuantity;
+            inventory.moves.push({
+              id: inventory.nextMoveId++, itemId: item.id, itemName: item.name, type: 'ENTRY', quantityChange: l.baseQuantity, quantityAfter: item.quantityOnHand,
+              reason: `Compra #${found.id}`, userId: 1, userName: 'Administrador demo', createdAt: stamp(),
+              purchaseId: found.id, supplierId: found.supplierId, unitCost: l.unitCost, lineCost: l.subtotal,
+            });
+          }
+          found.status = 'RECEIVED';
+          found.receivedAt = stamp();
+          found.receivedBy = 'Administrador demo';
+          procurement.receptions.push(found.id);
+          procurement.writes.push(`RECEIVE purchase ${found.id}`);
+          return json(200, found);
+        }
+        if (action === 'cancel' && method === 'POST') {
+          if (found.status === 'CANCELLED') return json(409, { status: 409, code: 'ALREADY_CANCELLED', detail: 'La compra ya está cancelada.' });
+          if (found.status === 'RECEIVED') return json(409, { status: 409, code: 'PURCHASE_RECEIVED', detail: 'Una compra recibida no se cancela: corrige el inventario con un ajuste.' });
+          found.status = 'CANCELLED';
+          found.cancelledAt = stamp();
+          found.cancelledBy = 'Administrador demo';
+          procurement.writes.push(`CANCEL purchase ${found.id}`);
+          return json(200, found);
+        }
+      }
+      return json(405, { status: 405, detail: 'Método no permitido.' });
     }
     // ---- restaurant profile. Admin reads/changes everything; every role reads its identity and the logo (cashier: receipt
     // data; others: only the name). Same validation messages as the server.

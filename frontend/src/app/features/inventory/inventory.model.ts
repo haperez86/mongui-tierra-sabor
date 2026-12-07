@@ -189,6 +189,12 @@ export interface Movement {
   readonly userId: number;
   readonly userName: string;
   readonly createdAt: string;
+  /** Only an entry registered by receiving a purchase carries these four; every other movement (and every one before V16) has none. */
+  readonly purchaseId?: number | null;
+  readonly supplierId?: number | null;
+  /** Acquisition cost in pesos per purchased unit (not a sale price). */
+  readonly unitCost?: number | null;
+  readonly lineCost?: number | null;
 }
 
 export interface MovementPage {

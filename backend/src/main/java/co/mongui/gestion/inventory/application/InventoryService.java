@@ -218,24 +218,10 @@ public class InventoryService {
                 inputLabel = UnitConversion.label(c.unit(), item.getUnit());
             }
         } else {
-            long amount;
-            if (c.presentationId() != null) {
-                InventoryItemPresentation presentation = presentations.findById(c.presentationId())
-                        .filter(p -> p.getItemId().equals(itemId))
-                        .orElseThrow(() -> BusinessException.notFound(PRESENTATION_NOT_FOUND));
-                if (!presentation.isActive()) {
-                    throw BusinessException.coded(HttpStatus.CONFLICT, "PRESENTATION_INACTIVE", PRESENTATION_INACTIVE);
-                }
-                amount = conversion.presentationBase(c.quantity(), presentation.getBaseQuantity(), MAX_MOVEMENT);
-                inputQuantity = UnitConversion.normalized(c.quantity());
-                inputLabel = presentationLabel(item, presentation, inputQuantity);
-            } else {
-                amount = conversion.toBase(item.getUnitType(), c.quantity(), c.unit(), MAX_MOVEMENT, false);
-                if (c.unit() != null) {
-                    inputQuantity = UnitConversion.normalized(c.quantity());
-                    inputLabel = UnitConversion.label(c.unit(), item.getUnit());
-                }
-            }
+            EntryAmount entry = entryAmount(item, c.quantity(), c.unit(), c.presentationId());
+            long amount = entry.baseQuantity();
+            inputQuantity = entry.inputQuantity();
+            inputLabel = entry.inputLabel();
             change = type == MovementType.ENTRY ? amount : -amount;
         }
 
@@ -251,6 +237,80 @@ public class InventoryService {
         InventoryMovement saved = movements.saveAndFlush(new InventoryMovement(item, type, change, after, reasonCode,
                 reason, inputQuantity, inputLabel, userId, clock.instant()));
         return new MovementView(saved, userName(userId));
+    }
+
+    /** Cantidad de una entrada ya convertida a la unidad base, con lo que el usuario tecleó como instantánea. */
+    private record EntryAmount(long baseQuantity, BigDecimal inputQuantity, String inputLabel) {
+    }
+
+    /**
+     * Convierte la cantidad de una entrada (en una unidad, en presentaciones o en la unidad base) a la unidad base.
+     * Es la única conversión de entradas: la usan el movimiento manual y la recepción de una compra.
+     */
+    private EntryAmount entryAmount(InventoryItem item, BigDecimal quantity, InputUnit unit, Long presentationId) {
+        if (presentationId != null) {
+            InventoryItemPresentation presentation = presentations.findById(presentationId)
+                    .filter(p -> p.getItemId().equals(item.getId()))
+                    .orElseThrow(() -> BusinessException.notFound(PRESENTATION_NOT_FOUND));
+            if (!presentation.isActive()) {
+                throw BusinessException.coded(HttpStatus.CONFLICT, "PRESENTATION_INACTIVE", PRESENTATION_INACTIVE);
+            }
+            long amount = conversion.presentationBase(quantity, presentation.getBaseQuantity(), MAX_MOVEMENT);
+            BigDecimal typed = UnitConversion.normalized(quantity);
+            return new EntryAmount(amount, typed, presentationLabel(item, presentation, typed));
+        }
+        long amount = conversion.toBase(item.getUnitType(), quantity, unit, MAX_MOVEMENT, false);
+        if (unit == null) {
+            return new EntryAmount(amount, null, null);
+        }
+        return new EntryAmount(amount, UnitConversion.normalized(quantity), UnitConversion.label(unit, item.getUnit()));
+    }
+
+    /** Lo que una línea de compra aporta al inventario: cantidad base y la etiqueta de la unidad comprada. */
+    public record PurchasePreview(long baseQuantity, String unitLabel) {
+    }
+
+    /**
+     * Comprueba, sin bloquear ni escribir, que la cantidad comprada se puede convertir a la unidad base del artículo
+     * (unidad compatible, presentación del artículo y activa, rangos). Se usa al guardar el borrador; la recepción
+     * vuelve a convertir bajo el bloqueo del artículo.
+     */
+    @Transactional(readOnly = true)
+    public PurchasePreview previewPurchase(long itemId, BigDecimal quantity, InputUnit unit, Long presentationId) {
+        InventoryItem item = items.findById(itemId).orElseThrow(() -> BusinessException.notFound(ITEM_NOT_FOUND));
+        EntryAmount entry = entryAmount(item, quantity, unit, presentationId);
+        return new PurchasePreview(entry.baseQuantity(),
+                entry.inputLabel() != null ? entry.inputLabel() : item.getUnit());
+    }
+
+    /** Una línea de compra recibida: la entrada de inventario con su trazabilidad (compra, línea, proveedor, costo). */
+    public record PurchaseEntry(long itemId, BigDecimal quantity, InputUnit unit, Long presentationId, long purchaseId,
+            long purchaseLineId, long supplierId, long unitCost, long lineCost, String reason) {
+    }
+
+    /**
+     * Registra la entrada de una línea de compra. Participa de la transacción de la recepción (nunca abre otra): el
+     * artículo se bloquea aquí, y si algo falla se revierte la recepción completa. No admite artículos inactivos.
+     *
+     * @return la cantidad que entró, en la unidad base
+     */
+    @Transactional
+    public long receivePurchaseLine(PurchaseEntry e, long userId) {
+        InventoryItem item = lock(e.itemId());
+        if (!item.isActive()) {
+            throw BusinessException.coded(HttpStatus.CONFLICT, "ITEM_INACTIVE",
+                    "El artículo \"" + item.getName() + "\" está inactivo: no se puede recibir una compra con él.");
+        }
+        EntryAmount entry = entryAmount(item, e.quantity(), e.unit(), e.presentationId());
+        if (Math.addExact(item.getQuantityOnHand(), entry.baseQuantity()) > InventoryItem.MAX_ON_HAND) {
+            throw UnitConversion.outOfRange("La existencia de \"" + item.getName() + "\" no puede superar "
+                    + InventoryItem.MAX_ON_HAND + ".");
+        }
+        long after = item.apply(entry.baseQuantity());
+        movements.saveAndFlush(InventoryMovement.forPurchase(item, entry.baseQuantity(), after, e.reason(),
+                entry.inputQuantity(), entry.inputLabel(), e.purchaseId(), e.purchaseLineId(), e.supplierId(),
+                e.unitCost(), e.lineCost(), userId, clock.instant()));
+        return entry.baseQuantity();
     }
 
     /** Artículos activos bajo su mínimo (o agotados), primero los agotados. */

@@ -189,6 +189,12 @@ class UsersApiSecuritySliceTest {
     private co.mongui.gestion.restaurant.application.RestaurantProfileService restaurantProfileService;
 
     @MockitoBean
+    private co.mongui.gestion.purchasing.application.SupplierService supplierService;
+
+    @MockitoBean
+    private co.mongui.gestion.purchasing.application.PurchaseService purchaseService;
+
+    @MockitoBean
     private IdempotencyService idempotencyService;
 
     @MockitoBean
@@ -1038,5 +1044,126 @@ class UsersApiSecuritySliceTest {
             assertDenied(call(post(MOVEMENT_URL), as(role), MOVEMENT_BODY), false);
         }
         verifyNoInteractions(idempotencyService, cashService);
+    }
+
+    private static final String SUPPLIERS = "/api/v1/suppliers";
+    private static final String PURCHASES = "/api/v1/purchases";
+    private static final String SUPPLIER_BODY = "{\"name\":\"Plaza Mayorista\",\"taxId\":\"900123456-1\",\"phone\":\"300 123 4567\"}";
+    private static final String PURCHASE_BODY = "{\"supplierId\":3,\"date\":\"2026-12-07\",\"documentNumber\":\"FAC-1\","
+            + "\"lines\":[{\"inventoryItemId\":10,\"quantity\":5,\"unit\":\"KG\",\"unitCost\":3000}]}";
+
+    private List<MockHttpServletRequestBuilder> procurementRequests() {
+        return List.of(get(SUPPLIERS), get(SUPPLIERS + "/3"),
+                post(SUPPLIERS).contentType(MediaType.APPLICATION_JSON).content(SUPPLIER_BODY),
+                put(SUPPLIERS + "/3").contentType(MediaType.APPLICATION_JSON).content(SUPPLIER_BODY),
+                patch(SUPPLIERS + "/3/active").contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"),
+                get(PURCHASES), get(PURCHASES + "/9"),
+                post(PURCHASES).contentType(MediaType.APPLICATION_JSON).content(PURCHASE_BODY),
+                put(PURCHASES + "/9").contentType(MediaType.APPLICATION_JSON).content(PURCHASE_BODY),
+                post(PURCHASES + "/9/receive"), post(PURCHASES + "/9/cancel"));
+    }
+
+    @Test
+    @DisplayName("Proveedores y compras: sin sesión 401 en cada endpoint, y los servicios no se invocan")
+    void procurementRequiresASession() throws Exception {
+        for (var request : procurementRequests()) {
+            assertDenied(call(request, null, null), true);
+        }
+        verifyNoInteractions(supplierService, purchaseService);
+    }
+
+    @Test
+    @DisplayName("Proveedores y compras: cajero, mesero y cocina reciben 403 en cada endpoint, y los servicios no se invocan")
+    void procurementIsAdminOnly() throws Exception {
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            for (var request : procurementRequests()) {
+                assertDenied(call(request, as(role), null), false);
+            }
+        }
+        verifyNoInteractions(supplierService, purchaseService);
+    }
+
+    @Test
+    @DisplayName("Proveedores: el ADMIN lista con página, crea, edita y activa; valida el cuerpo; no existe DELETE")
+    void adminManagesSuppliers() throws Exception {
+        var supplier = new co.mongui.gestion.purchasing.domain.Supplier("Plaza Mayorista", "900123456-1", null, null, null,
+                null, 5L, Instant.parse("2026-12-07T15:00:00Z"));
+        org.springframework.test.util.ReflectionTestUtils.setField(supplier, "id", 3L);
+        when(supplierService.list(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(supplier),
+                        org.springframework.data.domain.PageRequest.of(1, 20), 41));
+        when(supplierService.create(any(), anyLong())).thenReturn(supplier);
+        when(supplierService.update(anyLong(), any(), anyLong())).thenReturn(supplier);
+        when(supplierService.setActive(anyLong(), anyBoolean(), anyLong())).thenReturn(supplier);
+
+        call(get(SUPPLIERS + "?q=plaza&active=true&page=1&size=20"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Plaza Mayorista"))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.totalElements").value(41))
+                .andExpect(jsonPath("$.totalPages").value(3));
+        verify(supplierService).list("plaza", true, 1, 20);
+        call(post(SUPPLIERS), as("ADMIN"), SUPPLIER_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.taxId").value("900123456-1"));
+        call(put(SUPPLIERS + "/3"), as("ADMIN"), SUPPLIER_BODY).andExpect(status().isOk());
+        call(patch(SUPPLIERS + "/3/active"), as("ADMIN"), "{\"active\":false}").andExpect(status().isOk());
+        verify(supplierService).setActive(3L, false, 5L); // the actor is the token's user
+
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"  \"}").andExpect(status().isBadRequest());
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"X\",\"email\":\"sin-arroba\"}").andExpect(status().isBadRequest());
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"X\",\"phone\":\"llámanos\"}").andExpect(status().isBadRequest());
+        call(patch(SUPPLIERS + "/3/active"), as("ADMIN"), "{}").andExpect(status().isBadRequest());
+        // a supplier with history is never deleted: there is no DELETE
+        mockMvc.perform(delete(SUPPLIERS + "/3").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("Compras: el ADMIN crea borradores válidos, recibe y cancela; el cuerpo se valida; no existe DELETE")
+    void adminManagesPurchases() throws Exception {
+        var purchase = new co.mongui.gestion.purchasing.domain.Purchase(3L, java.time.LocalDate.of(2026, 12, 7), "FAC-1", null,
+                15000, 5L, Instant.parse("2026-12-07T15:00:00Z"));
+        org.springframework.test.util.ReflectionTestUtils.setField(purchase, "id", 9L);
+        var detail = new co.mongui.gestion.purchasing.application.PurchaseService.Detail(purchase, "Plaza Mayorista",
+                List.of(), "Administrador demo", null, null);
+        when(purchaseService.create(any(), anyLong())).thenReturn(detail);
+        when(purchaseService.update(anyLong(), any(), anyLong())).thenReturn(detail);
+        when(purchaseService.receive(anyLong(), anyLong())).thenReturn(detail);
+        when(purchaseService.cancel(anyLong(), anyLong())).thenReturn(detail);
+        when(purchaseService.get(9L)).thenReturn(detail);
+        when(purchaseService.list(any(), anyInt(), anyInt())).thenReturn(new org.springframework.data.domain.PageImpl<>(
+                List.of(new co.mongui.gestion.purchasing.application.PurchaseService.Summary(purchase, "Plaza Mayorista", 2)),
+                org.springframework.data.domain.PageRequest.of(0, 20), 1));
+
+        call(get(PURCHASES + "?status=DRAFT&supplierId=3&from=2026-12-01&to=2026-12-07&q=fac&page=0&size=20"), as("ADMIN"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].lineCount").value(2))
+                .andExpect(jsonPath("$.content[0].status").value("DRAFT"));
+        call(get(PURCHASES + "/9"), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(15000));
+        call(post(PURCHASES), as("ADMIN"), PURCHASE_BODY).andExpect(status().isCreated());
+        call(put(PURCHASES + "/9"), as("ADMIN"), PURCHASE_BODY).andExpect(status().isOk());
+        call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isOk());
+        verify(purchaseService).receive(9L, 5L);
+        call(post(PURCHASES + "/9/cancel"), as("ADMIN"), null).andExpect(status().isOk());
+
+        String noLines = PURCHASE_BODY.replaceAll("\"lines\":\\[.*\\]", "\"lines\":[]");
+        call(post(PURCHASES), as("ADMIN"), noLines).andExpect(status().isBadRequest());
+        for (String badLine : List.of("{\"inventoryItemId\":10,\"quantity\":-1,\"unit\":\"KG\",\"unitCost\":3000}",
+                "{\"inventoryItemId\":10,\"quantity\":0,\"unit\":\"KG\",\"unitCost\":3000}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":0}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":-4}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":100000001}",
+                "{\"quantity\":1,\"unit\":\"KG\",\"unitCost\":3000}")) {
+            call(post(PURCHASES), as("ADMIN"),
+                    "{\"supplierId\":3,\"date\":\"2026-12-07\",\"lines\":[" + badLine + "]}").andExpect(status().isBadRequest());
+        }
+        call(post(PURCHASES), as("ADMIN"), "{\"date\":\"2026-12-07\",\"lines\":[]}").andExpect(status().isBadRequest());
+        mockMvc.perform(delete(PURCHASES + "/9").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(delete(PURCHASES + "/9/receive").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("Compras: la segunda recepción responde 409 ALREADY_RECEIVED con su código")
+    void doubleReceptionAnswers409() throws Exception {
+        when(purchaseService.receive(anyLong(), anyLong())).thenThrow(co.mongui.gestion.shared.error.BusinessException.coded(
+                org.springframework.http.HttpStatus.CONFLICT, "ALREADY_RECEIVED", "La compra ya fue recibida: no se registró ningún movimiento nuevo."));
+        call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_RECEIVED"));
     }
 }

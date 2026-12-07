@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -163,7 +164,7 @@ describe('InventoryPage', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
     presentationList = [];
@@ -747,6 +748,56 @@ describe('InventoryPage', () => {
       fixture.detectChanges();
       expect(text('[data-testid="history-page"]')).toBe('2 de 2');
       expect(($('[data-testid="history-next"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('traces a purchase entry (purchase, supplier, costs) and tells it apart from manual entries, exits, adjustments and pre-V16 history', async () => {
+      await create();
+      await clickIn('Agua', 'view-history');
+      http.expectOne((r) => r.method === 'GET' && r.url === `${INVENTORY_URL}/movements`).flush(
+        page(
+          [
+            { ...MOVE, id: 20, reasonCode: 'PURCHASE', reason: 'Compra #12 · FAC-9', inputLabel: '5 kg', purchaseId: 12, supplierId: 3, unitCost: 3000, lineCost: 15000 },
+            { ...MOVE, id: 19, reasonCode: 'PURCHASE', reason: 'Compra', purchaseId: null, supplierId: null, unitCost: null, lineCost: null },
+            { ...MOVE, id: 18, type: 'EXIT', quantityChange: -2, quantityAfter: 4, reason: null },
+            { ...MOVE, id: 17, type: 'ADJUSTMENT', quantityChange: -1, quantityAfter: 3, reason: 'Conteo', counted: 3, expectedBefore: 4, difference: -1 },
+          ],
+          0,
+          1,
+        ),
+      );
+      await settle();
+      http.expectOne('/api/v1/suppliers/3').flush({ id: 3, name: 'Plaza Mayorista', active: true, createdAt: '', updatedAt: '' });
+      await settle();
+      fixture.detectChanges();
+      expect(texts('[data-testid="move-type"]')).toEqual(['Entrada por compra', 'Entrada', 'Salida', 'Ajuste']);
+      expect(all('[data-testid="move-purchase"]').length).toBe(1); // only the purchase entry has the trace: nothing is invented for the rest
+      expect(text('[data-testid="move-purchase-link"]')).toBe('#12');
+      expect($('[data-testid="move-purchase-link"]')?.getAttribute('href')).toBe('/compras/12');
+      expect(text('[data-testid="move-supplier"]')).toBe('Plaza Mayorista');
+      expect(text('[data-testid="move-unit-cost"]')).toMatch(/3\.000/);
+      expect(text('[data-testid="move-line-cost"]')).toMatch(/15\.000/);
+      expect(text('[data-testid="move-input"]')).toBe('Registrado como: 5 kg');
+      expect(text('[data-testid="move-change"]')).toBe('+6 botella');
+    });
+
+    it('if the supplier cannot be read it shows its number, not an invented name; one request per distinct supplier', async () => {
+      await create();
+      await clickIn('Agua', 'view-history');
+      http.expectOne((r) => r.method === 'GET' && r.url === `${INVENTORY_URL}/movements`).flush(
+        page(
+          [
+            { ...MOVE, id: 22, purchaseId: 13, supplierId: 4, unitCost: 100, lineCost: 600 },
+            { ...MOVE, id: 21, purchaseId: 12, supplierId: 4, unitCost: 100, lineCost: 600 },
+          ],
+          0,
+          1,
+        ),
+      );
+      await settle();
+      http.expectOne('/api/v1/suppliers/4').flush({ detail: 'x' }, { status: 500, statusText: 'Error' });
+      await settle();
+      fixture.detectChanges();
+      expect(texts('[data-testid="move-supplier"]')).toEqual(['Proveedor #4', 'Proveedor #4']);
     });
 
     it('says so when there are no movements', async () => {

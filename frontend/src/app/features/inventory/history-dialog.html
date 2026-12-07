@@ -9,7 +9,7 @@
         @for (m of d.content; track m.id) {
           <li class="move" data-testid="history-item">
             <div class="move-head">
-              <b data-testid="move-type">{{ labels[m.type] }}</b>
+              <b data-testid="move-type">{{ m.purchaseId != null ? 'Entrada por compra' : labels[m.type] }}</b>
               <span class="delta" [class.neg]="m.quantityChange < 0" data-testid="move-change">
                 {{ m.quantityChange > 0 ? '+' : '' }}{{ format(m.quantityChange) }}
               </span>
@@ -18,6 +18,26 @@
               <span data-testid="move-after">Quedó en {{ format(m.quantityAfter) }}</span>
               <span>{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' }} · {{ m.userName }}</span>
             </div>
+            @if (m.purchaseId != null) {
+              <dl class="purchase-trace" data-testid="move-purchase">
+                <div>
+                  <dt>Compra</dt>
+                  <dd><a [routerLink]="['/compras', m.purchaseId]" data-testid="move-purchase-link" (click)="closed.emit()">#{{ m.purchaseId }}</a></dd>
+                </div>
+                <div>
+                  <dt>Proveedor</dt>
+                  <dd data-testid="move-supplier">{{ m.supplierId != null ? (supplierNames().get(m.supplierId) ?? 'Proveedor #' + m.supplierId) : '—' }}</dd>
+                </div>
+                <div>
+                  <dt>Costo unitario</dt>
+                  <dd data-testid="move-unit-cost">{{ m.unitCost ?? 0 | cop }}</dd>
+                </div>
+                <div>
+                  <dt>Costo de la línea</dt>
+                  <dd data-testid="move-line-cost">{{ m.lineCost ?? 0 | cop }}</dd>
+                </div>
+              </dl>
+            }
             @if (m.reasonCode) {
               <p class="reason-code" data-testid="move-reason-code">Motivo: {{ reasonLabels[m.reasonCode] }}</p>
             }

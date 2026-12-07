@@ -109,6 +109,30 @@ export const routes: Routes = [
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
       },
       {
+        path: 'proveedores',
+        title: 'Proveedores · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/suppliers/suppliers-page').then((m) => m.SuppliersPage),
+      },
+      {
+        path: 'compras',
+        title: 'Compras · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchases-page').then((m) => m.PurchasesPage),
+      },
+      {
+        path: 'compras/nueva',
+        title: 'Nueva compra · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchase-detail-page').then((m) => m.PurchaseDetailPage),
+      },
+      {
+        path: 'compras/:id',
+        title: 'Compra · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchase-detail-page').then((m) => m.PurchaseDetailPage),
+      },
+      {
         path: 'configuracion',
         title: 'Configuración · Monguí',
         data: { roles: ['ADMIN'] },
