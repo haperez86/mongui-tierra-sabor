@@ -16,6 +16,7 @@ import {
   ReferenceRule,
   referenceRule,
 } from './payments.model';
+import { MyActivity } from './my-activity';
 import { PaymentReceiptTicket } from './payment-receipt';
 import { PaymentsService } from './payments.service';
 
@@ -50,7 +51,7 @@ interface CashHandover {
 /** "Cobros" (E7): accounts waiting to be paid, the detail of one, the payment with one or more methods, and the result. */
 @Component({
   selector: 'app-payments-page',
-  imports: [PaymentReceiptTicket],
+  imports: [PaymentReceiptTicket, MyActivity],
   templateUrl: './payments-page.html',
   styleUrl: './payments-page.scss',
 })

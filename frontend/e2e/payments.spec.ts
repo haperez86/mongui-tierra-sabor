@@ -15,7 +15,7 @@ async function chooseAccount(page: Page, table: number): Promise<void> {
 test.describe('cashier: payments', () => {
   test('/cobros lists the accounts to collect and fits the viewport', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
-    await expect(page.getByRole('heading', { name: 'Cobros' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true })).toBeVisible();
     await expect(page.getByTestId('pending-row')).toHaveCount(3);
     await expect(page.getByTestId('pending-row').first()).toContainText('Mesa 9');
     await expect(page.getByTestId('pending-row').first()).toContainText('María Fernanda');

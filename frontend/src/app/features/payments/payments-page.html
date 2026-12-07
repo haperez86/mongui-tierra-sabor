@@ -161,7 +161,7 @@
     {{ sending() ? 'Registrando…' : 'Confirmar cobro y cerrar cuenta' }}
   </button>
 } @else {
-  <header class="page-head">
+  <header class="page-head no-print">
     <div>
       <p class="eyebrow">Cajero</p>
       <h1>Cobros</h1>
@@ -180,7 +180,7 @@
   } @else if (pending().length === 0) {
     <p class="muted" data-testid="pending-empty">No hay cuentas por cobrar. Cuando un mesero solicite el cierre, aparecerá aquí.</p>
   } @else {
-    <ul class="list">
+    <ul class="list no-print">
       @for (a of pending(); track a.id) {
         <li>
           <button type="button" class="card account" data-testid="pending-row" [disabled]="opening()" (click)="open(a.id)">
@@ -192,4 +192,6 @@
       }
     </ul>
   }
+
+  <app-my-activity />
 }

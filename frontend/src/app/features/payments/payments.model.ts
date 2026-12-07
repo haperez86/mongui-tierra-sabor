@@ -83,3 +83,38 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
 export const PAYMENT_FORBIDDEN_MESSAGE = 'No tienes permiso para registrar este cobro.';
 export const PAYMENT_FAILED_MESSAGE = 'No se pudo registrar el cobro. Revisa los datos y reintenta: no se cobrará dos veces.';
+
+/** "Mi actividad": the signed-in cashier's own payments. Amounts are applied amounts; change is never income. */
+export interface ActivityMethod {
+  readonly method: string;
+  readonly methodName: string;
+  readonly payments: number;
+  readonly amount: number;
+}
+
+export interface ActivitySummary {
+  readonly from: string;
+  readonly to: string;
+  readonly payments: number;
+  readonly total: number;
+  readonly average: number;
+  readonly methods: readonly ActivityMethod[];
+}
+
+export interface ActivityPayment {
+  readonly paymentId: number;
+  readonly paidAt: string;
+  readonly accountId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly lines: PaymentReceipt['lines'];
+}
+
+export interface ActivityPage {
+  readonly content: readonly ActivityPayment[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}

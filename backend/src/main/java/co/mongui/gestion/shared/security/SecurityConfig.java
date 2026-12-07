@@ -60,6 +60,8 @@ class SecurityConfig {
                         // El comprobante (con las referencias de cada línea) lo consulta solo el cajero.
                         .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/payment").hasRole("CASHIER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payment-methods").hasAnyRole("CASHIER", "ADMIN")
+                        // Mi actividad: el cajero consulta solo sus propios cobros (la identidad sale del token).
+                        .requestMatchers("/api/v1/cashier", "/api/v1/cashier/**").hasRole("CASHIER")
                         // Caja y arqueo: los opera solo el administrador (apertura, movimientos, conteo, cierre y consulta
                         // de la caja abierta). El cajero solo cobra.
                         .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("ADMIN")

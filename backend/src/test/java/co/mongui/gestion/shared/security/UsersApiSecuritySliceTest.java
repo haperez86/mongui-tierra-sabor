@@ -180,6 +180,9 @@ class UsersApiSecuritySliceTest {
     private SalesReportService salesReportService;
 
     @MockitoBean
+    private co.mongui.gestion.cashier.application.CashierActivityService cashierActivityService;
+
+    @MockitoBean
     private IdempotencyService idempotencyService;
 
     @MockitoBean
@@ -581,9 +584,13 @@ class UsersApiSecuritySliceTest {
         }
         verifyNoInteractions(paymentReceiptService);
 
-        when(paymentReceiptService.of(1L)).thenThrow(BusinessException.notFound("La cuenta no tiene un pago registrado."));
+        when(paymentReceiptService.of(1L, 5L)).thenThrow(BusinessException.notFound("La cuenta no tiene un pago registrado."));
         // CASHIER pasa la autorización: llega al servicio (que aquí responde 404).
         call(get(PAYMENT), as("CASHIER"), null).andExpect(status().isNotFound());
+        // la propiedad se decide con el id del token (sub=5), nunca con un dato del cliente
+        call(get(PAYMENT + "?cashierId=99"), as("CASHIER"), null).andExpect(status().isNotFound());
+        verify(paymentReceiptService, org.mockito.Mockito.times(2)).of(1L, 5L);
+        org.mockito.Mockito.verifyNoMoreInteractions(paymentReceiptService);
     }
 
     @Test
@@ -731,6 +738,29 @@ class UsersApiSecuritySliceTest {
                 0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
         call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
+    }
+
+    @Test
+    @DisplayName("Mi actividad: solo CASHIER; ADMIN, mesero y cocina 403; sin sesión 401; la identidad sale del token y no de la URL")
+    void cashierActivityIsCashierOnlyAndUsesTheTokenIdentity() throws Exception {
+        for (String path : List.of("/api/v1/cashier/me/summary", "/api/v1/cashier/me/payments", "/api/v1/cashier/me/other")) {
+            assertDenied(call(get(path), null, null), true);
+            for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(path), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(cashierActivityService);
+
+        when(cashierActivityService.summary(anyLong(), any(), any())).thenReturn(
+                new co.mongui.gestion.cashier.application.CashierActivityView.Summary(null, null, 0, 0, 0, List.of()));
+        when(cashierActivityService.payments(anyLong(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new co.mongui.gestion.shared.api.PageResponse<>(List.of(), 0, 20, 0, 0));
+        // el token del cajero es el sujeto "5"; un cashierId enviado por la URL se ignora
+        call(get("/api/v1/cashier/me/summary?cashierId=99"), as("CASHIER"), null).andExpect(status().isOk());
+        call(get("/api/v1/cashier/me/payments?cashierId=99&size=10"), as("CASHIER"), null).andExpect(status().isOk());
+        verify(cashierActivityService).summary(org.mockito.ArgumentMatchers.eq(5L), any(), any());
+        verify(cashierActivityService).payments(org.mockito.ArgumentMatchers.eq(5L), any(), any(), anyInt(), anyInt());
+        org.mockito.Mockito.verifyNoMoreInteractions(cashierActivityService);
     }
 
     @Test

@@ -60,12 +60,11 @@ class PaymentController {
     }
 
     /**
-     * Comprobante del pago registrado de la cuenta, con la referencia de cada línea. Solo el cajero, que es quien cobra y
-     * entrega el comprobante; {@code 404} si la cuenta no existe o todavía no tiene pago.
+     * Comprobante del pago registrado de la cuenta, con la referencia de cada línea. Solo el cajero que registró el pago (el del token); un pago ajeno responde 404 como una cuenta sin pago; {@code 404} si la cuenta no existe o todavía no tiene pago.
      */
     @GetMapping
     @PreAuthorize("hasRole('CASHIER')")
-    PaymentReceiptResponse receipt(@PathVariable long id) {
-        return PaymentReceiptResponse.from(receipts.of(id));
+    PaymentReceiptResponse receipt(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+        return PaymentReceiptResponse.from(receipts.of(id, CurrentUser.id(jwt)));
     }
 }

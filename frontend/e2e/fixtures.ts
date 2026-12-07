@@ -277,6 +277,40 @@ function paymentsSeed() {
   };
 }
 
+/** A payment as the backend stores it, with who collected it (the "Mi actividad" source). */
+export interface MockLedgerEntry {
+  cashierId: number;
+  paymentId: number;
+  accountId: number;
+  ticketNumber: number;
+  tableNumber: number;
+  total: number;
+  paidAt: string;
+  lines: { method: string; methodName: string; amount: number; reference?: string; cashReceivedAmount?: number; cashChange?: number }[];
+}
+
+export interface MockLedger {
+  entries: MockLedgerEntry[];
+  nextPaymentId: number;
+}
+
+/** Cashier 1 ("me" in the tests) has three payments today, one combined; cashier 2 has two others; plus an old one of cashier 1. */
+export function ledgerSeed(now: Date = new Date()): MockLedger {
+  const at = (minutesAgo: number, days = 0) => new Date(now.getTime() - minutesAgo * 60_000 - days * 86_400_000).toISOString();
+  const line = (method: string, methodName: string, amount: number, extra: Partial<MockLedgerEntry['lines'][number]> = {}) => ({ method, methodName, amount, ...extra });
+  return {
+    nextPaymentId: 900,
+    entries: [
+      { cashierId: 1, paymentId: 801, accountId: 401, ticketNumber: 301, tableNumber: 4, total: 39500, paidAt: at(30), lines: [line('CASH', 'Efectivo', 39500, { cashReceivedAmount: 100000, cashChange: 60500 })] },
+      { cashierId: 1, paymentId: 802, accountId: 402, ticketNumber: 302, tableNumber: 7, total: 50000, paidAt: at(20), lines: [line('NEQUI', 'Nequi', 30000, { reference: 'NQ-4471' }), line('CASH', 'Efectivo', 20000, { cashReceivedAmount: 20000, cashChange: 0 })] },
+      { cashierId: 1, paymentId: 803, accountId: 403, ticketNumber: 303, tableNumber: 2, total: 10500, paidAt: at(10), lines: [line('CASH', 'Efectivo', 10500)] }, // historical: received cash was never stored
+      { cashierId: 2, paymentId: 804, accountId: 404, ticketNumber: 304, tableNumber: 5, total: 88000, paidAt: at(25), lines: [line('DAVIPLATA', 'Daviplata', 88000, { reference: 'DV-OTRO-1' })] },
+      { cashierId: 2, paymentId: 805, accountId: 405, ticketNumber: 305, tableNumber: 6, total: 15000, paidAt: at(5), lines: [line('CASH', 'Efectivo', 15000, { cashReceivedAmount: 20000, cashChange: 5000 })] },
+      { cashierId: 1, paymentId: 790, accountId: 406, ticketNumber: 290, tableNumber: 3, total: 22000, paidAt: at(0, 5), lines: [line('CARD', 'Tarjeta', 22000)] },
+    ],
+  };
+}
+
 const COUNT_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
 
 interface MockCashMovement {
@@ -380,13 +414,16 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
 }
 
 /** Mocks every /api/v1 call. No backend is needed. */
-export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash } = {}): Promise<MockCash> {
+export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashOpen?: boolean; cash?: MockCash; ledger?: MockLedger; cashierId?: number } = {}): Promise<MockCash> {
   const tables = { list: structuredClone(TABLES), nextId: 100, qrVersion: new Map<number, number>(), pinVersion: new Map<number, number>() };
   const access = (t: ApiTable) => accessOf(t, tables.qrVersion.get(t.id) ?? 0, tables.pinVersion.get(t.id) ?? 0);
   const menu = { categories: structuredClone(MENU_CATEGORIES), products: structuredClone(MENU_PRODUCTS), nextId: 100 };
   const inventory = { items: structuredClone(INVENTORY), moves: structuredClone(INVENTORY_MOVES), links: structuredClone(PRODUCT_LINKS), nextMoveId: 1000, nextItemId: 100 };
   const acc = accountsSeed();
   const pay = paymentsSeed();
+  // Shared between sessions (two cashiers) through `options.ledger`; `cashierId` is who THIS session is, as the server would read it from the token.
+  const ledger = options.ledger ?? ledgerSeed();
+  const me = options.cashierId ?? 1;
   // `options.cash` shares one register between several sessions of the same test (the admin opens it, the cashier pays).
   const cash = options.cash ?? cashSeed(options.cashOpen ?? true);
   await page.route('**/api/v1/**', async (route) => {
@@ -800,6 +837,48 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
     if (role === 'CASHIER' && path.endsWith('/accounts') && method === 'GET' && url.searchParams.get('status') === 'PAYMENT_REQUESTED') {
       return json(200, pay.pending());
     }
+    // ---- cashier: "Mi actividad". The identity is `me`; any cashierId sent in the URL is ignored, like the real server.
+    if (path.includes('/cashier/me/') && method === 'GET') {
+      if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      const day = (iso: string) => {
+        const d = new Date(iso);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      // Like the server: with no dates the period is today.
+      const from = url.searchParams.get('from') ?? (url.searchParams.get('to') ? null : day(new Date().toISOString()));
+      const to = url.searchParams.get('to') ?? (url.searchParams.get('from') ? null : day(new Date().toISOString()));
+      const mine = ledger.entries
+        .filter((e) => e.cashierId === me && (!from || day(e.paidAt) >= from) && (!to || day(e.paidAt) <= to))
+        .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+      if (path.endsWith('/summary')) {
+        const total = mine.reduce((sum, e) => sum + e.total, 0);
+        const byMethod = new Map<string, { method: string; methodName: string; payments: number; amount: number }>();
+        for (const e of mine) {
+          for (const l of e.lines) {
+            const m = byMethod.get(l.method) ?? { method: l.method, methodName: l.methodName, payments: 0, amount: 0 };
+            m.payments += 1;
+            m.amount += l.amount; // applied, never the cash handed over
+            byMethod.set(l.method, m);
+          }
+        }
+        return json(200, { from, to, payments: mine.length, total, average: mine.length ? Math.round(total / mine.length) : 0, methods: [...byMethod.values()] });
+      }
+      if (path.endsWith('/payments')) {
+        const size = Number(url.searchParams.get('size') ?? 20);
+        const page = Number(url.searchParams.get('page') ?? 0);
+        const content = mine.slice(page * size, page * size + size).map(({ cashierId: _c, ...rest }) => rest);
+        return json(200, { content, page, size, totalElements: mine.length, totalPages: Math.ceil(mine.length / size) });
+      }
+    }
+    // Receipts of the seeded payments (the real endpoint is CASHIER-only and keyed by account).
+    const ledgerReceipt = path.match(/\/accounts\/(\d+)\/payment$/);
+    if (ledgerReceipt && method === 'GET' && !pay.details.has(Number(ledgerReceipt[1]))) {
+      const entry = ledger.entries.find((e) => e.accountId === Number(ledgerReceipt[1]));
+      if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      // Ownership, like the server: a payment of another cashier answers exactly like an account with no payment.
+      if (!entry || entry.cashierId !== me) return json(404, { status: 404, detail: 'La cuenta no tiene un pago registrado.' });
+      return json(200, { paymentId: entry.paymentId, ticketNumber: entry.ticketNumber, tableNumber: entry.tableNumber, total: entry.total, paidAt: entry.paidAt, lines: entry.lines });
+    }
     const payRoute = path.match(/\/accounts\/(\d+)(\/payment)?$/);
     if (payRoute && pay.details.has(Number(payRoute[1]))) {
       const detail = pay.details.get(Number(payRoute[1])) as ApiPayableAccount;
@@ -851,6 +930,17 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           tableNumber: detail.table.number,
           total: detail.total,
           paidAt: '2026-12-06T15:00:00Z',
+          lines: saved.map((l) => ({ ...l, methodName: PAYMENT_METHODS.find((m) => m.code === l.method)?.name ?? l.method })),
+        });
+        const paymentId = ledger.nextPaymentId++;
+        ledger.entries.push({
+          cashierId: me,
+          paymentId,
+          accountId: detail.id,
+          ticketNumber: detail.ticketNumber,
+          tableNumber: detail.table.number,
+          total: detail.total,
+          paidAt: new Date().toISOString(),
           lines: saved.map((l) => ({ ...l, methodName: PAYMENT_METHODS.find((m) => m.code === l.method)?.name ?? l.method })),
         });
         // Cash lines enter the open session as cash sales.

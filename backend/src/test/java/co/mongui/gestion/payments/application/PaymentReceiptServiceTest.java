@@ -57,7 +57,7 @@ class PaymentReceiptServiceTest {
     @Test
     @DisplayName("F4 el comprobante trae cuenta, mesa, fecha y, por línea, medio, valor y su propia referencia")
     void receiptCarriesEachLineWithItsReference() {
-        var receipt = service.of(10L);
+        var receipt = service.of(10L, 3L);
         assertThat(receipt.ticketNumber()).isEqualTo(1042);
         assertThat(receipt.tableNumber()).isEqualTo(6);
         assertThat(receipt.payment().getTotal()).isEqualTo(150_000);
@@ -82,7 +82,7 @@ class PaymentReceiptServiceTest {
         when(tables.findById(4L)).thenReturn(Optional.of(table));
         var methods = mock(PaymentMethodRepository.class);
         when(methods.findByCodeIn(any())).thenReturn(List.of());
-        var receipt = new PaymentReceiptService(payments, accounts, tables, methods).of(11L);
+        var receipt = new PaymentReceiptService(payments, accounts, tables, methods).of(11L, 3L);
         assertThat(receipt.payment().getLines().get(0).getReference()).isNull();
         assertThat(receipt.methodNames()).isEmpty();
     }
@@ -91,7 +91,49 @@ class PaymentReceiptServiceTest {
     @DisplayName("F4 una cuenta sin pago registrado es 404")
     void noPaymentIsNotFound() {
         when(payments.findByAccountId(10L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.of(10L)).isInstanceOfSatisfying(BusinessException.class,
+        assertThatThrownBy(() -> service.of(10L, 3L)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("Seguridad: el cajero A lee su comprobante, el B lee el suyo y el A no lee el del B (404 como cuenta sin pago)")
+    void aCashierReadsOnlyHisOwnReceipt() {
+        // cuenta 10: cobrada por el cajero 3 (setUp); cuenta 12: cobrada por el cajero 4
+        Payment other = new Payment(12L, 30_000, "k2", 4L, NOW, 7L, List.of(new PaymentLine("CASH", 30_000)));
+        when(payments.findByAccountId(12L)).thenReturn(Optional.of(other));
+        var accounts = mock(AccountRepository.class);
+        when(accounts.findById(10L)).thenReturn(Optional.of(new Account(4L, 1042L, 2L, NOW)));
+        when(accounts.findById(12L)).thenReturn(Optional.of(new Account(4L, 1043L, 2L, NOW)));
+        var tables = mock(DiningTableRepository.class);
+        DiningTable table = mock(DiningTable.class);
+        when(table.getNumber()).thenReturn(6);
+        when(tables.findById(4L)).thenReturn(Optional.of(table));
+        var methods = mock(PaymentMethodRepository.class);
+        when(methods.findByCodeIn(any())).thenReturn(List.of());
+        var both = new PaymentReceiptService(payments, accounts, tables, methods);
+
+        assertThat(both.of(10L, 3L).payment().getTotal()).isEqualTo(150_000); // A: lo suyo
+        assertThat(both.of(12L, 4L).payment().getTotal()).isEqualTo(30_000); // B: lo suyo
+        for (long[] foreign : new long[][] { { 12L, 3L }, { 10L, 4L } }) {
+            assertThatThrownBy(() -> both.of(foreign[0], foreign[1])).isInstanceOfSatisfying(BusinessException.class, e -> {
+                assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                assertThat(e.getMessage()).isEqualTo(PaymentReceiptService.NOT_PAID); // no revela que el pago existe
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("Seguridad: un pago histórico sin cajero no se atribuye a nadie: 404 para cualquier cajero")
+    void paymentWithoutCashierIsNotAttributedToAnyone() {
+        Payment legacy = new Payment(13L, 20_000, "legacy", null, NOW, null, List.of(new PaymentLine("CASH", 20_000)));
+        when(payments.findByAccountId(13L)).thenReturn(Optional.of(legacy));
+        var accounts = mock(AccountRepository.class);
+        when(accounts.findById(13L)).thenReturn(Optional.of(new Account(4L, 901L, 2L, NOW)));
+        var tables = mock(DiningTableRepository.class);
+        var s = new PaymentReceiptService(payments, accounts, tables, mock(PaymentMethodRepository.class));
+        for (long cashier : new long[] { 0L, 3L, 5L }) {
+            assertThatThrownBy(() -> s.of(13L, cashier)).isInstanceOfSatisfying(BusinessException.class,
+                    e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
     }
 }

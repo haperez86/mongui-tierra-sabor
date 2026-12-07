@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL } from '../accounts/accounts.service';
 import { PAYMENT_ERROR_MESSAGES, PAYMENT_FORBIDDEN_MESSAGE, PaymentMethod, referenceRule } from './payments.model';
-import { PAYMENT_METHODS_URL } from './payments.service';
+import { CASHIER_ME_URL, PAYMENT_METHODS_URL } from './payments.service';
 import { PaymentsPage } from './payments-page';
 
 const LIST_URL = `${ACCOUNTS_URL}?status=PAYMENT_REQUESTED`;
@@ -42,7 +42,17 @@ describe('PaymentsPage', () => {
   let fixture: ComponentFixture<PaymentsPage>;
   let root: HTMLElement;
   let http: HttpTestingController;
+  /** "Mi actividad" (its own spec) loads whenever the list view shows; here it just answers empty. */
+  const answerActivity = () => {
+    for (const r of http.match((q) => q.url.startsWith(CASHIER_ME_URL))) {
+      if (r.request.url.endsWith('/summary')) r.flush({ from: '', to: '', payments: 0, total: 0, average: 0, methods: [] });
+      else r.flush({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+    }
+  };
   const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    answerActivity();
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
   };

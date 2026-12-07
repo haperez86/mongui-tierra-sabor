@@ -40,12 +40,21 @@ public class PaymentReceiptService {
         this.methods = methods;
     }
 
-    /** @throws BusinessException 404 si la cuenta no existe o todavía no tiene pago */
+    /**
+     * Comprobante del pago de la cuenta, solo para el cajero que lo registró. El cajero es el del token (nunca un dato del
+     * cliente). Un pago de otro cajero, o histórico sin cajero atribuido, responde igual que una cuenta sin pago, para no
+     * revelar que existe.
+     *
+     * @throws BusinessException 404 si la cuenta no existe, no tiene pago o el pago no es de {@code cashierId}
+     */
     @Transactional(readOnly = true)
-    public StoredReceipt of(long accountId) {
+    public StoredReceipt of(long accountId, long cashierId) {
         Account account = accounts.findById(accountId)
                 .orElseThrow(() -> BusinessException.notFound(AccountService.NOT_FOUND));
         Payment payment = payments.findByAccountId(accountId).orElseThrow(() -> BusinessException.notFound(NOT_PAID));
+        if (payment.getCashierId() == null || payment.getCashierId() != cashierId) {
+            throw BusinessException.notFound(NOT_PAID);
+        }
         int table = tables.findById(account.getTableId()).orElseThrow().getNumber();
         Map<String, String> names = methods.findByCodeIn(
                 payment.getLines().stream().map(l -> l.getMethodCode()).collect(Collectors.toSet())).stream()
