@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ROLE_LABELS, Role } from '../../core/auth/role';
+import { AdminDashboard } from './dashboard/admin-dashboard';
 
 interface RoleHome {
   readonly title: string;
@@ -27,22 +28,8 @@ interface RoleModule {
   readonly path?: string;
 }
 
-export const ROLE_HOMES: Record<Role, RoleHome> = {
-  ADMIN: {
-    title: 'Panel de administración',
-    lead: 'Desde aquí gestionarás el equipo, el menú, las mesas y los informes del restaurante.',
-    modules: [
-      { label: 'Usuarios', path: '/usuarios' },
-      { label: 'Menú y categorías' },
-      { label: 'Mesas y códigos QR' },
-      { label: 'Inventario' },
-      { label: 'Informes' },
-    ],
-    operations: [
-      { id: 'mesas', title: 'Administrar mesas y códigos QR', description: 'Crea mesas, imprime sus códigos QR y gestiona su PIN.', path: '/mesas' },
-      { id: 'cocina', title: 'Supervisión de cocina', description: 'Consulta el tablero de cocina con los platos en preparación y listos.', path: '/cocina' },
-    ],
-  },
+/** Homes of the roles that have a static home. The administrator has the live dashboard (`AdminDashboard`). */
+export const ROLE_HOMES: Record<Exclude<Role, 'ADMIN'>, RoleHome> = {
   CASHIER: {
     title: 'Cobros',
     lead: 'Aquí verás las cuentas por cobrar y registrarás los pagos. La caja la abre el administrador.',
@@ -63,7 +50,7 @@ export const ROLE_HOMES: Record<Role, RoleHome> = {
 /** Home (Phase 1): role-appropriate title and modules; available ones are links, the rest are announced. */
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink],
+  imports: [RouterLink, AdminDashboard],
   templateUrl: './home-page.html',
   styleUrl: './home-page.scss',
 })
@@ -73,7 +60,8 @@ export class HomePage {
   protected readonly user = this.#auth.user;
   protected readonly role = this.#auth.role;
   protected readonly roleLabel = computed(() => ROLE_LABELS[this.role() ?? 'ADMIN']);
-  protected readonly home = computed(() => ROLE_HOMES[this.role() ?? 'ADMIN']);
+  protected readonly isAdmin = computed(() => this.role() === 'ADMIN');
+  protected readonly home = computed(() => ROLE_HOMES[this.role() === null || this.role() === 'ADMIN' ? 'CASHIER' : (this.role() as Exclude<Role, 'ADMIN'>)]);
   protected readonly operations = computed(() => this.home().operations ?? []);
   protected readonly available = computed(() => this.home().modules.filter((m) => m.path));
   protected readonly upcoming = computed(() => this.home().modules.filter((m) => !m.path));

@@ -3,6 +3,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -59,10 +61,14 @@ export class Shell {
   readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
   readonly #alerts = inject(AlertsService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
 
   protected readonly readyCount = this.#alerts.readyCount;
 
   protected readonly user = this.#auth.user;
+  /** Only waiters receive the real-time "order ready" alerts, so only they get the alert banner and its sound controls. */
+  protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
   protected readonly roleLabel = computed(() => ROLE_LABELS[this.#auth.role() ?? 'ADMIN']);
   protected readonly initials = computed(() =>
     (this.user()?.fullName ?? '')
@@ -123,6 +129,14 @@ export class Shell {
     // Navigating closes the drawer. Choosing the page already open does not navigate, so the links also close it on click.
     this.#router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.drawerOpen.set(false));
 
+    // The bottom bar scrolls sideways when a role has many sections (the administrator has ten): keep the active tab in view.
+    effect(() => {
+      this.#url();
+      this.items();
+      // RouterLinkActive sets the `active` class in a microtask after navigation: wait one frame for it.
+      afterNextRender({ write: () => requestAnimationFrame(() => this.revealActiveTab()) }, { injector: this.#injector });
+    });
+
     // Growing past the desktop breakpoint (rotation, resize) turns the drawer into the sidebar: drop its state.
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const query = window.matchMedia(DESKTOP_QUERY);
@@ -135,6 +149,18 @@ export class Shell {
       query.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
     }
+  }
+
+  /** Centers the active tab of the bottom bar horizontally (no-op when the bar fits or is hidden). */
+  private revealActiveTab(): void {
+    const nav = this.#host.nativeElement.querySelector<HTMLElement>('[data-testid="bottom-nav"]');
+    const tab = nav?.querySelector<HTMLElement>('a.active');
+    if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) {
+      return;
+    }
+    const target = tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({ left: Math.max(0, target), behavior: reduceMotion ? 'auto' : 'smooth' });
   }
 
   protected toggleDrawer(): void {

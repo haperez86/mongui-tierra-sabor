@@ -100,6 +100,7 @@ test.describe('waiter: accounts, order and ready alerts', () => {
 
   test('a waiter identifies a table and opens its account', async ({ page }) => {
     await openAs(page, '/mesas');
+    await page.getByTestId('table-tile').nth(1).click();
     await page.getByTestId('identify-number').fill('2');
     await page.getByTestId('identify-pin').fill('1274');
     await page.getByTestId('identify-submit').click();

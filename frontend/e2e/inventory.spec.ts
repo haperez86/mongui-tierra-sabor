@@ -608,7 +608,7 @@ test.describe('/inventario (ADMIN)', () => {
 test.describe('/inventario by profile', () => {
   for (const role of ['CASHIER', 'WAITER', 'KITCHEN'] as const) {
     test(`${role} cannot reach the page`, async ({ page }) => {
-      await open(page, role, role === 'KITCHEN' ? '/menu' : '/mesas', role === 'KITCHEN' ? 'product-row' : 'table-row');
+      await open(page, role, role === 'KITCHEN' ? '/menu' : '/mesas', role === 'KITCHEN' ? 'product-row' : role === 'WAITER' ? 'table-tile' : 'table-row');
       await expect(page.getByRole('link', { name: 'Inventario' })).toHaveCount(0);
       await page.goto('/inventario');
       await expect(page).not.toHaveURL(/\/inventario/);

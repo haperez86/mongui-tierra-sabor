@@ -515,6 +515,23 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
         return json(200, access(table));
       }
     }
+    // ---- kitchen board (KITCHEN and ADMIN) and stock alerts (ADMIN, inside the inventory block): read by the dashboard.
+    if (path.endsWith('/kitchen/board') && method === 'GET') {
+      if (role !== 'ADMIN' && role !== 'KITCHEN') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+      const serverTime = '2026-12-06T15:00:00Z';
+      return json(200, {
+        serverTime,
+        tickets: [
+          { commandId: 1, sequence: 1, table: 4, sentAt: '2026-12-06T14:48:00Z', items: [
+            { id: 11, product: 'Bandeja paisa', quantity: 2, note: null, status: 'PENDING', readyAt: null },
+            { id: 12, product: 'Sopa del día', quantity: 1, note: null, status: 'READY', readyAt: '2026-12-06T14:55:00Z' },
+          ] },
+          { commandId: 2, sequence: 1, table: 2, sentAt: '2026-12-06T14:56:00Z', items: [
+            { id: 21, product: 'Trucha', quantity: 1, note: 'sin sal', status: 'IN_PREPARATION', readyAt: null },
+          ] },
+        ],
+      });
+    }
     // ---- inventory (ADMIN only, like the backend; the order matters: more specific routes first)
     if (/\/inventory(\/|$)/.test(path)) {
       if (role !== 'ADMIN') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
@@ -523,6 +540,12 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       const duplicated = (name: string, exceptId = 0) => inventory.items.some((a) => a.id !== exceptId && a.name.toLowerCase() === String(name).trim().toLowerCase());
       const duplicate = () => json(409, { status: 409, code: 'DUPLICATE', detail: 'Ya existe un artículo con ese nombre.' });
 
+      if (path.endsWith('/inventory/alerts') && method === 'GET') {
+        return json(200, [
+          { itemId: 3, name: 'Agua con gas', unitType: 'UNIT', unit: 'botella', quantityOnHand: 0, minStock: 6, level: 'OUT' },
+          { itemId: 1, name: 'Café de origen', unitType: 'UNIT', unit: 'bolsa de 500 g', quantityOnHand: 2, minStock: 5, level: 'LOW' },
+        ]);
+      }
       // Real stock mode of every product, published or not (the product form reads it).
       if (path.endsWith('/inventory/product-modes') && method === 'GET') {
         return json(200, menu.products.map((p) => ({ productId: p.id, stockMode: inventory.links.some((l) => l.productId === p.id) ? 'ITEM' : 'NONE' })));

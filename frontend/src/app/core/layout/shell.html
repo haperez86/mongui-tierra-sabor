@@ -85,7 +85,9 @@
   </aside>
 
   <main class="content" id="main">
-    <app-alert-banner />
+    @if (isWaiter()) {
+      <app-alert-banner />
+    }
     <router-outlet />
   </main>
 

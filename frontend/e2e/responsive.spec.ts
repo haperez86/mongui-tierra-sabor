@@ -53,7 +53,7 @@ test.describe('login', () => {
 test.describe('shell and /inicio', () => {
   test('no horizontal overflow, targets >= 44px, screenshot', async ({ page }, testInfo) => {
     await openAdmin(page, '/inicio');
-    await expect(page.getByTestId('home-title')).toHaveText('Panel de administración');
+    await expect(page.getByTestId('home-title')).toHaveText('Dashboard');
     await expectNoHorizontalOverflow(page, 'inicio');
     await expectTouchTargets(page, 'inicio');
     await snap(page, testInfo, 'inicio');
@@ -326,5 +326,36 @@ test.describe('/usuarios (ADMIN)', () => {
     await snap(page, testInfo, 'password-dialog', false);
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dialog).toBeHidden();
+  });
+});
+
+test.describe('bottom bar of the administrator (ten sections)', () => {
+  test('the active tab is always inside the visible area of the bar, wherever it sits', async ({ page }) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
+    await mockApi(page, 'ADMIN');
+    await signInAs(page, 'ADMIN');
+    for (const path of NAV_ADMIN) {
+      await page.goto(path);
+      const active = page.locator('[data-testid="bottom-nav"] a.active');
+      await expect(active).toHaveCount(1);
+      await expect
+        .poll(async () => {
+          const fits = await page.evaluate(() => {
+            const nav = document.querySelector<HTMLElement>('[data-testid="bottom-nav"]')!.getBoundingClientRect();
+            const tab = document.querySelector<HTMLElement>('[data-testid="bottom-nav"] a.active')!.getBoundingClientRect();
+            return tab.left >= nav.left - 1 && tab.right <= nav.right + 1;
+          });
+          return fits;
+        }, { message: `active tab of ${path} must be fully visible` })
+        .toBe(true);
+    }
+  });
+
+  test('roles that do not receive ready-dish alerts never see the sound controls', async ({ page }) => {
+    await mockApi(page, 'ADMIN');
+    await signInAs(page, 'ADMIN');
+    await page.goto('/inicio');
+    await expect(page.getByTestId('home-title')).toBeVisible();
+    await expect(page.getByTestId('sound-note')).toHaveCount(0);
   });
 });

@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
@@ -24,6 +24,7 @@ export class TablesPage {
   readonly #auth = inject(AuthService);
   readonly #service = inject(TablesService);
   readonly #toast = inject(ToastService);
+  protected readonly identify = viewChild(IdentifyPanel);
 
   protected readonly tables = httpResource<DiningTable[]>(() => TABLES_URL);
   protected readonly rows = computed(() =>
@@ -32,10 +33,27 @@ export class TablesPage {
   protected readonly isAdmin = computed(() => this.#auth.role() === 'ADMIN');
   protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
 
+  /** Waiter: the identification form is a secondary action; it opens on demand, or by itself while a table is identified. */
+  protected readonly identifyOpen = signal(false);
+  protected readonly showIdentify = computed(() => this.identifyOpen() || this.#service.current() !== null);
+
   protected readonly creating = signal(false);
   protected readonly editing = signal<DiningTable | null>(null);
   protected readonly showing = signal<DiningTable | null>(null);
   protected readonly busyId = signal<number | null>(null);
+
+  protected toggleIdentify(): void {
+    this.identifyOpen.update((open) => !open);
+  }
+
+  /** Tapping a table starts its identification: the panel opens with the number filled in and the PIN focused. */
+  protected pick(table: DiningTable): void {
+    this.identifyOpen.set(true);
+    setTimeout(() => {
+      this.identify()?.prefill(table.number);
+      document.getElementById('identify-title')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
 
   protected onSaved(table: DiningTable): void {
     const edited = this.editing() !== null;

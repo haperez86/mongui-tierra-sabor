@@ -1,0 +1,125 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow" data-testid="home-role">Administrador</div>
+    <h1 data-testid="home-title">Dashboard</h1>
+    <p class="muted">
+      Hola, {{ user()?.fullName }} · <span data-testid="dash-day">{{ day }}</span>
+    </p>
+  </div>
+</div>
+
+<div class="layout" data-testid="admin-dashboard">
+  <div class="main">
+    <app-dashboard-card title="Caja" [source]="data.cash.state()" (retry)="data.cash.retry()" data-testid="dash-cash">
+      @if (session(); as s) {
+        <div class="cash-state">
+          <span class="pill" data-testid="cash-status">Abierta</span>
+          <span class="muted">Desde las {{ clock(toDate(s.openedAt)) }} · {{ s.openedBy }}</span>
+        </div>
+        <p class="cash-label muted">Efectivo esperado</p>
+        <p class="cash-amount" data-testid="cash-expected">{{ s.expectedCash | cop }}</p>
+        <div class="cash-actions">
+          <a class="btn primary" routerLink="/caja" data-testid="cash-go">Ir a Caja</a>
+          <a class="btn" routerLink="/arqueo" data-testid="cash-arqueo">Arqueo</a>
+        </div>
+      } @else {
+        <div class="cash-state">
+          <span class="pill busy" data-testid="cash-status">Caja cerrada</span>
+          <span class="muted">No hay un turno de caja abierto.</span>
+        </div>
+        <div class="cash-actions">
+          <a class="btn primary" routerLink="/caja" data-testid="cash-open">Abrir caja</a>
+          <a class="btn" routerLink="/arqueo/historial" data-testid="cash-history">Historial</a>
+        </div>
+      }
+    </app-dashboard-card>
+
+    <div class="tiles" role="group" aria-label="Indicadores del día" data-testid="dash-tiles">
+      <app-kpi-tile
+        label="Recaudado hoy"
+        [source]="data.sales.state()"
+        [value]="(sales()?.collected ?? 0) | cop"
+        [hint]="sales() ? (sales()!.accounts === 1 ? '1 cuenta cobrada' : sales()!.accounts + ' cuentas cobradas') : ''"
+        (retry)="data.sales.retry()"
+        data-testid="kpi-collected"
+      />
+      <app-kpi-tile
+        label="Ticket promedio"
+        [source]="data.sales.state()"
+        [value]="(sales()?.averageTicket ?? 0) | cop"
+        [hint]="sales()?.accounts === 0 ? 'Sin cobros hoy' : ''"
+        (retry)="data.sales.retry()"
+        data-testid="kpi-average"
+      />
+      <app-kpi-tile
+        label="Cuentas abiertas"
+        [source]="data.accounts.state()"
+        [value]="'' + (accounts()?.open ?? 0)"
+        [hint]="accounts()?.paymentRequested ? accounts()!.paymentRequested + ' esperan cobro' : ''"
+        (retry)="data.accounts.retry()"
+        data-testid="kpi-open"
+      />
+      <app-kpi-tile
+        label="Por cobrar"
+        [source]="data.accounts.state()"
+        [value]="(accounts()?.toCollect ?? 0) | cop"
+        [hint]="accounts()?.paymentRequested ? 'En ' + accounts()!.paymentRequested + (accounts()!.paymentRequested === 1 ? ' cuenta' : ' cuentas') : 'Nada por cobrar'"
+        (retry)="data.accounts.retry()"
+        data-testid="kpi-to-collect"
+      />
+      <app-kpi-tile
+        label="Mesas ocupadas"
+        [source]="data.tables.state()"
+        [value]="(tables()?.occupied ?? 0) + ' de ' + (tables()?.active ?? 0)"
+        (retry)="data.tables.retry()"
+        data-testid="kpi-tables"
+      />
+    </div>
+  </div>
+
+  <div class="side">
+    <app-dashboard-card title="Cocina" [source]="data.kitchen.state()" (retry)="data.kitchen.retry()" data-testid="dash-kitchen">
+      @if (kitchen(); as k) {
+        @if (k.pending + k.inPreparation + k.ready === 0) {
+          <p class="muted" data-testid="kitchen-empty">Sin pedidos en cocina.</p>
+        } @else {
+          <dl class="stats">
+            <div><dt>Pendientes</dt><dd data-testid="kitchen-pending">{{ k.pending }}</dd></div>
+            <div><dt>En preparación</dt><dd data-testid="kitchen-prep">{{ k.inPreparation }}</dd></div>
+            <div><dt>Listos</dt><dd data-testid="kitchen-ready">{{ k.ready }}</dd></div>
+          </dl>
+          @if (k.oldestPendingMs !== null) {
+            <p class="muted" data-testid="kitchen-oldest">Pendiente más antiguo: {{ age(k.oldestPendingMs) }}</p>
+          }
+        }
+        <a class="btn" routerLink="/cocina" data-testid="kitchen-go">Ver cocina</a>
+      }
+    </app-dashboard-card>
+
+    <app-dashboard-card title="Inventario" [source]="data.stock.state()" (retry)="data.stock.retry()" data-testid="dash-stock">
+      @if (stock(); as s) {
+        @if (s.out + s.low === 0) {
+          <p class="muted" data-testid="stock-empty">Sin alertas de inventario.</p>
+        } @else {
+          <dl class="stats two">
+            <div><dt>Agotados</dt><dd data-testid="stock-out">{{ s.out }}</dd></div>
+            <div><dt>Bajo mínimo</dt><dd data-testid="stock-low">{{ s.low }}</dd></div>
+          </dl>
+        }
+        <a class="btn" routerLink="/inventario" data-testid="stock-go">Ver inventario</a>
+      }
+    </app-dashboard-card>
+
+    <section class="card" aria-labelledby="links-title" data-testid="home-operations">
+      <h2 id="links-title" class="section-title">Accesos rápidos</h2>
+      <div class="links">
+        @for (l of links; track l.id) {
+          <a class="op-card" [routerLink]="l.path" [attr.data-testid]="'home-op-' + l.id">
+            <b>{{ l.title }}</b>
+            <span class="muted">{{ l.hint }}</span>
+          </a>
+        }
+      </div>
+    </section>
+  </div>
+</div>

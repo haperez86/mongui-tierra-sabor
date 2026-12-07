@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { problemCode } from '../../shared/forms/problem-code';
@@ -23,6 +23,7 @@ export class IdentifyPanel {
   readonly #service = inject(TablesService);
   readonly #accounts = inject(AccountsService);
   readonly #router = inject(Router);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly mode = signal<Mode>('pin');
   protected readonly qr = signal('');
@@ -39,6 +40,15 @@ export class IdentifyPanel {
     const n = this.number().trim();
     return /^\d{1,4}$/.test(n) && Number(n) >= 1 && Number(n) <= MAX_TABLE_NUMBER && /^\d{4}$/.test(this.pin().trim());
   });
+
+  /** The waiter tapped a table of the salon: start the number + PIN identification for it, ready to type the PIN. */
+  prefill(tableNumber: number): void {
+    this.mode.set('pin');
+    this.number.set(String(tableNumber));
+    this.pin.set('');
+    this.error.set('');
+    setTimeout(() => this.#host.nativeElement.querySelector<HTMLInputElement>('#id-pin')?.focus());
+  }
 
   protected async submit(): Promise<void> {
     if (!this.valid() || this.busy()) {
