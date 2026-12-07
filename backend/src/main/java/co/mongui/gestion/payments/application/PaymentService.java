@@ -56,16 +56,25 @@ public class PaymentService {
     public static final String REFERENCE_REQUIRED_MESSAGE = "Falta la referencia de la transacción de %s.";
     public static final String REFERENCE_NOT_ALLOWED_MESSAGE = "El efectivo no lleva referencia de transacción.";
     public static final String REFERENCE_INVALID = "La referencia no puede tener más de 60 caracteres ni caracteres de control.";
+    public static final String CASH_RECEIVED_NOT_ALLOWED_MESSAGE = "Solo el efectivo admite efectivo recibido y cambio.";
+    public static final String CASH_RECEIVED_INSUFFICIENT_MESSAGE = "El efectivo recibido no puede ser menor que el valor aplicado.";
     public static final int REFERENCE_MAX = 60;
 
     /** Medios digitales cuya referencia de transacción es obligatoria (docs/14 §5). La tarjeta la admite opcional. */
     static final Set<String> REFERENCE_REQUIRED = Set.of("NEQUI", "DAVIPLATA", "TRANSFER");
 
-    /** Una línea del pago solicitado: medio, monto y la referencia propia de esa línea (puede ser nula). */
-    public record Line(String method, long amount, String reference) {
+    /**
+     * Una línea del pago solicitado: medio, monto aplicado, la referencia propia de esa línea y, solo en efectivo, el
+     * efectivo que entregó el cliente. Referencia y efectivo recibido pueden ser nulos.
+     */
+    public record Line(String method, long amount, String reference, Long cashReceivedAmount) {
+
+        public Line(String method, long amount, String reference) {
+            this(method, amount, reference, null);
+        }
 
         public Line(String method, long amount) {
-            this(method, amount, null);
+            this(method, amount, null, null);
         }
     }
 
@@ -166,8 +175,10 @@ public class PaymentService {
                 throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_METHOD_INVALID", METHOD_INVALID);
             }
         }
-        return lines.stream().map(l -> new PaymentLine(l.method(), l.amount(), referenceOf(l, found.get(l.method()))))
-                .toList();
+        return lines.stream().map(l -> {
+            PaymentMethod method = found.get(l.method());
+            return new PaymentLine(l.method(), l.amount(), referenceOf(l, method), cashReceivedOf(l, method));
+        }).toList();
     }
 
     /** La referencia de una línea: obligatoria en Nequi, Daviplata y transferencia, opcional en tarjeta, ninguna en efectivo. */
@@ -191,5 +202,28 @@ public class PaymentService {
             return null;
         }
         return reference;
+    }
+
+    /**
+     * Efectivo recibido de una línea. Solo el efectivo lo lleva: sin valor explícito se asume pago exacto (recibido =
+     * aplicado); con valor, nunca menor que lo aplicado. En un medio digital se rechaza. El cambio no se guarda: se deriva.
+     */
+    private static Long cashReceivedOf(Line line, PaymentMethod method) {
+        Long received = line.cashReceivedAmount();
+        if (!method.isCash()) {
+            if (received != null) {
+                throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_CASH_RECEIVED_NOT_ALLOWED",
+                        CASH_RECEIVED_NOT_ALLOWED_MESSAGE);
+            }
+            return null;
+        }
+        if (received == null) {
+            return line.amount();
+        }
+        if (received < line.amount()) {
+            throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_CASH_RECEIVED_INSUFFICIENT",
+                    CASH_RECEIVED_INSUFFICIENT_MESSAGE);
+        }
+        return received;
     }
 }

@@ -14,6 +14,13 @@
         </li>
       }
     </ul>
+    @if (p.cash; as c) {
+      <dl class="handover" data-testid="result-handover">
+        <div><dt>Efectivo recibido</dt><dd data-testid="result-received">{{ money(c.received) }}</dd></div>
+        <div><dt>Aplicado a la cuenta</dt><dd data-testid="result-applied">{{ money(c.applied) }}</dd></div>
+        <div class="change"><dt>Cambio a devolver</dt><dd data-testid="result-change">{{ money(c.change) }}</dd></div>
+      </dl>
+    }
     <div class="result-actions">
       <button type="button" class="btn" data-testid="print-receipt" (click)="printReceipt()">Imprimir comprobante</button>
       <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
@@ -114,6 +121,20 @@
       <button type="button" class="btn small" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
         {{ lines().length === 0 ? 'Agregar medio de pago' : 'Agregar otro medio' }}
       </button>
+
+      @if (cashLine()) {
+        <div class="field short handover-field">
+          <label for="received">Efectivo recibido (opcional)</label>
+          <input id="received" type="text" inputmode="numeric" autocomplete="off" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
+          @if (changeDue() !== null) {
+            @if (changeDue()! >= 0) {
+              <p class="change-due" data-testid="pay-change" aria-live="polite">Cambio a devolver <b>{{ money(changeDue()!) }}</b></p>
+            } @else {
+              <p class="form-error" data-testid="pay-change-short" role="status">El efectivo recibido no alcanza: faltan {{ money(-changeDue()!) }}.</p>
+            }
+          }
+        </div>
+      }
 
       <p class="sums" aria-live="polite">
         <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>

@@ -13,6 +13,10 @@
         @if (l.reference) {
           <span class="row" data-testid="receipt-reference">Referencia: {{ l.reference }}</span>
         }
+        @if (l.cashReceivedAmount !== undefined) {
+          <span class="row" data-testid="receipt-received">Efectivo recibido: {{ money(l.cashReceivedAmount) }}</span>
+          <span class="row" data-testid="receipt-change">Cambio: {{ money(l.cashChange ?? l.cashReceivedAmount - l.amount) }}</span>
+        }
       </li>
     }
   </ul>

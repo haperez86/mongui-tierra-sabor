@@ -499,4 +499,103 @@ describe('PaymentsPage', () => {
       expect(receipt).not.toMatch(/(NIT|IVA|RUT|Resoluci[oó]n|Direcci[oó]n|Tel[eé]fono)/i);
     });
   });
+
+  describe('cash handed over and change', () => {
+    const ACCOUNT_39500 = { ...ACCOUNT, total: 39500 };
+    const DETAIL_39500: AccountDetail = {
+      ...DETAIL,
+      total: 39500,
+      commands: [{ id: 9, sequence: 1, sentAt: '2026-12-02T18:05:00Z', items: [{ id: 22, product: 'Bandeja', quantity: 1, unitPrice: 39500, note: null, status: 'DELIVERED' }] }],
+    };
+    const RESULT_39500 = { ...RESULT, total: 39500, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 100000, cashChange: 60500 }] };
+
+    it('$39.500 with $100.000 received: sends amount 39.500 and cashReceivedAmount 100.000, shows the change the server saved', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('39500');
+      await type('cash-received', 0, '100000');
+      expect(text('[data-testid="pay-change"]')).toMatch(/60\.500/);
+      expect(submit().disabled).toBe(false);
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 100000 }] }); // applied stays 39.500
+      req.flush(RESULT_39500, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(text('[data-testid="result-received"]')).toMatch(/100\.000/);
+      expect(text('[data-testid="result-applied"]')).toMatch(/39\.500/);
+      expect(text('[data-testid="result-change"]')).toMatch(/60\.500/);
+      expect(text('[data-testid="result-total"]')).toMatch(/39\.500/);
+    });
+
+    it('typing 100.000 as the CASH amount is still rejected (the account only takes its total)', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 0, '100000');
+      expect(submit().disabled).toBe(true);
+      expect(text('[data-testid="pay-remaining"]')).toContain('Sobran');
+    });
+
+    it('received below the cash line says how much is missing, shows no change and blocks the payment until fixed or cleared', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('cash-received', 0, '30000');
+      expect(text('[data-testid="pay-change-short"]')).toMatch(/9\.500/);
+      expect($('[data-testid="pay-change"]')).toBeNull();
+      expect(submit().disabled).toBe(true);
+      await type('cash-received', 0, '');
+      expect(submit().disabled).toBe(false);
+    });
+
+    it('without a received value the body carries no cashReceivedAmount (the server assumes an exact payment)', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500 }] });
+      req.flush({ ...RESULT_39500, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 39500, cashChange: 0 }] }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(text('[data-testid="result-change"]')).toMatch(/0/);
+      expect(text('[data-testid="result-received"]')).toMatch(/39\.500/);
+    });
+
+    it('with a combined payment the change is computed against the CASH line only', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 0, '20000');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 1, 'NEQUI');
+      await type('line-reference', 0, 'NQ777');
+      await type('cash-received', 0, '50000');
+      expect(text('[data-testid="pay-change"]')).toMatch(/30\.000/);
+      expect(text('[data-testid="pay-remaining"]')).toContain('Cuadra');
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      // Only the CASH line carries the received cash; Nequi keeps its reference exactly as before.
+      expect(req.request.body.lines).toEqual([
+        { method: 'CASH', amount: 20000, cashReceivedAmount: 50000 },
+        { method: 'NEQUI', amount: 19500, reference: 'NQ777' },
+      ]);
+      req.flush({ ...RESULT_39500, lines: [{ method: 'CASH', amount: 20000, cashReceivedAmount: 50000, cashChange: 30000 }, { method: 'NEQUI', amount: 19500, reference: 'NQ777' }] }, { status: 201, statusText: 'Created' });
+    });
+
+    it('without a cash line there is no cash-received field', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 0, 'NEQUI');
+      expect($('[data-testid="cash-received"]')).toBeNull();
+    });
+  });
 });

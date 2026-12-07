@@ -369,4 +369,78 @@ class PaymentServiceTest {
         assertThat(account.getVersion()).isEqualTo(2);
         verify(payments, never()).saveAndFlush(any());
     }
+
+    private static final org.assertj.core.groups.Tuple NONE = null;
+
+    private List<org.assertj.core.groups.Tuple> savedCash() {
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).saveAndFlush(saved.capture());
+        return saved.getValue().getLines().stream()
+                .map(l -> org.assertj.core.groups.Tuple.tuple(l.getMethodCode(), l.getAmount(), l.getCashReceivedAmount(), l.getCashChange()))
+                .toList();
+    }
+
+    @Test
+    @DisplayName("Efectivo: $39.500 aplicados y $100.000 recibidos se guardan aparte; el pago y la cuenta cierran por $39.500; cambio 60.500")
+    void cashReceivedAboveTheAppliedAmount() {
+        withItems(item(ItemStatus.DELIVERED, 39500, 1));
+        pay(2, List.of(new PaymentService.Line("CASH", 39500, null, 100_000L)));
+
+        assertThat(savedCash()).containsExactly(org.assertj.core.groups.Tuple.tuple("CASH", 39500L, 100_000L, 60_500L));
+        assertThat(account.getStatus()).isEqualTo(AccountStatus.CLOSED);
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getTotal()).isEqualTo(39500); // lo recibido nunca aumenta la venta
+    }
+
+    @Test
+    @DisplayName("Efectivo exacto: sin valor explícito se asume recibido = aplicado y el cambio es 0")
+    void exactCashAssumesReceivedEqualsApplied() {
+        pay(2, List.of(new PaymentService.Line("CASH", 45000)));
+        assertThat(savedCash()).containsExactly(org.assertj.core.groups.Tuple.tuple("CASH", 45000L, 45_000L, 0L));
+    }
+
+    @Test
+    @DisplayName("Efectivo recibido explícito e igual al aplicado: cambio 0")
+    void explicitExactCash() {
+        pay(2, List.of(new PaymentService.Line("CASH", 45000, null, 45_000L)));
+        assertThat(savedCash()).containsExactly(org.assertj.core.groups.Tuple.tuple("CASH", 45000L, 45_000L, 0L));
+    }
+
+    @Test
+    @DisplayName("Pago combinado Nequi 30.000 + Daviplata 20.000 + efectivo 50.000 con 100.000 recibidos: cambio 50.000, digitales sin efectivo")
+    void combinedPaymentWithChange() {
+        withItems(item(ItemStatus.DELIVERED, 100000, 1));
+        pay(2, List.of(line("NEQUI", 30000, "NQ123456"), line("DAVIPLATA", 20000, "DV987654"),
+                new PaymentService.Line("CASH", 50000, null, 100_000L)));
+
+        assertThat(savedCash()).containsExactly(org.assertj.core.groups.Tuple.tuple("NEQUI", 30000L, null, null),
+                org.assertj.core.groups.Tuple.tuple("DAVIPLATA", 20000L, null, null),
+                org.assertj.core.groups.Tuple.tuple("CASH", 50000L, 100_000L, 50_000L));
+        assertThat(savedLines()).containsExactly(org.assertj.core.groups.Tuple.tuple("NEQUI", 30000L, "NQ123456"),
+                org.assertj.core.groups.Tuple.tuple("DAVIPLATA", 20000L, "DV987654"), org.assertj.core.groups.Tuple.tuple("CASH", 50000L, null));
+    }
+
+    @Test
+    @DisplayName("Efectivo recibido menor que el aplicado: 422 PAYMENT_CASH_RECEIVED_INSUFFICIENT y no se guarda ni se cierra nada")
+    void cashReceivedBelowTheAppliedAmountIsRejected() {
+        assertRejected(2, List.of(new PaymentService.Line("CASH", 45000, null, 44_999L)), HttpStatus.UNPROCESSABLE_CONTENT,
+                "PAYMENT_CASH_RECEIVED_INSUFFICIENT");
+        assertThat(account.getStatus()).isEqualTo(AccountStatus.PAYMENT_REQUESTED);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = { "NEQUI", "DAVIPLATA", "TRANSFER", "CARD" })
+    @DisplayName("Un medio digital no admite efectivo recibido: 422 PAYMENT_CASH_RECEIVED_NOT_ALLOWED")
+    void digitalMethodsRejectCashReceived(String method) {
+        assertRejected(2, List.of(new PaymentService.Line(method, 45000, "REF-1", 50_000L)), HttpStatus.UNPROCESSABLE_CONTENT,
+                "PAYMENT_CASH_RECEIVED_NOT_ALLOWED");
+    }
+
+    @Test
+    @DisplayName("Una línea de efectivo inválida rechaza todo el pago combinado")
+    void invalidCashLineRejectsTheCombinedPayment() {
+        assertRejected(2, List.of(line("NEQUI", 25000, "NQ1"), new PaymentService.Line("CASH", 20000, null, 10_000L)),
+                HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_CASH_RECEIVED_INSUFFICIENT");
+    }
 }

@@ -37,6 +37,14 @@ interface Paid {
   readonly tableNumber: number;
   /** What the receipt prints: first built from the saved payment the server returned, then re-read from `GET /payment`. */
   readonly receipt: PaymentReceipt;
+  /** The cash line as the server saved it (applied, received, change); null when there is no cash line or no saved received. */
+  readonly cash: CashHandover | null;
+}
+
+interface CashHandover {
+  readonly received: number;
+  readonly applied: number;
+  readonly change: number;
 }
 
 /** "Cobros" (E7): accounts waiting to be paid, the detail of one, the payment with one or more methods, and the result. */
@@ -74,6 +82,26 @@ export class PaymentsPage implements OnInit {
   protected readonly amounts = computed(() => this.lines().map((l) => parseAmount(l.amount)));
   protected readonly sum = computed(() => this.amounts().reduce<number>((acc, a) => acc + (a ?? 0), 0));
   protected readonly difference = computed(() => (this.account()?.total ?? 0) - this.sum());
+  /** Cash the customer handed over (optional). Sent with the CASH line; the server validates it and computes the change. */
+  protected readonly received = signal('');
+  protected readonly cashLine = computed(() => {
+    const i = this.lines().findIndex((l) => l.method === 'CASH');
+    return i < 0 ? null : { applied: this.amounts()[i] };
+  });
+  protected readonly receivedAmount = computed(() => parseAmount(this.received()));
+  /** `null` while there is nothing to compute; negative means the customer gave less than the cash line. */
+  protected readonly changeDue = computed<number | null>(() => {
+    const cash = this.cashLine();
+    const got = this.receivedAmount();
+    if (!cash || cash.applied === null || got === null) return null;
+    return got - cash.applied;
+  });
+  /** Typed but unusable (not whole pesos) or below the cash line: the payment is not sent until it is fixed or cleared. */
+  protected readonly receivedOk = computed(() => {
+    if (!this.cashLine() || this.received().trim() === '') return true;
+    const change = this.changeDue();
+    return change !== null && change >= 0;
+  });
   protected readonly repeated = computed(() => {
     const codes = this.lines().map((l) => l.method);
     return new Set(codes).size !== codes.length;
@@ -93,7 +121,7 @@ export class PaymentsPage implements OnInit {
   protected readonly canSubmit = computed(() => {
     if (!this.account() || this.sending()) return false;
     if (this.free()) return this.lines().length === 0;
-    return this.lines().length > 0 && this.amounts().every((a) => a !== null) && !this.repeated() && this.referencesOk() && this.difference() === 0;
+    return this.lines().length > 0 && this.amounts().every((a) => a !== null) && !this.repeated() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
   });
   protected readonly error = computed(() => this.serverError() || this.validation());
 
@@ -180,6 +208,17 @@ export class PaymentsPage implements OnInit {
     return referenceRule(this.methods().find((m) => m.code === method));
   }
 
+  protected setReceived(value: string): void {
+    this.received.set(value);
+  }
+
+  /** What the server saved for the cash line: applied, received and the change it computed (never the typed values). */
+  #handover(result: PaymentResult): CashHandover | null {
+    const cash = result.lines.find((l) => l.method === 'CASH');
+    if (!cash || cash.cashReceivedAmount === undefined) return null;
+    return { received: cash.cashReceivedAmount, applied: cash.amount, change: cash.cashChange ?? cash.cashReceivedAmount - cash.amount };
+  }
+
   protected setAmount(lid: number, amount: string): void {
     this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, amount } : l)));
   }
@@ -198,14 +237,22 @@ export class PaymentsPage implements OnInit {
     // Each line sends only its own reference, and only when its method takes one.
     const body: PaymentLine[] = this.lines().map((l, i) => {
       const reference = this.ruleOf(l.method) === 'none' ? '' : l.reference.trim();
-      return { method: l.method, amount: this.amounts()[i] as number, ...(reference ? { reference } : {}) };
+      const cashReceivedAmount = l.method === 'CASH' ? this.receivedAmount() : null;
+      return {
+        method: l.method,
+        amount: this.amounts()[i] as number,
+        ...(reference ? { reference } : {}),
+        ...(cashReceivedAmount !== null ? { cashReceivedAmount } : {}),
+      };
     });
     this.sending.set(true);
     this.serverError.set('');
     try {
       const result = await this.#payments.pay(account.id, this.#key(), account.version, body);
+      const handover = this.#handover(result);
       this.paid.set({
         result,
+        cash: handover,
         tableNumber: account.table.number,
         receipt: {
           paymentId: result.paymentId,
@@ -213,11 +260,18 @@ export class PaymentsPage implements OnInit {
           tableNumber: account.table.number,
           total: result.total,
           paidAt: result.paidAt,
-          lines: result.lines.map((l) => ({ method: l.method, methodName: this.methodName(l.method), amount: l.amount, ...(l.reference ? { reference: l.reference } : {}) })),
+          lines: result.lines.map((l) => ({
+            method: l.method,
+            methodName: this.methodName(l.method),
+            amount: l.amount,
+            ...(l.reference ? { reference: l.reference } : {}),
+            ...(l.cashReceivedAmount !== undefined ? { cashReceivedAmount: l.cashReceivedAmount, cashChange: l.cashChange ?? l.cashReceivedAmount - l.amount } : {}),
+          })),
         },
       });
       this.account.set(null);
       this.lines.set([]);
+      this.received.set('');
       void this.#reloadReceipt(account.id);
     } catch (e) {
       await this.#fail(e, account.id);
@@ -278,6 +332,7 @@ export class PaymentsPage implements OnInit {
   #show(detail: AccountDetail): void {
     this.account.set(detail);
     this.lines.set([]);
+    this.received.set('');
     this.serverError.set('');
     this.#key.set(newIdempotencyKey());
   }

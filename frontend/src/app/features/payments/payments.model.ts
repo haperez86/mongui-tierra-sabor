@@ -13,6 +13,13 @@ export interface PaymentLine {
   readonly method: string;
   readonly amount: number;
   readonly reference?: string;
+  /**
+   * Cash only. In a request: what the customer handed over (optional; without it the payment is exact). In an answer or a
+   * receipt: what was saved. `amount` is always what was applied to the account; the change is `cashChange`, computed by the
+   * server and never counted as a sale. Absent for digital methods and for payments made before this was stored.
+   */
+  readonly cashReceivedAmount?: number;
+  readonly cashChange?: number;
 }
 
 /** Whether a method asks for the transaction reference (docs/14 §5): Nequi, Daviplata and transfer require it, card allows it. */
@@ -33,7 +40,14 @@ export interface PaymentReceipt {
   readonly tableNumber: number;
   readonly total: number;
   readonly paidAt: string;
-  readonly lines: readonly { readonly method: string; readonly methodName: string; readonly amount: number; readonly reference?: string }[];
+  readonly lines: readonly {
+    readonly method: string;
+    readonly methodName: string;
+    readonly amount: number;
+    readonly reference?: string;
+    readonly cashReceivedAmount?: number;
+    readonly cashChange?: number;
+  }[];
 }
 
 /** Body of `POST /accounts/{id}/payment`. For an account with total 0 the lines are empty. */
@@ -63,6 +77,8 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PAYMENT_METHOD_INVALID: 'Uno de los medios de pago no está disponible. Elige otro medio.',
   PAYMENT_REFERENCE_REQUIRED: 'Falta la referencia de la transacción de un medio digital. Escríbela para poder cobrar.',
   PAYMENT_REFERENCE_NOT_ALLOWED: 'El efectivo no lleva referencia. Quítala e inténtalo de nuevo.',
+  PAYMENT_CASH_RECEIVED_INSUFFICIENT: 'El efectivo recibido no puede ser menor que el valor aplicado. Corrígelo e inténtalo de nuevo.',
+  PAYMENT_CASH_RECEIVED_NOT_ALLOWED: 'Solo el efectivo admite efectivo recibido y cambio. Quítalo e inténtalo de nuevo.',
 };
 
 export const PAYMENT_FORBIDDEN_MESSAGE = 'No tienes permiso para registrar este cobro.';

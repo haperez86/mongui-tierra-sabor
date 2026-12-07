@@ -47,7 +47,7 @@ class PaymentController {
     ResponseEntity<Object> pay(@PathVariable long id, @RequestHeader(IdempotencyService.KEY_HEADER) String key,
             @Valid @RequestBody PaymentRequests.Pay body, @AuthenticationPrincipal Jwt jwt) {
         long userId = CurrentUser.id(jwt);
-        var lines = body.lines().stream().map(l -> new PaymentService.Line(l.method(), l.amount(), l.reference())).toList();
+        var lines = body.lines().stream().map(l -> new PaymentService.Line(l.method(), l.amount(), l.reference(), l.cashReceivedAmount())).toList();
         IdempotencyService.Outcome outcome = idempotency.execute(key, userId, OPERATION, String.valueOf(id), body,
                 HttpStatus.CREATED,
                 () -> PaymentResponse.from(payments.pay(id, userId, key, body.expectedVersion(), lines)));

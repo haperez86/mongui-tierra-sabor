@@ -20,8 +20,14 @@ public record PaymentResponse(Long paymentId, AccountRef account, TableRef table
     public record TableRef(Long id, String status) {
     }
 
-    /** {@code reference} se omite cuando la línea no tiene (efectivo, tarjeta sin referencia, pagos históricos). */
-    public record LineRef(String method, long amount, @JsonInclude(JsonInclude.Include.NON_NULL) String reference) {
+    /**
+     * {@code reference} se omite cuando la línea no tiene (efectivo, tarjeta sin referencia, pagos históricos). En el
+     * efectivo, {@code cashReceivedAmount} es lo que entregó el cliente y {@code cashChange} el cambio devuelto; se omiten
+     * en los medios digitales y en los pagos históricos, donde no se guardó el dato.
+     */
+    public record LineRef(String method, long amount, @JsonInclude(JsonInclude.Include.NON_NULL) String reference,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long cashReceivedAmount,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long cashChange) {
     }
 
     static PaymentResponse from(PaymentService.Receipt receipt) {
@@ -29,7 +35,7 @@ public record PaymentResponse(Long paymentId, AccountRef account, TableRef table
         var account = receipt.account();
         return new PaymentResponse(payment.getId(), new AccountRef(account.getId(), account.getStatus().name()),
                 new TableRef(account.getTableId(), "FREE"), payment.getTotal(),
-                payment.getLines().stream().map(l -> new LineRef(l.getMethodCode(), l.getAmount(), l.getReference())).toList(),
+                payment.getLines().stream().map(l -> new LineRef(l.getMethodCode(), l.getAmount(), l.getReference(), l.getCashReceivedAmount(), l.getCashChange())).toList(),
                 payment.getPaidAt());
     }
 }

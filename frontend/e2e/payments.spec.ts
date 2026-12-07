@@ -144,6 +144,35 @@ test.describe('cashier: payments', () => {
     await page.emulateMedia({ media: 'screen' });
   });
 
+  test('cash received above the account: applied stays the total, change is shown on the result and saved in the receipt', async ({ page }) => {
+    await openAs(page, 'CASHIER');
+    await chooseAccount(page, 9);
+    await page.getByTestId('add-line').click();
+    await expect(page.getByTestId('line-amount')).toHaveValue('45000');
+    await page.getByTestId('cash-received').fill('100000');
+    await expect(page.getByTestId('pay-change')).toContainText('55.000');
+    await page.getByTestId('submit-payment').click();
+    await expect(page.getByTestId('payment-result')).toBeVisible();
+    await expect(page.getByTestId('result-total')).toContainText('45.000'); // the sale is the applied value, not 100.000
+    await expect(page.getByTestId('result-applied')).toContainText('45.000');
+    await expect(page.getByTestId('result-received')).toContainText('100.000');
+    await expect(page.getByTestId('result-change')).toContainText('55.000');
+    // The printable receipt (re-read from what was saved) itemises applied, received and change.
+    await expect(page.getByTestId('receipt-line')).toContainText('Valor: $ 45.000');
+    await expect(page.getByTestId('receipt-received')).toHaveText(/Efectivo recibido: \$\s?100\.000/);
+    await expect(page.getByTestId('receipt-change')).toHaveText(/Cambio: \$\s?55\.000/);
+    await expect(page.getByTestId('receipt-total')).toContainText('45.000');
+  });
+
+  test('cash received below the applied value blocks the payment and says how much is missing', async ({ page }) => {
+    await openAs(page, 'CASHIER');
+    await chooseAccount(page, 9);
+    await page.getByTestId('add-line').click();
+    await page.getByTestId('cash-received').fill('40000');
+    await expect(page.getByTestId('pay-change-short')).toContainText('5.000');
+    await expect(page.getByTestId('submit-payment')).toBeDisabled();
+  });
+
   test('the submit stays disabled while the lines do not sum the total', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);

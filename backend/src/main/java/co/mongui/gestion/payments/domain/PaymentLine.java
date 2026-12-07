@@ -26,17 +26,29 @@ public class PaymentLine {
     @Column(updatable = false)
     private String reference;
 
+    /**
+     * Efectivo que entregó el cliente (solo líneas en efectivo). {@code amount} es lo aplicado a la cuenta; esto es lo que
+     * el cliente puso en la mano. Nulo en los pagos históricos, donde nunca se guardó, y en los medios digitales.
+     */
+    @Column(name = "cash_received_amount", updatable = false)
+    private Long cashReceivedAmount;
+
     protected PaymentLine() {
     }
 
     public PaymentLine(String methodCode, long amount) {
-        this(methodCode, amount, null);
+        this(methodCode, amount, null, null);
     }
 
     public PaymentLine(String methodCode, long amount, String reference) {
+        this(methodCode, amount, reference, null);
+    }
+
+    public PaymentLine(String methodCode, long amount, String reference, Long cashReceivedAmount) {
         this.methodCode = methodCode;
         this.amount = amount;
         this.reference = reference;
+        this.cashReceivedAmount = cashReceivedAmount;
     }
 
     public String getMethodCode() {
@@ -49,5 +61,14 @@ public class PaymentLine {
 
     public String getReference() {
         return reference;
+    }
+
+    public Long getCashReceivedAmount() {
+        return cashReceivedAmount;
+    }
+
+    /** Cambio devuelto, derivado y nunca guardado: efectivo recibido menos lo aplicado. Nulo si no se guardó el recibido. */
+    public Long getCashChange() {
+        return cashReceivedAmount == null ? null : cashReceivedAmount - amount;
     }
 }

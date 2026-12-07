@@ -812,7 +812,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       if (payRoute[2] && method === 'POST') {
         if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
         if (!request.headers()['idempotency-key']) return json(400, { status: 400, detail: 'Falta la clave de idempotencia.' });
-        const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number; reference?: string }[] };
+        const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number; reference?: string; cashReceivedAmount?: number }[] };
         pay.requests.push({ key: request.headers()['idempotency-key'], body });
         const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
         if (!cash.state.open) return problem(403, 'CASH_CLOSED', 'No hay caja abierta.');
@@ -834,7 +834,16 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           const ref = (l.reference ?? '').trim();
           if (l.method === 'CASH' && ref) return problem(422, 'PAYMENT_REFERENCE_NOT_ALLOWED', 'El efectivo no lleva referencia.');
           if (['NEQUI', 'DAVIPLATA', 'TRANSFER'].includes(l.method) && !ref) return problem(422, 'PAYMENT_REFERENCE_REQUIRED', 'Falta la referencia.');
+          // Cash received: only cash takes it, never below the applied amount.
+          if (l.method !== 'CASH' && l.cashReceivedAmount !== undefined) return problem(422, 'PAYMENT_CASH_RECEIVED_NOT_ALLOWED', 'Solo el efectivo admite efectivo recibido.');
+          if (l.method === 'CASH' && l.cashReceivedAmount !== undefined && l.cashReceivedAmount < l.amount) return problem(422, 'PAYMENT_CASH_RECEIVED_INSUFFICIENT', 'El efectivo recibido es menor.');
         }
+        // What the server saves: cash without an explicit value is an exact payment; the change is derived, never stored.
+        const saved = body.lines.map((l) => {
+          const ref = l.reference?.trim();
+          const received = l.method === 'CASH' ? (l.cashReceivedAmount ?? l.amount) : undefined;
+          return { method: l.method, amount: l.amount, ...(ref ? { reference: ref } : {}), ...(received !== undefined ? { cashReceivedAmount: received, cashChange: received - l.amount } : {}) };
+        });
         detail.status = 'CLOSED';
         pay.receipts.set(detail.id, {
           paymentId: 55,
@@ -842,7 +851,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           tableNumber: detail.table.number,
           total: detail.total,
           paidAt: '2026-12-06T15:00:00Z',
-          lines: body.lines.map((l) => ({ method: l.method, methodName: PAYMENT_METHODS.find((m) => m.code === l.method)?.name ?? l.method, amount: l.amount, ...(l.reference?.trim() ? { reference: l.reference.trim() } : {}) })),
+          lines: saved.map((l) => ({ ...l, methodName: PAYMENT_METHODS.find((m) => m.code === l.method)?.name ?? l.method })),
         });
         // Cash lines enter the open session as cash sales.
         cash.state.sales += body.lines.filter((l) => l.method === 'CASH').reduce((sum, l) => sum + l.amount, 0);
@@ -851,7 +860,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           account: { id: detail.id, status: 'CLOSED' },
           table: { id: detail.table.id, status: 'FREE' },
           total: detail.total,
-          lines: body.lines.map((l) => ({ ...l, ...(l.reference?.trim() ? { reference: l.reference.trim() } : {}) })),
+          lines: saved,
           paidAt: '2026-12-06T15:00:00Z',
         });
       }
