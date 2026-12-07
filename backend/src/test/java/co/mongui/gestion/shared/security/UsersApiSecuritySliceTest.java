@@ -162,6 +162,9 @@ class UsersApiSecuritySliceTest {
     private PaymentService paymentService;
 
     @MockitoBean
+    private co.mongui.gestion.payments.application.PaymentReceiptService paymentReceiptService;
+
+    @MockitoBean
     private PaymentMethodRepository paymentMethodRepository;
 
     @MockitoBean
@@ -567,6 +570,20 @@ class UsersApiSecuritySliceTest {
 
     private static void assertDenied(ResultActions result, boolean anonymous) throws Exception {
         result.andExpect(anonymous ? status().isUnauthorized() : status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("F4 comprobante: solo CASHIER lo consulta; sin sesión 401; admin, mesero y cocina 403 antes de llegar al servicio")
+    void paymentReceiptRoles() throws Exception {
+        assertDenied(call(get(PAYMENT), null, null), true);
+        for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            assertDenied(call(get(PAYMENT), as(role), null), false);
+        }
+        verifyNoInteractions(paymentReceiptService);
+
+        when(paymentReceiptService.of(1L)).thenThrow(BusinessException.notFound("La cuenta no tiene un pago registrado."));
+        // CASHIER pasa la autorización: llega al servicio (que aquí responde 404).
+        call(get(PAYMENT), as("CASHIER"), null).andExpect(status().isNotFound());
     }
 
     @Test

@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.mongui.gestion.payments.application.PaymentReceiptService;
 import co.mongui.gestion.payments.application.PaymentService;
 import co.mongui.gestion.shared.idempotency.IdempotencyService;
 import co.mongui.gestion.shared.security.CurrentUser;
@@ -26,10 +28,12 @@ class PaymentController {
     static final String OPERATION = "account.payment";
 
     private final PaymentService payments;
+    private final PaymentReceiptService receipts;
     private final IdempotencyService idempotency;
 
-    PaymentController(PaymentService payments, IdempotencyService idempotency) {
+    PaymentController(PaymentService payments, PaymentReceiptService receipts, IdempotencyService idempotency) {
         this.payments = payments;
+        this.receipts = receipts;
         this.idempotency = idempotency;
     }
 
@@ -43,7 +47,7 @@ class PaymentController {
     ResponseEntity<Object> pay(@PathVariable long id, @RequestHeader(IdempotencyService.KEY_HEADER) String key,
             @Valid @RequestBody PaymentRequests.Pay body, @AuthenticationPrincipal Jwt jwt) {
         long userId = CurrentUser.id(jwt);
-        var lines = body.lines().stream().map(l -> new PaymentService.Line(l.method(), l.amount())).toList();
+        var lines = body.lines().stream().map(l -> new PaymentService.Line(l.method(), l.amount(), l.reference())).toList();
         IdempotencyService.Outcome outcome = idempotency.execute(key, userId, OPERATION, String.valueOf(id), body,
                 HttpStatus.CREATED,
                 () -> PaymentResponse.from(payments.pay(id, userId, key, body.expectedVersion(), lines)));
@@ -53,5 +57,15 @@ class PaymentController {
         // La réplica responde 200 (no 201): no se cobró nada otra vez.
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
                 .header(IdempotencyService.REPLAYED_HEADER, "true").body(outcome.body());
+    }
+
+    /**
+     * Comprobante del pago registrado de la cuenta, con la referencia de cada línea. Solo el cajero, que es quien cobra y
+     * entrega el comprobante; {@code 404} si la cuenta no existe o todavía no tiene pago.
+     */
+    @GetMapping
+    @PreAuthorize("hasRole('CASHIER')")
+    PaymentReceiptResponse receipt(@PathVariable long id) {
+        return PaymentReceiptResponse.from(receipts.of(id));
     }
 }

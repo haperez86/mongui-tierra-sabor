@@ -10,8 +10,13 @@ import {
   PAYMENT_FORBIDDEN_MESSAGE,
   PaymentLine,
   PaymentMethod,
+  PaymentReceipt,
   PaymentResult,
+  REFERENCE_MAX,
+  ReferenceRule,
+  referenceRule,
 } from './payments.model';
+import { PaymentReceiptTicket } from './payment-receipt';
 import { PaymentsService } from './payments.service';
 
 /** Refresh period of the list of accounts to collect (no live channel for the cashier in E7 minimum). */
@@ -23,16 +28,21 @@ interface FormLine {
   readonly method: string;
   /** What the cashier typed; parsed only to validate and to send. */
   readonly amount: string;
+  /** Reference of THIS line's transaction; it belongs to the line and is cleared when the line changes method. */
+  readonly reference: string;
 }
 
 interface Paid {
   readonly result: PaymentResult;
   readonly tableNumber: number;
+  /** What the receipt prints: first built from the saved payment the server returned, then re-read from `GET /payment`. */
+  readonly receipt: PaymentReceipt;
 }
 
 /** "Cobros" (E7): accounts waiting to be paid, the detail of one, the payment with one or more methods, and the result. */
 @Component({
   selector: 'app-payments-page',
+  imports: [PaymentReceiptTicket],
   templateUrl: './payments-page.html',
   styleUrl: './payments-page.scss',
 })
@@ -53,6 +63,7 @@ export class PaymentsPage implements OnInit {
   protected readonly statusLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly money = formatCop;
+  protected readonly referenceMax = REFERENCE_MAX;
 
   /** Identifies the CURRENT body: it changes whenever the lines or the loaded version change, never on a plain retry. */
   readonly #key = signal(newIdempotencyKey());
@@ -72,10 +83,17 @@ export class PaymentsPage implements OnInit {
   );
   protected readonly canAddLine = computed(() => !this.sending() && this.lines().length < this.methods().length);
   protected readonly validation = computed(() => (this.repeated() ? 'Un medio de pago no puede repetirse. Elige medios distintos.' : ''));
+  /** A line is incomplete when its method requires a reference and it is empty, or when the reference is too long. */
+  protected readonly referencesOk = computed(() =>
+    this.lines().every((l) => {
+      const text = l.reference.trim();
+      return text.length <= REFERENCE_MAX && (this.ruleOf(l.method) !== 'required' || text.length > 0);
+    }),
+  );
   protected readonly canSubmit = computed(() => {
     if (!this.account() || this.sending()) return false;
     if (this.free()) return this.lines().length === 0;
-    return this.lines().length > 0 && this.amounts().every((a) => a !== null) && !this.repeated() && this.difference() === 0;
+    return this.lines().length > 0 && this.amounts().every((a) => a !== null) && !this.repeated() && this.referencesOk() && this.difference() === 0;
   });
   protected readonly error = computed(() => this.serverError() || this.validation());
 
@@ -142,7 +160,7 @@ export class PaymentsPage implements OnInit {
     const method = this.methods().find((m) => !used.has(m.code));
     if (!method) return;
     const remaining = this.difference();
-    this.#edit((list) => [...list, { lid: this.#nextLid++, method: method.code, amount: remaining > 0 ? String(remaining) : '' }]);
+    this.#edit((list) => [...list, { lid: this.#nextLid++, method: method.code, amount: remaining > 0 ? String(remaining) : '', reference: '' }]);
   }
 
   protected removeLine(lid: number): void {
@@ -150,7 +168,16 @@ export class PaymentsPage implements OnInit {
   }
 
   protected setMethod(lid: number, method: string): void {
-    this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, method } : l)));
+    // The reference belongs to the transaction of the previous method: it never travels to the new one.
+    this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, method, reference: '' } : l)));
+  }
+
+  protected setReference(lid: number, reference: string): void {
+    this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, reference } : l)));
+  }
+
+  protected ruleOf(method: string): ReferenceRule {
+    return referenceRule(this.methods().find((m) => m.code === method));
   }
 
   protected setAmount(lid: number, amount: string): void {
@@ -168,19 +195,49 @@ export class PaymentsPage implements OnInit {
   protected async submit(): Promise<void> {
     const account = this.account();
     if (!account || !this.canSubmit()) return;
-    const body: PaymentLine[] = this.lines().map((l, i) => ({ method: l.method, amount: this.amounts()[i] as number }));
+    // Each line sends only its own reference, and only when its method takes one.
+    const body: PaymentLine[] = this.lines().map((l, i) => {
+      const reference = this.ruleOf(l.method) === 'none' ? '' : l.reference.trim();
+      return { method: l.method, amount: this.amounts()[i] as number, ...(reference ? { reference } : {}) };
+    });
     this.sending.set(true);
     this.serverError.set('');
     try {
       const result = await this.#payments.pay(account.id, this.#key(), account.version, body);
-      this.paid.set({ result, tableNumber: account.table.number });
+      this.paid.set({
+        result,
+        tableNumber: account.table.number,
+        receipt: {
+          paymentId: result.paymentId,
+          ticketNumber: account.ticketNumber,
+          tableNumber: account.table.number,
+          total: result.total,
+          paidAt: result.paidAt,
+          lines: result.lines.map((l) => ({ method: l.method, methodName: this.methodName(l.method), amount: l.amount, ...(l.reference ? { reference: l.reference } : {}) })),
+        },
+      });
       this.account.set(null);
       this.lines.set([]);
+      void this.#reloadReceipt(account.id);
     } catch (e) {
       await this.#fail(e, account.id);
     } finally {
       this.sending.set(false);
     }
+  }
+
+  /** The receipt is re-read from what the server saved; if that fails, the one built from the payment answer stays. */
+  async #reloadReceipt(accountId: number): Promise<void> {
+    try {
+      const receipt = await this.#payments.receipt(accountId);
+      this.paid.update((p) => (p && p.receipt.paymentId === receipt.paymentId ? { ...p, receipt } : p));
+    } catch {
+      // Keep the receipt built from the payment answer.
+    }
+  }
+
+  protected printReceipt(): void {
+    window.print();
   }
 
   async #fail(e: unknown, accountId: number): Promise<void> {

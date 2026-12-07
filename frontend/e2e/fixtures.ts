@@ -267,6 +267,8 @@ function paymentsSeed() {
     details,
     /** Every payment the mock received (key and body), for assertions. */
     requests: [] as { key: string; body: unknown }[],
+    /** What the server "saved" per account: the receipt GET answers from here, never from the form. */
+    receipts: new Map<number, unknown>(),
     pending() {
       return Array.from(details.values())
         .filter((d) => d.status === 'PAYMENT_REQUESTED')
@@ -802,10 +804,15 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
     if (payRoute && pay.details.has(Number(payRoute[1]))) {
       const detail = pay.details.get(Number(payRoute[1])) as ApiPayableAccount;
       if (!payRoute[2] && method === 'GET') return json(200, detail);
+      if (payRoute[2] && method === 'GET') {
+        if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
+        const saved = pay.receipts.get(detail.id);
+        return saved ? json(200, saved) : json(404, { status: 404, detail: 'La cuenta no tiene un pago registrado.' });
+      }
       if (payRoute[2] && method === 'POST') {
         if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });
         if (!request.headers()['idempotency-key']) return json(400, { status: 400, detail: 'Falta la clave de idempotencia.' });
-        const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number }[] };
+        const body = request.postDataJSON() as { expectedVersion: number; lines: { method: string; amount: number; reference?: string }[] };
         pay.requests.push({ key: request.headers()['idempotency-key'], body });
         const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
         if (!cash.state.open) return problem(403, 'CASH_CLOSED', 'No hay caja abierta.');
@@ -822,7 +829,21 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           return problem(409, 'UNDELIVERED_ITEMS', 'Hay platos sin entregar.');
         }
         if (body.lines.reduce((sum, l) => sum + l.amount, 0) !== detail.total) return problem(409, 'PAYMENT_MISMATCH', 'Los pagos no suman el total.');
+        // Same reference rules as the server: Nequi/Daviplata/transfer require it, cash takes none, card is optional.
+        for (const l of body.lines) {
+          const ref = (l.reference ?? '').trim();
+          if (l.method === 'CASH' && ref) return problem(422, 'PAYMENT_REFERENCE_NOT_ALLOWED', 'El efectivo no lleva referencia.');
+          if (['NEQUI', 'DAVIPLATA', 'TRANSFER'].includes(l.method) && !ref) return problem(422, 'PAYMENT_REFERENCE_REQUIRED', 'Falta la referencia.');
+        }
         detail.status = 'CLOSED';
+        pay.receipts.set(detail.id, {
+          paymentId: 55,
+          ticketNumber: detail.ticketNumber,
+          tableNumber: detail.table.number,
+          total: detail.total,
+          paidAt: '2026-12-06T15:00:00Z',
+          lines: body.lines.map((l) => ({ method: l.method, methodName: PAYMENT_METHODS.find((m) => m.code === l.method)?.name ?? l.method, amount: l.amount, ...(l.reference?.trim() ? { reference: l.reference.trim() } : {}) })),
+        });
         // Cash lines enter the open session as cash sales.
         cash.state.sales += body.lines.filter((l) => l.method === 'CASH').reduce((sum, l) => sum + l.amount, 0);
         return json(201, {
@@ -830,7 +851,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           account: { id: detail.id, status: 'CLOSED' },
           table: { id: detail.table.id, status: 'FREE' },
           total: detail.total,
-          lines: body.lines,
+          lines: body.lines.map((l) => ({ ...l, ...(l.reference?.trim() ? { reference: l.reference.trim() } : {}) })),
           paidAt: '2026-12-06T15:00:00Z',
         });
       }

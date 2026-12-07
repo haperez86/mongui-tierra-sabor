@@ -1,16 +1,25 @@
 @if (paid(); as p) {
-  <section class="card result" data-testid="payment-result" aria-live="polite">
+  <section class="card result no-print" data-testid="payment-result" aria-live="polite">
     <p class="eyebrow">Cobro registrado</p>
     <h1>Cuenta cerrada</h1>
     <p>La mesa {{ p.tableNumber }} quedó libre.</p>
     <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
     <ul class="result-lines">
       @for (l of p.result.lines; track l.method) {
-        <li data-testid="result-line"><span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b></li>
+        <li data-testid="result-line">
+          <span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b>
+          @if (l.reference) {
+            <small class="muted reference" data-testid="result-reference">Referencia: {{ l.reference }}</small>
+          }
+        </li>
       }
     </ul>
-    <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
+    <div class="result-actions">
+      <button type="button" class="btn" data-testid="print-receipt" (click)="printReceipt()">Imprimir comprobante</button>
+      <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
+    </div>
   </section>
+  <app-payment-receipt [receipt]="p.receipt" />
 } @else if (account(); as a) {
   <button type="button" class="btn small back" data-testid="back-to-list" [disabled]="sending()" (click)="back()">← Cuentas por cobrar</button>
 
@@ -78,6 +87,26 @@
                 (input)="setAmount(l.lid, inputOf($event))"
               />
             </div>
+            @if (ruleOf(l.method) !== 'none') {
+              <div class="field reference-field">
+                <label [for]="'reference-' + l.lid">Referencia {{ ruleOf(l.method) === 'required' ? '(obligatoria)' : '(opcional)' }}</label>
+                <input
+                  [id]="'reference-' + l.lid"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  [attr.maxlength]="referenceMax"
+                  data-testid="line-reference"
+                  [disabled]="sending()"
+                  [attr.aria-required]="ruleOf(l.method) === 'required'"
+                  [attr.aria-invalid]="ruleOf(l.method) === 'required' && l.reference.trim() === ''"
+                  [attr.placeholder]="'Número de la transacción de ' + methodName(l.method)"
+                  [value]="l.reference"
+                  (input)="setReference(l.lid, inputOf($event))"
+                />
+              </div>
+            }
             <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
           </li>
         }

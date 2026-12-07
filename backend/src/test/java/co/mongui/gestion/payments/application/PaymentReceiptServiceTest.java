@@ -1,0 +1,97 @@
+package co.mongui.gestion.payments.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import co.mongui.gestion.accounts.domain.Account;
+import co.mongui.gestion.accounts.infrastructure.AccountRepository;
+import co.mongui.gestion.payments.domain.Payment;
+import co.mongui.gestion.payments.domain.PaymentLine;
+import co.mongui.gestion.payments.domain.PaymentMethod;
+import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
+import co.mongui.gestion.payments.infrastructure.PaymentRepository;
+import co.mongui.gestion.shared.error.BusinessException;
+import co.mongui.gestion.tables.domain.DiningTable;
+import co.mongui.gestion.tables.infrastructure.DiningTableRepository;
+
+/** Comprobante de un pago ya guardado (F4): se lee solo lo persistido, con la referencia de cada línea. Sin base de datos. */
+class PaymentReceiptServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-06T15:00:00Z");
+    private PaymentRepository payments;
+    private PaymentReceiptService service;
+
+    @BeforeEach
+    void setUp() {
+        payments = mock(PaymentRepository.class);
+        AccountRepository accounts = mock(AccountRepository.class);
+        DiningTableRepository tables = mock(DiningTableRepository.class);
+        PaymentMethodRepository methods = mock(PaymentMethodRepository.class);
+        Account account = new Account(4L, 1042L, 2L, NOW.minusSeconds(3600));
+        when(accounts.findById(10L)).thenReturn(Optional.of(account));
+        DiningTable table = mock(DiningTable.class);
+        when(table.getNumber()).thenReturn(6);
+        when(tables.findById(4L)).thenReturn(Optional.of(table));
+        when(methods.findByCodeIn(any())).thenReturn(List.of(new PaymentMethod("CASH", "Efectivo", true, true, 1),
+                new PaymentMethod("NEQUI", "Nequi", true, false, 2), new PaymentMethod("DAVIPLATA", "Daviplata", true, false, 3)));
+        Payment payment = new Payment(10L, 150_000, "k", 3L, NOW, 7L, List.of(new PaymentLine("NEQUI", 60_000, "NQ123456"),
+                new PaymentLine("DAVIPLATA", 40_000, "DV987654"), new PaymentLine("CASH", 50_000)));
+        ReflectionTestUtils.setField(payment, "id", 55L);
+        when(payments.findByAccountId(10L)).thenReturn(Optional.of(payment));
+        service = new PaymentReceiptService(payments, accounts, tables, methods);
+    }
+
+    @Test
+    @DisplayName("F4 el comprobante trae cuenta, mesa, fecha y, por línea, medio, valor y su propia referencia")
+    void receiptCarriesEachLineWithItsReference() {
+        var receipt = service.of(10L);
+        assertThat(receipt.ticketNumber()).isEqualTo(1042);
+        assertThat(receipt.tableNumber()).isEqualTo(6);
+        assertThat(receipt.payment().getTotal()).isEqualTo(150_000);
+        assertThat(receipt.payment().getPaidAt()).isEqualTo(NOW);
+        assertThat(receipt.payment().getLines()).extracting("methodCode", "amount", "reference").containsExactly(
+                org.assertj.core.groups.Tuple.tuple("NEQUI", 60_000L, "NQ123456"),
+                org.assertj.core.groups.Tuple.tuple("DAVIPLATA", 40_000L, "DV987654"),
+                org.assertj.core.groups.Tuple.tuple("CASH", 50_000L, null));
+        assertThat(receipt.methodNames()).containsEntry("NEQUI", "Nequi").containsEntry("CASH", "Efectivo");
+    }
+
+    @Test
+    @DisplayName("F4 un pago histórico sin referencias sigue consultándose")
+    void historicalPaymentWithoutReferencesIsReadable() {
+        Payment old = new Payment(11L, 20_000, "old", 3L, NOW, null, List.of(new PaymentLine("CASH", 20_000)));
+        when(payments.findByAccountId(11L)).thenReturn(Optional.of(old));
+        var accounts = mock(AccountRepository.class);
+        when(accounts.findById(11L)).thenReturn(Optional.of(new Account(4L, 900L, 2L, NOW)));
+        var tables = mock(DiningTableRepository.class);
+        DiningTable table = mock(DiningTable.class);
+        when(table.getNumber()).thenReturn(1);
+        when(tables.findById(4L)).thenReturn(Optional.of(table));
+        var methods = mock(PaymentMethodRepository.class);
+        when(methods.findByCodeIn(any())).thenReturn(List.of());
+        var receipt = new PaymentReceiptService(payments, accounts, tables, methods).of(11L);
+        assertThat(receipt.payment().getLines().get(0).getReference()).isNull();
+        assertThat(receipt.methodNames()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("F4 una cuenta sin pago registrado es 404")
+    void noPaymentIsNotFound() {
+        when(payments.findByAccountId(10L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.of(10L)).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+}

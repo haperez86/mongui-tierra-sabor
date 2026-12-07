@@ -57,6 +57,8 @@ class SecurityConfig {
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER")
                         // Cobro y medios de pago: cobra solo el cajero; el cajero y el administrador ven los medios.
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts/*/payment").hasRole("CASHIER")
+                        // El comprobante (con las referencias de cada línea) lo consulta solo el cajero.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/payment").hasRole("CASHIER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payment-methods").hasAnyRole("CASHIER", "ADMIN")
                         // Caja y arqueo: los opera solo el administrador (apertura, movimientos, conteo, cierre y consulta
                         // de la caja abierta). El cajero solo cobra.

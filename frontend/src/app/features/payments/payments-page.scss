@@ -104,6 +104,11 @@
   .btn {
     justify-self: end;
   }
+
+  // The reference sits on its own row below method and amount, full width, so a long transaction number fits at 360 px.
+  .reference-field {
+    grid-column: 1 / -1;
+  }
 }
 
 .sums {
@@ -151,9 +156,21 @@
 
   li {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 12px;
+    gap: 2px 12px;
   }
+
+  .reference {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 @media (min-width: 768px) {

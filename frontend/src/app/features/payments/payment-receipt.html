@@ -1,0 +1,21 @@
+<div class="receipt" data-testid="payment-receipt">
+  <p class="brand">MONGUÍ TIERRA Y SABOR</p>
+  <p class="title" data-testid="receipt-title">COMPROBANTE DE PAGO</p>
+  <p class="meta" data-testid="receipt-account">Cuenta {{ receipt().ticketNumber }}</p>
+  <p class="meta" data-testid="receipt-table">Mesa {{ receipt().tableNumber }}</p>
+  <p class="meta" data-testid="receipt-when">{{ when(receipt().paidAt) }}</p>
+  <hr />
+  <ul>
+    @for (l of receipt().lines; track l.method) {
+      <li data-testid="receipt-line">
+        <span class="method">{{ l.methodName.toUpperCase() }}</span>
+        <span class="row">Valor: {{ money(l.amount) }}</span>
+        @if (l.reference) {
+          <span class="row" data-testid="receipt-reference">Referencia: {{ l.reference }}</span>
+        }
+      </li>
+    }
+  </ul>
+  <hr />
+  <p class="total" data-testid="receipt-total">TOTAL: {{ money(receipt().total) }}</p>
+</div>

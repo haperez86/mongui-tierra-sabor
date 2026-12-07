@@ -53,9 +53,20 @@ public class PaymentService {
     public static final String METHOD_INVALID = "Un medio de pago no existe o está inactivo.";
     public static final String METHOD_REPEATED = "Un medio de pago no puede repetirse en el mismo pago.";
     public static final String AMOUNT_INVALID = "Cada monto debe ser un entero de 1 en adelante.";
+    public static final String REFERENCE_REQUIRED_MESSAGE = "Falta la referencia de la transacción de %s.";
+    public static final String REFERENCE_NOT_ALLOWED_MESSAGE = "El efectivo no lleva referencia de transacción.";
+    public static final String REFERENCE_INVALID = "La referencia no puede tener más de 60 caracteres ni caracteres de control.";
+    public static final int REFERENCE_MAX = 60;
 
-    /** Una línea del pago solicitado. */
-    public record Line(String method, long amount) {
+    /** Medios digitales cuya referencia de transacción es obligatoria (docs/14 §5). La tarjeta la admite opcional. */
+    static final Set<String> REFERENCE_REQUIRED = Set.of("NEQUI", "DAVIPLATA", "TRANSFER");
+
+    /** Una línea del pago solicitado: medio, monto y la referencia propia de esa línea (puede ser nula). */
+    public record Line(String method, long amount, String reference) {
+
+        public Line(String method, long amount) {
+            this(method, amount, null);
+        }
     }
 
     /** Resultado del cobro: el pago guardado y la cuenta ya cerrada. */
@@ -110,7 +121,7 @@ public class PaymentService {
             throw new BusinessException(HttpStatus.CONFLICT, UNDELIVERED_ITEMS,
                     Map.of("code", "UNDELIVERED_ITEMS", "pendingItems", pending));
         }
-        validateLines(lines);
+        List<PaymentLine> paymentLines = validateLines(lines);
         long total = all.stream().mapToLong(CommandItem::subtotal).sum();
         long paid = lines.stream().mapToLong(Line::amount).sum();
         if (paid != total) {
@@ -119,7 +130,7 @@ public class PaymentService {
         }
         account.close(clock.instant());
         Payment payment = new Payment(accountId, total, idempotencyKey, cashierId, account.getClosedAt(),
-                cash.getId(), lines.stream().map(l -> new PaymentLine(l.method(), l.amount())).toList());
+                cash.getId(), paymentLines);
         try {
             payment = payments.saveAndFlush(payment);
         } catch (DataIntegrityViolationException e) {
@@ -129,8 +140,12 @@ public class PaymentService {
         return new Receipt(payment, account);
     }
 
-    /** Montos de 1 en adelante, un medio una sola vez, y todos existentes y activos. */
-    private void validateLines(List<Line> lines) {
+    /**
+     * Montos de 1 en adelante, un medio una sola vez, todos existentes y activos, y la referencia de cada línea según su
+     * medio. Devuelve las líneas a guardar con la referencia ya normalizada; no persiste nada, así que un rechazo no deja
+     * un pago a medias.
+     */
+    private List<PaymentLine> validateLines(List<Line> lines) {
         Set<String> seen = new HashSet<>();
         for (Line line : lines) {
             if (line.amount() < 1) {
@@ -141,7 +156,7 @@ public class PaymentService {
             }
         }
         if (seen.isEmpty()) {
-            return;
+            return List.of();
         }
         Map<String, PaymentMethod> found = methods.findByCodeIn(seen).stream()
                 .collect(Collectors.toMap(PaymentMethod::getCode, Function.identity()));
@@ -151,5 +166,30 @@ public class PaymentService {
                 throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_METHOD_INVALID", METHOD_INVALID);
             }
         }
+        return lines.stream().map(l -> new PaymentLine(l.method(), l.amount(), referenceOf(l, found.get(l.method()))))
+                .toList();
+    }
+
+    /** La referencia de una línea: obligatoria en Nequi, Daviplata y transferencia, opcional en tarjeta, ninguna en efectivo. */
+    private static String referenceOf(Line line, PaymentMethod method) {
+        String reference = line.reference() == null ? "" : line.reference().strip();
+        if (reference.length() > REFERENCE_MAX || reference.codePoints().anyMatch(Character::isISOControl)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, REFERENCE_INVALID);
+        }
+        if (method.isCash()) {
+            if (!reference.isEmpty()) {
+                throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_REFERENCE_NOT_ALLOWED",
+                        REFERENCE_NOT_ALLOWED_MESSAGE);
+            }
+            return null;
+        }
+        if (reference.isEmpty()) {
+            if (REFERENCE_REQUIRED.contains(method.getCode())) {
+                throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_REFERENCE_REQUIRED",
+                        REFERENCE_REQUIRED_MESSAGE.formatted(method.getName()));
+            }
+            return null;
+        }
+        return reference;
     }
 }

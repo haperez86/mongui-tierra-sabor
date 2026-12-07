@@ -5,10 +5,35 @@ export interface PaymentMethod {
   readonly isCash: boolean;
 }
 
-/** One line of the payment: whole pesos, at least 1. */
+/**
+ * One line of the payment: whole pesos, at least 1, and the reference of THAT line's transaction (never shared with
+ * another line). Cash has none; the server rejects a missing required one and a reference on cash.
+ */
 export interface PaymentLine {
   readonly method: string;
   readonly amount: number;
+  readonly reference?: string;
+}
+
+/** Whether a method asks for the transaction reference (docs/14 §5): Nequi, Daviplata and transfer require it, card allows it. */
+export type ReferenceRule = 'required' | 'optional' | 'none';
+
+export const REFERENCE_MAX = 60;
+const REFERENCE_REQUIRED = new Set(['NEQUI', 'DAVIPLATA', 'TRANSFER']);
+
+export function referenceRule(method: PaymentMethod | undefined): ReferenceRule {
+  if (!method || method.isCash) return 'none';
+  return REFERENCE_REQUIRED.has(method.code) ? 'required' : 'optional';
+}
+
+/** Receipt of a registered payment (`GET /accounts/{id}/payment`, CASHIER): only what was saved. */
+export interface PaymentReceipt {
+  readonly paymentId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly paidAt: string;
+  readonly lines: readonly { readonly method: string; readonly methodName: string; readonly amount: number; readonly reference?: string }[];
 }
 
 /** Body of `POST /accounts/{id}/payment`. For an account with total 0 the lines are empty. */
@@ -36,6 +61,8 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   CLOSE_NOT_REQUESTED: 'El mesero ya no tiene solicitado el cierre de esta cuenta. Actualizamos la lista.',
   CASH_CLOSED: 'No hay caja abierta: pide al administrador que la abra para poder cobrar.',
   PAYMENT_METHOD_INVALID: 'Uno de los medios de pago no está disponible. Elige otro medio.',
+  PAYMENT_REFERENCE_REQUIRED: 'Falta la referencia de la transacción de un medio digital. Escríbela para poder cobrar.',
+  PAYMENT_REFERENCE_NOT_ALLOWED: 'El efectivo no lleva referencia. Quítala e inténtalo de nuevo.',
 };
 
 export const PAYMENT_FORBIDDEN_MESSAGE = 'No tienes permiso para registrar este cobro.';

@@ -22,12 +22,21 @@ public class PaymentLine {
     @Column(nullable = false, updatable = false)
     private long amount;
 
+    /** Referencia de la transacción de esta línea (Nequi, Daviplata, transferencia, tarjeta). Nula en el efectivo y en pagos históricos. */
+    @Column(updatable = false)
+    private String reference;
+
     protected PaymentLine() {
     }
 
     public PaymentLine(String methodCode, long amount) {
+        this(methodCode, amount, null);
+    }
+
+    public PaymentLine(String methodCode, long amount, String reference) {
         this.methodCode = methodCode;
         this.amount = amount;
+        this.reference = reference;
     }
 
     public String getMethodCode() {
@@ -36,5 +45,9 @@ public class PaymentLine {
 
     public long getAmount() {
         return amount;
+    }
+
+    public String getReference() {
+        return reference;
     }
 }

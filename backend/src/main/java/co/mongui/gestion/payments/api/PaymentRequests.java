@@ -24,7 +24,12 @@ final class PaymentRequests {
     record Pay(@NotNull Long expectedVersion, @NotNull @Size(max = 10) @Valid List<Line> lines) {
     }
 
-    /** Una línea: medio y monto entero de 1 en adelante. */
-    record Line(@NotBlank @Size(max = 30) String method, @NotNull @Min(1) @Max(AMOUNT_MAX) Long amount) {
+    /**
+     * Una línea: medio, monto entero de 1 en adelante y la referencia de esa transacción. La referencia es propia de la
+     * línea: obligatoria en Nequi, Daviplata y transferencia, opcional en tarjeta y no admitida en efectivo (lo valida
+     * el servicio, que conoce los medios).
+     */
+    record Line(@NotBlank @Size(max = 30) String method, @NotNull @Min(1) @Max(AMOUNT_MAX) Long amount,
+            @Size(max = 60) String reference) {
     }
 }

@@ -3,7 +3,7 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL, IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
-import { PaymentLine, PaymentMethod, PaymentResult } from './payments.model';
+import { PaymentLine, PaymentMethod, PaymentReceipt, PaymentResult } from './payments.model';
 
 export const PAYMENT_METHODS_URL = '/api/v1/payment-methods';
 
@@ -34,5 +34,10 @@ export class PaymentsService {
         headers: { [IDEMPOTENCY_KEY_HEADER]: key },
       }),
     );
+  }
+
+  /** Receipt of the registered payment of an account, as saved (references included). */
+  receipt(accountId: number): Promise<PaymentReceipt> {
+    return firstValueFrom(this.#http.get<PaymentReceipt>(`${ACCOUNTS_URL}/${accountId}/payment`));
   }
 }
