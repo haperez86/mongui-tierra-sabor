@@ -1,4 +1,41 @@
-// The table -> cards pattern lives in styles/_data-table.scss (shared by the list screens).
+// The table -> cards pattern lives in styles/_data-table.scss (shared by the list screens); only Users-specific
+// refinements of the card layout live here, so Menu and Tables are untouched.
 .section-title {
   margin-bottom: 8px;
+}
+
+// Cards (container < 760px): cards keep their own height instead of stretching to the tallest neighbour, content
+// is packed from the top, and the actions form their own section under a divider.
+@container (max-width: 759.98px) {
+  .data-table {
+    tbody {
+      align-items: start;
+    }
+
+    tr {
+      align-content: start;
+    }
+
+    .cell-actions {
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: 4px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+
+      .btn {
+        min-height: 44px;
+      }
+    }
+  }
+}
+
+// Two-column cards are wide enough for both buttons side by side without cutting "Restablecer contraseña".
+@container (min-width: 640px) and (max-width: 759.98px) {
+  .data-table .cell-actions {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    .btn {
+      white-space: nowrap;
+    }
+  }
 }
