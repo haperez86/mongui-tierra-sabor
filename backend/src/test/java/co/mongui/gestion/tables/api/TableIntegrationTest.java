@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.support.RoleApiIntegrationTest;
 import co.mongui.gestion.tables.application.TablePassService;
+import co.mongui.gestion.tables.application.TableService;
 import tools.jackson.databind.JsonNode;
 
 /** Mesas, QR, PIN y pase: reglas, permisos, bloqueo atómico y respuestas que no filtran datos. */
@@ -254,6 +255,84 @@ class TableIntegrationTest extends RoleApiIntegrationTest {
         assertThat(reactivated.get("qr").asString()).isNotEqualTo(oldQr);
         assertThat(reactivated.get("pin").asString()).isEqualTo(original.get("pin").asString());
         as("laura", post(RESOLVE), Map.of("qr", reactivated.get("qr").asString())).andExpect(status().isOk());
+    }
+
+    private int qrVersion(long id) {
+        return jdbcTemplate.queryForObject("SELECT qr_version FROM dining_table WHERE id = ?", Integer.class, id);
+    }
+
+    private int pinVersion(long id) {
+        return jdbcTemplate.queryForObject("SELECT pin_version FROM dining_table WHERE id = ?", Integer.class, id);
+    }
+
+    @Test
+    @DisplayName("H-08 una mesa con cuenta abierta no se desactiva: 409, sigue activa y su QR y PIN no cambian")
+    void occupiedTableCannotBeDeactivated() throws Exception {
+        long id = createTable(6, 4);
+        as("laura", post("/api/v1/accounts"), Map.of("tableId", id)).andExpect(status().isCreated());
+        String qr = access(id).get("qr").asString();
+        String pin = access(id).get("pin").asString();
+        int qrVersion = qrVersion(id);
+        int pinVersion = pinVersion(id);
+
+        as("admin", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TABLE_HAS_OPEN_ACCOUNT"))
+                .andExpect(jsonPath("$.detail").value(TableService.HAS_OPEN_ACCOUNT));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT active FROM dining_table WHERE id = ?", Boolean.class, id))
+                .isTrue();
+        assertThat(qrVersion(id)).isEqualTo(qrVersion);
+        assertThat(pinVersion(id)).isEqualTo(pinVersion);
+        assertThat(access(id).get("qr").asString()).isEqualTo(qr);
+        assertThat(access(id).get("pin").asString()).isEqualTo(pin);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM account WHERE table_id = ? AND status = 'OPEN'",
+                Long.class, id)).isEqualTo(1);
+        as("laura", post(RESOLVE), Map.of("qr", qr)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("H-08 una mesa con cuenta en cobro tampoco se desactiva")
+    void paymentRequestedTableCannotBeDeactivated() throws Exception {
+        long id = createTable(7, 4);
+        String account = as("laura", post("/api/v1/accounts"), Map.of("tableId", id)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        jdbcTemplate.update("UPDATE account SET status = 'PAYMENT_REQUESTED' WHERE id = ?",
+                json.readTree(account).get("id").asLong());
+        int qrVersion = qrVersion(id);
+
+        as("admin", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TABLE_HAS_OPEN_ACCOUNT"));
+        assertThat(qrVersion(id)).isEqualTo(qrVersion);
+    }
+
+    @Test
+    @DisplayName("H-08 al cerrarse la cuenta la mesa sí se desactiva, y solo un administrador puede")
+    void deactivatesOnceAccountIsClosed() throws Exception {
+        long id = createTable(8, 4);
+        as("laura", post("/api/v1/accounts"), Map.of("tableId", id)).andExpect(status().isCreated());
+        as("laura", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isForbidden());
+        as("camila", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isForbidden());
+        jdbcTemplate.update("UPDATE account SET status = 'CLOSED', closed_at = now() WHERE table_id = ?", id);
+
+        as("admin", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    @DisplayName("H-09 cada desactivación o reactivación sube la versión del QR exactamente una vez y no toca el PIN")
+    void eachStateChangeBumpsQrOnce() throws Exception {
+        long id = createTable(9, 4);
+        int qr0 = qrVersion(id);
+        int pin0 = pinVersion(id);
+        as("admin", patch(TABLES + "/" + id + "/active"), Map.of("active", false)).andExpect(status().isOk());
+        assertThat(qrVersion(id)).isEqualTo(qr0 + 1);
+        as("admin", patch(TABLES + "/" + id + "/active"), Map.of("active", true)).andExpect(status().isOk());
+        assertThat(qrVersion(id)).isEqualTo(qr0 + 2);
+        assertThat(pinVersion(id)).isEqualTo(pin0);
+        // Consultar el acceso vigente no incrementa nada.
+        access(id);
+        as("admin", get(TABLES + "/qr-sheet"), null).andExpect(status().isOk());
+        assertThat(qrVersion(id)).isEqualTo(qr0 + 2);
     }
 
     @Test

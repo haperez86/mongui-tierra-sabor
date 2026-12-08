@@ -106,9 +106,8 @@
                     type="button"
                     class="btn small"
                     data-testid="toggle-table"
-                    [disabled]="busyId() === t.id"
                     [attr.aria-label]="(t.active ? 'Desactivar mesa ' : 'Activar mesa ') + t.number"
-                    (click)="toggleActive(t)"
+                    (click)="toggling.set(t)"
                   >
                     {{ t.active ? 'Desactivar' : 'Activar' }}
                   </button>
@@ -129,5 +128,8 @@
   <app-table-form [table]="t" (saved)="onSaved($event)" (closed)="editing.set(null)" />
 }
 @if (showing(); as t) {
-  <app-table-access-dialog [table]="t" (closed)="showing.set(null)" />
+  <app-table-access-dialog [table]="t" [reprintNotice]="reprint()" (closed)="closeAccess()" />
+}
+@if (toggling(); as t) {
+  <app-table-toggle-dialog [table]="t" (changed)="onToggled($event)" (closed)="toggling.set(null)" />
 }

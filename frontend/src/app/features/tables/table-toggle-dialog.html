@@ -1,0 +1,35 @@
+<app-dialog [title]="(activating() ? 'Activar la mesa ' : 'Desactivar la mesa ') + table().number" [busy]="busy()" (closed)="closed.emit()">
+  @if (activating()) {
+    <p data-testid="toggle-warning">
+      Al activar la mesa se genera un <b>QR nuevo</b>: el QR impreso anterior dejará de funcionar. Al terminar verás el QR
+      vigente para imprimirlo y reemplazar el anterior. El PIN no cambia.
+    </p>
+  } @else {
+    <p data-testid="toggle-warning">
+      Al desactivar la mesa su <b>QR impreso dejará de funcionar</b>. Si la vuelves a activar tendrás que imprimir un QR
+      nuevo. El PIN no cambia.
+    </p>
+  }
+
+  @if (occupied()) {
+    <p class="form-error" role="alert" data-testid="toggle-blocked">
+      Esta mesa tiene una cuenta activa (abierta o en proceso de cobro). Cóbrala o ciérrala antes de desactivar la mesa.
+    </p>
+  }
+  @if (error(); as message) {
+    <p class="form-error" role="alert" data-testid="toggle-error">{{ message }}</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn" data-testid="cancel-toggle" [disabled]="busy()" (click)="closed.emit()">Cancelar</button>
+    <button
+      type="button"
+      class="btn danger"
+      data-testid="confirm-toggle"
+      [disabled]="busy() || occupied()"
+      (click)="confirm()"
+    >
+      {{ busy() ? 'Guardando…' : activating() ? 'Sí, activar mesa' : 'Sí, desactivar mesa' }}
+    </button>
+  </div>
+</app-dialog>

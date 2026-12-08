@@ -24,6 +24,8 @@ public class TableService {
     public static final int MAX_CAPACITY = 99;
     public static final String NUMBER_TAKEN = "Ya existe una mesa activa con ese número.";
     public static final String NOT_FOUND = "La mesa no existe.";
+    public static final String HAS_OPEN_ACCOUNT = "No se puede desactivar la mesa: tiene una cuenta activa (abierta o en proceso de cobro). "
+            + "Cobra o cierra la cuenta primero.";
 
     /** Acceso de una mesa para el administrador: contenido del QR y PIN actuales, y estado del bloqueo del PIN. */
     public record Access(DiningTable table, String qrContent, String pin, boolean pinLocked,
@@ -32,11 +34,13 @@ public class TableService {
 
     private final DiningTableRepository tables;
     private final TableSecrets secrets;
+    private final TableOccupancy occupancy;
     private final Clock clock;
 
-    public TableService(DiningTableRepository tables, TableSecrets secrets, Clock clock) {
+    public TableService(DiningTableRepository tables, TableSecrets secrets, TableOccupancy occupancy, Clock clock) {
         this.tables = tables;
         this.secrets = secrets;
+        this.occupancy = occupancy;
         this.clock = clock;
     }
 
@@ -64,8 +68,10 @@ public class TableService {
     }
 
     /**
-     * Activa o desactiva. Cualquier cambio de estado invalida el QR anterior (nunca vuelve a ser válido). Reactivar con
-     * el número ya tomado por otra mesa activa → 409 {@code TABLE_NUMBER_TAKEN}. Pedir el estado actual no cambia nada.
+     * Activa o desactiva. Cualquier cambio de estado invalida el QR anterior (nunca vuelve a ser válido), una sola vez
+     * por operación. Reactivar con el número ya tomado por otra mesa activa → 409 {@code TABLE_NUMBER_TAKEN}.
+     * Desactivar una mesa con una cuenta no cerrada (abierta o en cobro) → 409 {@code TABLE_HAS_OPEN_ACCOUNT}, sin
+     * cambiar nada (ni el estado ni la versión del QR). Pedir el estado actual no cambia nada.
      */
     @Transactional
     public DiningTable setActive(long id, boolean active) {
@@ -75,6 +81,9 @@ public class TableService {
         }
         if (active && tables.existsByNumberAndActiveTrueAndIdNot(table.getNumber(), id)) {
             throw numberTaken();
+        }
+        if (!active && occupancy.occupiedTables().containsKey(id)) {
+            throw BusinessException.coded(HttpStatus.CONFLICT, "TABLE_HAS_OPEN_ACCOUNT", HAS_OPEN_ACCOUNT);
         }
         table.setActive(active);
         return saveChecked(table);
