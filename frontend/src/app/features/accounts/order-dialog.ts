@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { DESKTOP_QUERY } from '../../core/layout/breakpoints';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Dialog } from '../../shared/dialog/dialog';
@@ -50,6 +51,10 @@ export class OrderDialog {
   protected readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** From the desktop breakpoint the order sits beside the menu and is always open; below it, it folds into a sticky summary. */
+  protected readonly wide = signal(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches);
+  protected readonly cartOpen = signal(false);
+  protected readonly cartVisible = computed(() => this.wide() || this.cartOpen());
   protected readonly maxNote = MAX_NOTE_LENGTH;
   protected readonly offlineMessage = OFFLINE_MESSAGE;
   protected readonly money = formatCop;
@@ -62,9 +67,13 @@ export class OrderDialog {
     const off = () => this.online.set(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
+    const query = typeof window.matchMedia === 'function' ? window.matchMedia(DESKTOP_QUERY) : null;
+    const onWidth = (event: MediaQueryListEvent) => this.wide.set(event.matches);
+    query?.addEventListener('change', onWidth);
     inject(DestroyRef).onDestroy(() => {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
+      query?.removeEventListener('change', onWidth);
     });
   }
 
