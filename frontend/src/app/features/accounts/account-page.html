@@ -51,6 +51,9 @@
             @if (i.status === 'READY' && !supervising()) {
               <button type="button" class="btn small primary" data-testid="deliver" [disabled]="busy()" (click)="deliver(i.id)">Entregado</button>
             }
+            @if (canCancel(i.status)) {
+              <button type="button" class="btn small" data-testid="cancel-item" [disabled]="busy()" (click)="askCancel(i)">Cancelar plato</button>
+            }
           </li>
         }
       </ul>
@@ -75,6 +78,10 @@
     }
   } @else if (a.status === 'PAYMENT_REQUESTED') {
     <button type="button" class="btn" data-testid="reopen" [disabled]="busy()" (click)="reopen()">Reabrir cuenta</button>
+  }
+
+  @if (cancelTarget(); as t) {
+    <app-cancel-item-dialog [target]="t" (cancelled)="onCancelled()" (closed)="cancelTarget.set(null)" />
   }
 
   @if (ordering()) {

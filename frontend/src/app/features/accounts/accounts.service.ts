@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Account, AccountDetail, CommandLine, SendResult, SentCommand } from './accounts.model';
+import { Account, AccountDetail, CancelledItem, CommandLine, SendResult, SentCommand } from './accounts.model';
 
 export const ACCOUNTS_URL = '/api/v1/accounts';
 export const ITEMS_URL = '/api/v1/items';
@@ -50,5 +50,13 @@ export class AccountsService {
   /** `READY → DELIVERED`, only by the waiter responsible for the account. */
   deliver(itemId: number): Promise<{ id: number; status: string }> {
     return firstValueFrom(this.#http.patch<{ id: number; status: string }>(`${ITEMS_URL}/${itemId}/status`, { from: 'READY', to: 'DELIVERED' }));
+  }
+
+  /**
+   * Cancels a dish (`POST /items/{id}/cancel`, no body, no `Idempotency-Key`). The server decides who may cancel what;
+   * the answer carries the new account version.
+   */
+  cancelItem(itemId: number): Promise<CancelledItem> {
+    return firstValueFrom(this.#http.post<CancelledItem>(`${ITEMS_URL}/${itemId}/cancel`, {}));
   }
 }

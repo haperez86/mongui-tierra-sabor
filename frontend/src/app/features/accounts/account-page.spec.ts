@@ -195,6 +195,131 @@ describe('AccountPage', () => {
     });
   });
 
+  describe('cancel a dish (H-01)', () => {
+    const ALL: AccountDetail = {
+      ...DETAIL,
+      commands: [{
+        ...DETAIL.commands[0],
+        items: [
+          { id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' },
+          { id: 23, product: 'Trucha', quantity: 2, unitPrice: 9000, note: null, status: 'IN_PREPARATION' },
+          { id: 22, product: 'Papas fritas', quantity: 1, unitPrice: 7000, note: null, status: 'READY' },
+          { id: 24, product: 'Jugo', quantity: 1, unitPrice: 3000, note: null, status: 'DELIVERED' },
+          { id: 25, product: 'Arroz', quantity: 1, unitPrice: 2000, note: null, status: 'CANCELLED' },
+        ],
+      }],
+    };
+    const cancelFor = (name: string) =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-testid="account-item"]'))
+        .find((li) => li.textContent?.includes(name))?.querySelector('[data-testid="cancel-item"]') ?? null;
+    const visibleFor = () =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-testid="account-item"]'))
+        .filter((li) => li.querySelector('[data-testid="cancel-item"]')).map((li) => li.querySelector('b')?.textContent);
+
+    it('the responsible waiter can cancel only PENDING dishes', async () => {
+      storeTestSession('WAITER');
+      await create(ALL);
+      expect(visibleFor()).toEqual(['Sopa ×1']);
+    });
+
+    it('the waiter does not see it on an account that is not theirs', async () => {
+      storeTestSession('WAITER');
+      await create({ ...ALL, waiterId: 99 });
+      expect(visibleFor()).toEqual([]);
+    });
+
+    it('the administrator can cancel PENDING, IN_PREPARATION and READY dishes', async () => {
+      storeTestSession('ADMIN');
+      await create(ALL);
+      expect(visibleFor()).toEqual(['Sopa ×1', 'Trucha ×2', 'Papas fritas ×1']);
+    });
+
+    it.each(['PAYMENT_REQUESTED', 'CLOSED'] as const)('is not offered when the account is %s', async (status) => {
+      storeTestSession('ADMIN');
+      await create({ ...ALL, status });
+      expect(visibleFor()).toEqual([]);
+    });
+
+    it.each(['CASHIER', 'KITCHEN'] as const)('is not offered to the %s', async (role) => {
+      storeTestSession(role);
+      await create(ALL);
+      expect(visibleFor()).toEqual([]);
+    });
+
+    it('names the dish and table, and sends nothing until confirmed; "Volver" does nothing', async () => {
+      storeTestSession('WAITER');
+      await create(ALL);
+      (cancelFor('Sopa') as HTMLElement).click();
+      await settle();
+      expect($('[data-testid="cancel-item-summary"]')?.textContent).toContain('Sopa ×1');
+      expect($('[data-testid="cancel-item-summary"]')?.textContent).toContain('Mesa 4');
+      http.expectNone(`${ITEMS_URL}/21/cancel`);
+      $('[data-testid="dismiss-cancel-item"]')?.click();
+      await settle();
+      expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
+      http.expectNone(`${ITEMS_URL}/21/cancel`);
+    });
+
+    it('confirms with one POST even on a double click, then refreshes the dish state and total', async () => {
+      storeTestSession('WAITER');
+      await create(ALL);
+      (cancelFor('Sopa') as HTMLElement).click();
+      await settle();
+      const confirm = $('[data-testid="confirm-cancel-item"]') as HTMLButtonElement;
+      confirm.click();
+      confirm.click();
+      const req = http.expectOne(`${ITEMS_URL}/21/cancel`);
+      expect(req.request.method).toBe('POST');
+      req.flush({ id: 21, status: 'CANCELLED', accountVersion: 3 });
+      await settle();
+      const cancelled = { ...ALL.commands[0].items[0], status: 'CANCELLED' as const };
+      http.expectOne(URL).flush({ ...ALL, total: 20000, version: 3, commands: [{ ...ALL.commands[0], items: [cancelled, ...ALL.commands[0].items.slice(1)] }] });
+      await settle();
+      expect(refresh).toHaveBeenCalled();
+      expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
+      expect(root.querySelectorAll('[data-testid="item-status"]')[0].textContent).toContain('Cancelado');
+      expect($('[data-testid="account-total"]')?.textContent).toMatch(/20\.000/);
+      expect(visibleFor()).toEqual([]);
+    });
+
+    it('explains REQUIRES_APPROVAL and keeps the dialog open', async () => {
+      storeTestSession('WAITER');
+      await create(ALL);
+      (cancelFor('Sopa') as HTMLElement).click();
+      await settle();
+      $('[data-testid="confirm-cancel-item"]')?.click();
+      http.expectOne(`${ITEMS_URL}/21/cancel`).flush({ detail: 'x', code: 'REQUIRES_APPROVAL' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect($('[data-testid="cancel-item-error"]')?.textContent).toContain('solo un administrador');
+      expect($('[data-testid="confirm-cancel-item"]')).not.toBeNull();
+      expect(($('[data-testid="confirm-cancel-item"]') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('shows the server message on another refusal and keeps the dialog open', async () => {
+      storeTestSession('ADMIN');
+      await create(ALL);
+      (cancelFor('Trucha') as HTMLElement).click();
+      await settle();
+      $('[data-testid="confirm-cancel-item"]')?.click();
+      http.expectOne(`${ITEMS_URL}/23/cancel`).flush({ detail: 'La cuenta no está abierta.', code: 'ACCOUNT_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect($('[data-testid="cancel-item-error"]')?.textContent).toContain('La cuenta no está abierta.');
+      expect($('[data-testid="confirm-cancel-item"]')).not.toBeNull();
+    });
+
+    it('shows a network error and keeps the dialog open', async () => {
+      storeTestSession('WAITER');
+      await create(ALL);
+      (cancelFor('Sopa') as HTMLElement).click();
+      await settle();
+      $('[data-testid="confirm-cancel-item"]')?.click();
+      http.expectOne(`${ITEMS_URL}/21/cancel`).error(new ProgressEvent('error'));
+      await settle();
+      expect($('[data-testid="cancel-item-error"]')?.textContent).toContain('No se pudo conectar');
+      expect($('[data-testid="confirm-cancel-item"]')).not.toBeNull();
+    });
+  });
+
   describe('as the administrator (supervision only)', () => {
     const readyAndOpen: AccountDetail = DETAIL;
 

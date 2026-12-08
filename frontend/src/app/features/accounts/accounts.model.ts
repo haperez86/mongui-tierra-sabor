@@ -79,6 +79,24 @@ export interface SendResult {
   readonly replayed: boolean;
 }
 
+/** Answer of `POST /items/{id}/cancel`. */
+export interface CancelledItem {
+  readonly id: number;
+  readonly status: ItemStatus;
+  readonly accountVersion: number;
+}
+
+/** Dish the user is about to cancel: what the confirmation names. */
+export interface CancelTarget {
+  readonly id: number;
+  readonly product: string;
+  readonly quantity: number;
+  readonly tableNumber: number;
+}
+
+/** Statuses from which the administrator may cancel a dish (with the account `OPEN`). */
+export const ADMIN_CANCELLABLE: readonly ItemStatus[] = ['PENDING', 'IN_PREPARATION', 'READY'];
+
 export const MAX_NOTE_LENGTH = 140;
 
 /** Colombian pesos, no decimals. */

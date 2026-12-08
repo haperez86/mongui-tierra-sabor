@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { storeTestSession } from '../../core/auth/testing';
+import { ITEMS_URL } from '../accounts/accounts.service';
 import { Order, OrdersPage as OrdersResult } from './orders.model';
 import { ORDERS_URL } from './orders.service';
 import { OrdersPage, RANGE_ORDER, TABLE_INVALID, today } from './orders-page';
@@ -144,5 +146,87 @@ describe('OrdersPage (admin supervision)', () => {
   it('shows the server message when the request fails', async () => {
     await create({ status: 500 });
     expect($('[data-testid="od-error"]')).not.toBeNull();
+  });
+
+  describe('cancel a dish (H-01)', () => {
+    const MORE: Order = {
+      ...ORDER,
+      items: [
+        { id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' },
+        ...ORDER.items,
+        { id: 25, product: 'Jugo', quantity: 1, unitPrice: 3000, note: null, status: 'DELIVERED' },
+      ],
+    };
+    const open = async () => {
+      $('[data-testid="order-toggle"]')?.click();
+      await settle();
+    };
+    const withCancel = () =>
+      all('[data-testid="order-item"]').filter((li) => li.querySelector('[data-testid="cancel-item"]')).map((li) => li.querySelector('b')?.textContent);
+
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    it('the administrator can cancel PENDING, IN_PREPARATION and READY dishes of an OPEN account only', async () => {
+      storeTestSession('ADMIN');
+      await create({ orders: [MORE], truncated: false });
+      await open();
+      expect(withCancel()).toEqual(['Sopa ×1', 'Papas fritas ×1', 'Trucha ×2']);
+    });
+
+    it('is not offered when the account is not OPEN', async () => {
+      storeTestSession('ADMIN');
+      await create({ orders: [{ ...MORE, accountStatus: 'PAYMENT_REQUESTED' }], truncated: false });
+      await open();
+      expect(withCancel()).toEqual([]);
+    });
+
+    it('is not offered to other roles', async () => {
+      storeTestSession('CASHIER');
+      await create({ orders: [MORE], truncated: false });
+      await open();
+      expect(withCancel()).toEqual([]);
+    });
+
+    it('confirms, posts once, reloads keeping the detail open and shows the dish as cancelled', async () => {
+      storeTestSession('ADMIN');
+      await create({ orders: [MORE], truncated: false });
+      await open();
+      ($('[data-testid="cancel-item"]') as HTMLElement).click();
+      await settle();
+      expect($('[data-testid="cancel-item-summary"]')?.textContent).toContain('Sopa ×1');
+      expect($('[data-testid="cancel-item-summary"]')?.textContent).toContain('Mesa 4');
+      http.expectNone(`${ITEMS_URL}/21/cancel`);
+      const confirm = $('[data-testid="confirm-cancel-item"]') as HTMLButtonElement;
+      confirm.click();
+      confirm.click();
+      http.expectOne(`${ITEMS_URL}/21/cancel`).flush({ id: 21, status: 'CANCELLED', accountVersion: 3 });
+      await settle();
+      answer({ orders: [{ ...MORE, items: [{ ...MORE.items[0], status: 'CANCELLED' }, ...MORE.items.slice(1)] }], truncated: false });
+      await settle();
+      expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
+      expect($('[data-testid="order-detail"]')).not.toBeNull();
+      expect(all('[data-testid="order-item-status"]')[0].textContent).toContain('Cancelado');
+      expect($('[data-testid="order-total"]')?.textContent).toMatch(/28.000/);
+    });
+
+    it('dismissing does nothing; a refusal shows the server message and keeps the dialog', async () => {
+      storeTestSession('ADMIN');
+      await create({ orders: [MORE], truncated: false });
+      await open();
+      ($('[data-testid="cancel-item"]') as HTMLElement).click();
+      await settle();
+      $('[data-testid="dismiss-cancel-item"]')?.click();
+      await settle();
+      http.expectNone(`${ITEMS_URL}/21/cancel`);
+      expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
+      ($('[data-testid="cancel-item"]') as HTMLElement).click();
+      await settle();
+      $('[data-testid="confirm-cancel-item"]')?.click();
+      http.expectOne(`${ITEMS_URL}/21/cancel`).flush({ detail: 'La cuenta no está abierta.', code: 'ACCOUNT_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect($('[data-testid="cancel-item-error"]')?.textContent).toContain('La cuenta no está abierta.');
+      expect($('[data-testid="confirm-cancel-item"]')).not.toBeNull();
+    });
   });
 });

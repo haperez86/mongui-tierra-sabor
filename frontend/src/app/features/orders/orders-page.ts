@@ -3,8 +3,10 @@ import { RouterLink } from '@angular/router';
 import { Pager } from '../../shared/pager/pager';
 import { createPaging } from '../../shared/pager/paging';
 import { problemMessage } from '../../core/http/problem';
-import { ACCOUNT_STATUS_LABELS, AccountStatus, ITEM_STATUS_LABELS, ItemStatus, formatCop } from '../accounts/accounts.model';
-import { Order, formatWhen } from './orders.model';
+import { AuthService } from '../../core/auth/auth.service';
+import { ACCOUNT_STATUS_LABELS, ADMIN_CANCELLABLE, AccountStatus, CancelTarget, ITEM_STATUS_LABELS, ItemStatus, formatCop } from '../accounts/accounts.model';
+import { CancelItemDialog } from '../accounts/cancel-item-dialog';
+import { Order, OrderItem, formatWhen } from './orders.model';
 import { OrdersService } from './orders.service';
 
 export const RANGE_ORDER = 'La fecha inicial no puede ser posterior a la final.';
@@ -18,12 +20,13 @@ export function today(now: Date = new Date()): string {
 /** "Pedidos" (admin): supervise commands and dishes by day, table and dish status. Read-only. */
 @Component({
   selector: 'app-orders-page',
-  imports: [RouterLink, Pager],
+  imports: [RouterLink, Pager, CancelItemDialog],
   templateUrl: './orders-page.html',
   styleUrl: './orders-page.scss',
 })
 export class OrdersPage implements OnInit {
   readonly #service = inject(OrdersService);
+  readonly #auth = inject(AuthService);
 
   protected readonly from = signal(today());
   protected readonly to = signal(today());
@@ -38,6 +41,7 @@ export class OrdersPage implements OnInit {
   protected readonly paging = createPaging(() => this.orders(), () => this.queried());
   protected readonly truncated = signal(false);
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
+  protected readonly cancelTarget = signal<CancelTarget | null>(null);
 
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly statuses = Object.keys(ITEM_STATUS_LABELS) as ItemStatus[];
@@ -46,6 +50,30 @@ export class OrdersPage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  /** Only decides whether to show the action (admin, account `OPEN`, dish not yet delivered); the server decides. */
+  protected canCancel(order: Order, item: OrderItem): boolean {
+    return this.#auth.role() === 'ADMIN' && order.accountStatus === 'OPEN' && ADMIN_CANCELLABLE.includes(item.status);
+  }
+
+  protected askCancel(order: Order, item: OrderItem): void {
+    this.cancelTarget.set({ id: item.id, product: item.product, quantity: item.quantity, tableNumber: order.tableNumber });
+  }
+
+  /** Reloads with the same filters, keeping the open details and the page. */
+  protected async onCancelled(): Promise<void> {
+    this.cancelTarget.set(null);
+    try {
+      const page = await this.#service.search({
+        from: this.from(), to: this.to(), table: this.table().trim() ? Number(this.table().trim()) : undefined, status: this.status() || undefined,
+      });
+      this.orders.set(page.orders);
+      this.truncated.set(page.truncated);
+      this.error.set('');
+    } catch (e) {
+      this.error.set(problemMessage(e, 'No se pudieron cargar los pedidos.'));
+    }
   }
 
   protected accountLabel(status: string): string {

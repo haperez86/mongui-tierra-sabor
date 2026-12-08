@@ -72,6 +72,9 @@
                 </div>
                 <span class="pill" [class.info]="i.status === 'READY'" data-testid="order-item-status">{{ itemLabels[i.status] }}</span>
                 <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
+                @if (canCancel(o, i)) {
+                  <button type="button" class="btn small" data-testid="cancel-item" (click)="askCancel(o, i)">Cancelar plato</button>
+                }
               </li>
             }
           </ul>
@@ -80,5 +83,8 @@
       </li>
     }
   </ul>
+  @if (cancelTarget(); as t) {
+    <app-cancel-item-dialog [target]="t" (cancelled)="onCancelled()" (closed)="cancelTarget.set(null)" />
+  }
   <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
 }
