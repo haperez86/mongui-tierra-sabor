@@ -29,7 +29,7 @@ public class InventoryMovement {
     private InventoryItem item;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 12, updatable = false)
+    @Column(nullable = false, length = 16, updatable = false)
     private MovementType type;
 
     /** Con signo: entrada +, salida -, ajuste = conteo - existencia anterior. */
