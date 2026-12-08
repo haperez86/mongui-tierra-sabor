@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Cart, CartService, newIdempotencyKey } from './cart';
 
@@ -83,6 +84,21 @@ describe('Cart', () => {
     expect(cart.isEmpty()).toBe(true);
     expect(cart.key()).not.toBe(key);
     expect(localStorage.getItem('mongui.cart.1')).toBeNull();
+  });
+
+  it('restores a stored cart even when the Cart is first built inside a computed (no NG0600)', () => {
+    const first = new Cart(7);
+    first.add(SOPA);
+    const key = first.key();
+    TestBed.runInInjectionContext(() => {
+      const service = TestBed.inject(CartService);
+      const restored = computed(() => service.forAccount(7));
+      expect(() => restored()).not.toThrow();
+      expect(restored().lines().map((l) => [l.name, l.quantity])).toEqual([['Sopa', 1]]);
+      expect(restored().key()).toBe(key);
+      restored().add(JUGO);
+      expect(restored().lines().map((l) => l.lid)).toEqual([1, 2]);
+    });
   });
 
   it('ignores a damaged stored cart', () => {

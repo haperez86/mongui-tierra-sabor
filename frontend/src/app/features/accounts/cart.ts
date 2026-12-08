@@ -1,4 +1,4 @@
-import { Service, computed, signal } from '@angular/core';
+import { Service, Signal, WritableSignal, computed, signal } from '@angular/core';
 import { Product, ProductKind } from '../menu/menu.model';
 import { CommandLine, MAX_NOTE_LENGTH } from './accounts.model';
 
@@ -36,12 +36,14 @@ export function newIdempotencyKey(): string {
  * and any edit changes it (the server rejects the same key with a different body).
  */
 export class Cart {
-  readonly #lines = signal<readonly CartLine[]>([]);
-  readonly #key = signal(newIdempotencyKey());
-  #nextLid = 1;
+  // Created in the constructor with the stored values already in them: a `Cart` can be built inside a `computed`
+  // (CartService.forAccount from a component), where writing to a signal (NG0600) is not allowed.
+  readonly #lines: WritableSignal<readonly CartLine[]>;
+  readonly #key: WritableSignal<string>;
+  #nextLid: number;
 
-  readonly lines = this.#lines.asReadonly();
-  readonly key = this.#key.asReadonly();
+  readonly lines: Signal<readonly CartLine[]>;
+  readonly key: Signal<string>;
   readonly count = computed(() => this.#lines().reduce((sum, l) => sum + l.quantity, 0));
   readonly total = computed(() => this.#lines().reduce((sum, l) => sum + l.quantity * l.unitPrice, 0));
   readonly isEmpty = computed(() => this.#lines().length === 0);
@@ -56,11 +58,11 @@ export class Cart {
 
   constructor(private readonly accountId: number) {
     const stored = readStored(accountId);
-    if (stored) {
-      this.#lines.set(stored.lines);
-      this.#key.set(stored.key);
-      this.#nextLid = Math.max(0, ...stored.lines.map((l) => l.lid)) + 1;
-    }
+    this.#lines = signal<readonly CartLine[]>(stored?.lines ?? []);
+    this.#key = signal(stored?.key ?? newIdempotencyKey());
+    this.#nextLid = Math.max(0, ...(stored?.lines ?? []).map((l) => l.lid)) + 1;
+    this.lines = this.#lines.asReadonly();
+    this.key = this.#key.asReadonly();
   }
 
   /** Adds one portion; a product already in the cart without a note just gets one more. */
