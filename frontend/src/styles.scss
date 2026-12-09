@@ -263,7 +263,8 @@ svg {
   }
 }
 
-// Print: only the page content, without the shell chrome (sidebar, top bar, drawer backdrop, toasts).
+// Print: only the page content, without the shell chrome (sidebar, top bar, drawer backdrop, toasts, ready-alert banner and
+// its sound controls: they are screen-only controls, never part of a kitchen ticket or receipt).
 // !important because the shell styles are component-scoped and would otherwise win on specificity.
 @media print {
   .topbar,
@@ -271,6 +272,10 @@ svg {
   .backdrop,
   .no-print,
   .bottom-nav,
+  .more-sheet,
+  .more-backdrop,
+  app-alert-banner,
+  .sound-note,
   app-toast-container {
     display: none !important;
   }
