@@ -109,7 +109,7 @@ class OrderQueryServiceTest {
      * estado, orden y tamaño de página). Sirve para comprobar que el servicio PIDE lo correcto y arma bien la
      * respuesta; que el JPQL haga lo mismo en PostgreSQL solo lo prueba una base real.
      */
-    private List<Command> database(org.mockito.invocation.InvocationOnMock inv) {
+    private org.springframework.data.domain.Page<Command> database(org.mockito.invocation.InvocationOnMock inv) {
         Instant from = inv.getArgument(0);
         Instant to = inv.getArgument(1);
         boolean anyTable = inv.getArgument(2);
@@ -117,12 +117,15 @@ class OrderQueryServiceTest {
         boolean anyStatus = inv.getArgument(4);
         ItemStatus status = inv.getArgument(5);
         org.springframework.data.domain.Pageable page = inv.getArgument(6);
-        return allCommands.stream()
+        List<Command> matching = allCommands.stream()
                 .filter(c -> !sentAt(c).isBefore(from) && sentAt(c).isBefore(to))
                 .filter(c -> anyTable || tablesById.get(accountsById.get(c.getAccountId()).getTableId()).getNumber() == table)
                 .filter(c -> anyStatus || allItems.stream().anyMatch(i -> i.getCommandId().equals(c.getId()) && i.getStatus() == status))
                 .sorted(java.util.Comparator.comparing(OrderQueryServiceTest::sentAt).thenComparing(Command::getId).reversed())
-                .limit(page.getPageSize()).toList();
+                .toList();
+        int start = (int) Math.min(page.getOffset(), matching.size());
+        int end = Math.min(matching.size(), start + page.getPageSize());
+        return new org.springframework.data.domain.PageImpl<>(matching.subList(start, end), page, matching.size());
     }
 
     private static Instant sentAt(Command c) {
@@ -137,7 +140,7 @@ class OrderQueryServiceTest {
     @Test
     @DisplayName("sin fechas consulta el día de hoy de negocio [00:00, 24:00) en Bogotá, no el día UTC")
     void defaultsToTodayInTheBusinessZone() {
-        service.search(null, null, null, null);
+        service.search(null, null, null, null, 0, 20);
 
         var from = ArgumentCaptor.forClass(Instant.class);
         var to = ArgumentCaptor.forClass(Instant.class);
@@ -152,9 +155,9 @@ class OrderQueryServiceTest {
     void returnsCommandWithItsDishes() {
         command(1, 20, 4, ItemStatus.PENDING, ItemStatus.READY);
 
-        var result = service.search(null, null, null, null);
+        var result = service.search(null, null, null, null, 0, 20);
 
-        assertThat(result.truncated()).isFalse();
+        assertThat(result.totalElements()).isEqualTo(1);
         assertThat(result.orders()).hasSize(1);
         var order = result.orders().get(0);
         assertThat(order.tableNumber()).isEqualTo(4);
@@ -169,8 +172,8 @@ class OrderQueryServiceTest {
         command(1, 20, 4, ItemStatus.PENDING);
         command(2, 21, 7, ItemStatus.PENDING);
 
-        assertThat(service.search(null, null, 7, null).orders()).extracting(o -> o.command().getId()).containsExactly(2L);
-        assertThat(service.search(null, null, 9, null).orders()).isEmpty();
+        assertThat(service.search(null, null, 7, null, 0, 20).orders()).extracting(o -> o.command().getId()).containsExactly(2L);
+        assertThat(service.search(null, null, 9, null, 0, 20).orders()).isEmpty();
     }
 
     @Test
@@ -179,15 +182,15 @@ class OrderQueryServiceTest {
         command(1, 20, 4, ItemStatus.DELIVERED, ItemStatus.READY);
         command(2, 21, 5, ItemStatus.PENDING);
 
-        assertThat(service.search(null, null, null, ItemStatus.READY).orders()).extracting(o -> o.command().getId())
+        assertThat(service.search(null, null, null, ItemStatus.READY, 0, 20).orders()).extracting(o -> o.command().getId())
                 .containsExactly(1L);
-        assertThat(service.search(null, null, null, ItemStatus.CANCELLED).orders()).isEmpty();
+        assertThat(service.search(null, null, null, ItemStatus.CANCELLED, 0, 20).orders()).isEmpty();
     }
 
     @Test
     @DisplayName("la fecha inicial no puede ser posterior a la final: 400 sin consultar")
     void rejectsInvertedRange() {
-        assertThatThrownBy(() -> service.search(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 1), null, null))
+        assertThatThrownBy(() -> service.search(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 1), null, null, 0, 20))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
         verifyNoInteractions(commands);
     }
@@ -195,28 +198,28 @@ class OrderQueryServiceTest {
     @Test
     @DisplayName("el rango admite 31 días y rechaza 32")
     void limitsTheRange() {
-        service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), null, null);
+        service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), null, null, 0, 20);
         verify(commands).searchSent(any(), any(), anyBoolean(), anyInt(), anyBoolean(), any(), any());
 
-        assertThatThrownBy(() -> service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1), null, null))
+        assertThatThrownBy(() -> service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1), null, null, 0, 20))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
     @DisplayName("sin comandas no consulta platos ni cuentas")
     void emptyRangeSkipsTheRestOfTheQueries() {
-        org.mockito.Mockito.doReturn(List.of()).when(commands).searchSent(any(), any(), anyBoolean(), anyInt(), anyBoolean(), any(), any());
+        org.mockito.Mockito.doReturn(org.springframework.data.domain.Page.empty()).when(commands).searchSent(any(), any(), anyBoolean(), anyInt(), anyBoolean(), any(), any());
 
-        var result = service.search(null, null, null, null);
+        var result = service.search(null, null, null, null, 0, 20);
 
         assertThat(result.orders()).isEmpty();
         verifyNoInteractions(items, accounts, tables, users);
     }
 
     @Test
-    @DisplayName("la consulta recibe los filtros y pide como máximo 301 filas, nunca todo el rango")
-    void asksTheDatabaseForFiltersAndAPageOfTop301() {
-        service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 7, ItemStatus.READY);
+    @DisplayName("la consulta recibe los filtros y la página pedida, nunca todo el rango")
+    void asksTheDatabaseForFiltersAndTheRequestedPage() {
+        service.search(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 7, ItemStatus.READY, 2, 10);
 
         var from = ArgumentCaptor.forClass(Instant.class);
         var to = ArgumentCaptor.forClass(Instant.class);
@@ -224,37 +227,54 @@ class OrderQueryServiceTest {
         verify(commands).searchSent(from.capture(), to.capture(), eq(false), eq(7), eq(false), eq(ItemStatus.READY), page.capture());
         assertThat(from.getValue()).isEqualTo(LocalDate.of(2026, 12, 1).atStartOfDay(BOGOTA).toInstant());
         assertThat(to.getValue()).isEqualTo(LocalDate.of(2026, 12, 3).atStartOfDay(BOGOTA).toInstant());
-        assertThat(page.getValue().getPageNumber()).isZero();
-        assertThat(page.getValue().getPageSize()).isEqualTo(OrderQueryService.MAX_RESULTS + 1);
+        assertThat(page.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(page.getValue().getPageSize()).isEqualTo(10);
     }
 
     @Test
-    @DisplayName("exactamente 300 coincidencias: se devuelven las 300 y truncated es falso")
-    void exactlyTheLimitIsNotTruncated() {
-        for (int i = 1; i <= OrderQueryService.MAX_RESULTS; i++) {
+    @DisplayName("55 comandas con páginas de 20: 3 páginas, sin repetidas ni faltantes y la última con 15")
+    void pagesWithoutDuplicatesOrGaps() {
+        for (int i = 1; i <= 55; i++) {
             command(i, 20, 4, ItemStatus.PENDING);
         }
 
-        var result = service.search(null, null, null, null);
+        var first = service.search(null, null, null, null, 0, 20);
+        var second = service.search(null, null, null, null, 1, 20);
+        var third = service.search(null, null, null, null, 2, 20);
 
-        assertThat(result.orders()).hasSize(OrderQueryService.MAX_RESULTS);
-        assertThat(result.truncated()).isFalse();
+        assertThat(first.totalElements()).isEqualTo(55);
+        assertThat(first.totalPages()).isEqualTo(3);
+        assertThat(third.orders()).hasSize(15);
+        var ids = new ArrayList<Long>();
+        for (var r : List.of(first, second, third)) {
+            r.orders().forEach(o -> ids.add(o.command().getId()));
+        }
+        assertThat(ids).hasSize(55).doesNotHaveDuplicates();
+        assertThat(first.orders().get(0).command().getId()).isEqualTo(55L);
+        assertThat(third.orders().get(14).command().getId()).isEqualTo(1L);
     }
 
     @Test
-    @DisplayName("más de 300 coincidencias: devuelve las 300 más recientes y lo indica con truncated")
-    void flagsTruncatedResults() {
-        for (int i = 1; i <= OrderQueryService.MAX_RESULTS + 5; i++) {
-            command(i, 20, 4, ItemStatus.PENDING);
+    @DisplayName("una página fuera de rango devuelve vacío con el total real")
+    void pageBeyondTheEndIsEmptyWithTheRealTotal() {
+        command(1, 20, 4, ItemStatus.PENDING);
+
+        var result = service.search(null, null, null, null, 5, 20);
+
+        assertThat(result.orders()).isEmpty();
+        assertThat(result.totalElements()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("página negativa, tamaño 0 o mayor al máximo, y mesa no positiva: 400")
+    void rejectsInvalidPagingAndTable() {
+        for (int[] bad : new int[][] { { -1, 20 }, { 0, 0 }, { 0, OrderQueryService.MAX_PAGE_SIZE + 1 } }) {
+            assertThatThrownBy(() -> service.search(null, null, null, null, bad[0], bad[1]))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
-
-        var result = service.search(null, null, null, null);
-
-        assertThat(result.orders()).hasSize(OrderQueryService.MAX_RESULTS);
-        assertThat(result.truncated()).isTrue();
-        // con el mismo instante de envío desempata el id descendente: se descartan las más antiguas
-        assertThat(result.orders().get(0).command().getId()).isEqualTo((long) OrderQueryService.MAX_RESULTS + 5);
-        assertThat(result.orders()).extracting(o -> o.command().getId()).doesNotContain(1L, 5L);
+        assertThatThrownBy(() -> service.search(null, null, 0, null, 0, 20))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(commands);
     }
 
     @Test
@@ -264,7 +284,7 @@ class OrderQueryServiceTest {
         command(2, 21, 4, ItemStatus.PENDING);
         command(3, 22, 7, ItemStatus.READY);
 
-        var result = service.search(null, null, 4, ItemStatus.READY);
+        var result = service.search(null, null, 4, ItemStatus.READY, 0, 20);
 
         assertThat(result.orders()).extracting(o -> o.command().getId()).containsExactly(1L);
         assertThat(result.orders().get(0).items()).hasSize(3);
@@ -277,7 +297,7 @@ class OrderQueryServiceTest {
         command(2, 21, 5, ItemStatus.PENDING);
         command(3, 22, 6, ItemStatus.PENDING);
 
-        assertThat(service.search(null, null, null, null).orders()).extracting(o -> o.command().getId())
+        assertThat(service.search(null, null, null, null, 0, 20).orders()).extracting(o -> o.command().getId())
                 .containsExactly(3L, 2L, 1L);
     }
 
@@ -286,9 +306,10 @@ class OrderQueryServiceTest {
     void noMatchesIsEmpty() {
         command(1, 20, 4, ItemStatus.PENDING);
 
-        var result = service.search(null, null, 9, null);
+        var result = service.search(null, null, 9, null, 0, 20);
 
         assertThat(result.orders()).isEmpty();
-        assertThat(result.truncated()).isFalse();
+        assertThat(result.totalElements()).isZero();
+        assertThat(result.totalPages()).isZero();
     }
 }

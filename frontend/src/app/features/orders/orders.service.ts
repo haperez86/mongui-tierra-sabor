@@ -16,6 +16,8 @@ export class OrdersService {
     if (query.to) params = params.set('to', query.to);
     if (query.table) params = params.set('table', query.table);
     if (query.status) params = params.set('status', query.status);
+    if (query.page !== undefined) params = params.set('page', query.page);
+    if (query.size !== undefined) params = params.set('size', query.size);
     return firstValueFrom(this.#http.get<OrdersPage>(ORDERS_URL, { params }));
   }
 }

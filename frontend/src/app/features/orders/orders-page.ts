@@ -1,12 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Pager } from '../../shared/pager/pager';
-import { createPaging } from '../../shared/pager/paging';
+import { DEFAULT_PAGE_SIZE } from '../../shared/pager/paging';
 import { problemMessage } from '../../core/http/problem';
 import { AuthService } from '../../core/auth/auth.service';
 import { ACCOUNT_STATUS_LABELS, ADMIN_CANCELLABLE, AccountStatus, CancelTarget, ITEM_STATUS_LABELS, ItemStatus, formatCop } from '../accounts/accounts.model';
 import { CancelItemDialog } from '../accounts/cancel-item-dialog';
-import { Order, OrderItem, formatWhen } from './orders.model';
+import { Order, OrderItem, OrderQuery, formatWhen } from './orders.model';
 import { OrdersService } from './orders.service';
 
 export const RANGE_ORDER = 'La fecha inicial no puede ser posterior a la final.';
@@ -36,10 +36,13 @@ export class OrdersPage implements OnInit {
   protected readonly error = signal('');
   protected readonly formError = signal('');
   protected readonly orders = signal<readonly Order[]>([]);
-  /** Counts each query, so a new search starts on page 1 while a reload keeps it. */
-  protected readonly queried = signal(0);
-  protected readonly paging = createPaging(() => this.orders(), () => this.queried());
-  protected readonly truncated = signal(false);
+  protected readonly page = signal(0);
+  protected readonly size = signal<number>(DEFAULT_PAGE_SIZE);
+  protected readonly total = signal(0);
+  /** The filters of the last query: changing page or size keeps them even if the form was edited afterwards. */
+  readonly #applied = signal<Omit<OrderQuery, 'page' | 'size'>>({});
+  /** Discards the answer of a request that a newer one has replaced. */
+  #requestId = 0;
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
   protected readonly cancelTarget = signal<CancelTarget | null>(null);
 
@@ -61,19 +64,12 @@ export class OrdersPage implements OnInit {
     this.cancelTarget.set({ id: item.id, product: item.product, quantity: item.quantity, tableNumber: order.tableNumber });
   }
 
-  /** Reloads with the same filters, keeping the open details and the page. */
+  /** Reloads the current page with the applied filters, keeping the open details; steps back if the page ran out. */
   protected async onCancelled(): Promise<void> {
     this.cancelTarget.set(null);
-    try {
-      const page = await this.#service.search({
-        from: this.from(), to: this.to(), table: this.table().trim() ? Number(this.table().trim()) : undefined, status: this.status() || undefined,
-      });
-      this.orders.set(page.orders);
-      this.truncated.set(page.truncated);
-      this.error.set('');
-    } catch (e) {
-      this.error.set(problemMessage(e, 'No se pudieron cargar los pedidos.'));
-    }
+    const expanded = this.expanded();
+    await this.#fetch(this.page(), this.size());
+    if (!this.error()) this.expanded.set(expanded);
   }
 
   protected accountLabel(status: string): string {
@@ -98,6 +94,7 @@ export class OrdersPage implements OnInit {
     return order.items.filter((i) => i.status !== 'CANCELLED').reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   }
 
+  /** Applies the form filters and shows page 1. */
   protected async load(): Promise<void> {
     this.formError.set('');
     const from = this.from();
@@ -112,18 +109,44 @@ export class OrdersPage implements OnInit {
       this.formError.set(TABLE_INVALID);
       return;
     }
+    this.#applied.set({ from, to, table, status: this.status() || undefined });
+    this.expanded.set(new Set());
+    await this.#fetch(0, this.size());
+  }
+
+  /** Page change from the pager: same filters, no duplicate request while one is in flight. */
+  protected async goTo(page: number): Promise<void> {
+    if (this.loading()) return;
+    this.expanded.set(new Set());
+    await this.#fetch(page, this.size());
+  }
+
+  protected async setSize(size: number): Promise<void> {
+    if (this.loading()) return;
+    this.size.set(size);
+    this.expanded.set(new Set());
+    await this.#fetch(0, size);
+  }
+
+  async #fetch(page: number, size: number): Promise<void> {
+    const id = ++this.#requestId;
     this.loading.set(true);
     this.error.set('');
     try {
-      const page = await this.#service.search({ from, to, table, status: this.status() || undefined });
-      this.orders.set(page.orders);
-      this.queried.update((n) => n + 1);
-      this.truncated.set(page.truncated);
-      this.expanded.set(new Set());
+      const result = await this.#service.search({ ...this.#applied(), page, size });
+      if (id !== this.#requestId) return;
+      // The last orders of the final page were cancelled away or filtered out: show the new last page.
+      if (result.orders.length === 0 && result.totalElements > 0 && page > 0) {
+        await this.#fetch(Math.max(0, result.totalPages - 1), size);
+        return;
+      }
+      this.orders.set(result.orders);
+      this.page.set(result.page);
+      this.total.set(result.totalElements);
     } catch (e) {
-      this.error.set(problemMessage(e, 'No se pudieron cargar los pedidos.'));
+      if (id === this.#requestId) this.error.set(problemMessage(e, 'No se pudieron cargar los pedidos.'));
     } finally {
-      this.loading.set(false);
+      if (id === this.#requestId) this.loading.set(false);
     }
   }
 }

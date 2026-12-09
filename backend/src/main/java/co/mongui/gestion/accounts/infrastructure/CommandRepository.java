@@ -14,14 +14,14 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
 
     /**
      * Comandas enviadas en el rango [from, to), la más reciente primero (supervisión del administrador). Los filtros y
-     * el límite los resuelve la base de datos: con {@code pageable} de tamaño N trae como máximo N comandas.
+     * la paginación los resuelve la base de datos: una página de {@code pageable} y el total de coincidencias.
      *
      * <p>Mesa: la de la cuenta de la comanda. Estado: la comanda coincide si alguno de sus platos lo tiene (un
      * {@code exists}, así que una comanda con varios platos del mismo estado no se repite). Sin parámetros nulos:
      * {@code anyTable} y {@code anyStatus} desactivan el filtro y {@code table} y {@code status} entonces se ignoran,
      * porque PostgreSQL no siempre infiere el tipo de un parámetro nulo.
      */
-    @Query("""
+    @Query(value = """
             select c from Command c
             where c.sentAt >= :from and c.sentAt < :to
               and (:anyTable = true or exists (
@@ -30,8 +30,17 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
               and (:anyStatus = true or exists (
                     select 1 from CommandItem i where i.commandId = c.id and i.status = :status))
             order by c.sentAt desc, c.id desc
+            """,
+            countQuery = """
+            select count(c) from Command c
+            where c.sentAt >= :from and c.sentAt < :to
+              and (:anyTable = true or exists (
+                    select 1 from Account a join DiningTable t on t.id = a.tableId
+                    where a.id = c.accountId and t.number = :table))
+              and (:anyStatus = true or exists (
+                    select 1 from CommandItem i where i.commandId = c.id and i.status = :status))
             """)
-    List<Command> searchSent(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
+    org.springframework.data.domain.Page<Command> searchSent(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
             @Param("anyTable") boolean anyTable, @Param("table") int table,
             @Param("anyStatus") boolean anyStatus, @Param("status") co.mongui.gestion.accounts.domain.ItemStatus status,
             org.springframework.data.domain.Pageable pageable);

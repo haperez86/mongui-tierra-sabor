@@ -17,7 +17,11 @@ const ORDER: Order = {
     { id: 24, product: 'Sopa', quantity: 1, unitPrice: 4000, note: null, status: 'CANCELLED' },
   ],
 };
-const RESULT: OrdersResult = { orders: [ORDER], truncated: false };
+/** A server page: `total` matches overall, this one holding `orders` (page 0-based). */
+function paged(orders: Order[], total = orders.length, page = 0, size = 20): OrdersResult {
+  return { orders, page, size, totalElements: total, totalPages: Math.ceil(total / size) };
+}
+const RESULT: OrdersResult = paged([ORDER]);
 
 describe('OrdersPage (admin supervision)', () => {
   let fixture: ComponentFixture<OrdersPage>;
@@ -118,7 +122,7 @@ describe('OrdersPage (admin supervision)', () => {
     expect(req.request.params.get('to')).toBe('2026-12-05');
     expect(req.request.params.get('table')).toBe('4');
     expect(req.request.params.get('status')).toBe('READY');
-    req.flush({ orders: [], truncated: false });
+    req.flush(paged([]));
     await settle();
     expect($('[data-testid="od-empty"]')).not.toBeNull();
   });
@@ -138,9 +142,120 @@ describe('OrdersPage (admin supervision)', () => {
     http.expectNone((r) => r.url === ORDERS_URL);
   });
 
-  it('warns when the server truncated the result', async () => {
-    await create({ orders: [ORDER], truncated: true });
-    expect($('[data-testid="od-truncated"]')).not.toBeNull();
+  describe('server-side pagination', () => {
+    const many = (from: number, to: number): Order[] =>
+      Array.from({ length: to - from + 1 }, (_, i) => ({ ...ORDER, commandId: from + i, sequence: from + i }));
+    const label = (): string[] => all('[data-testid="order"] .order-head b').map((e) => e.textContent!.trim());
+
+    it('asks for page 0 with the default size and shows total, range and page of pages', async () => {
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(OrdersPage);
+      root = fixture.nativeElement;
+      fixture.detectChanges();
+      const req = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(req.request.params.get('page')).toBe('0');
+      expect(req.request.params.get('size')).toBe('20');
+      req.flush(paged(many(41, 60), 45));
+      await settle();
+      expect($('[data-testid="od-total"]')?.textContent).toContain('45 comandas');
+      expect($('[data-testid="pager-range"]')?.textContent).toContain('1–20 de 45');
+      expect($('[data-testid="pager-page"]')?.textContent).toContain('1 / 3');
+      expect(($('[data-testid="pager-prev"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('Next asks the server for the following page with the SAME applied filters, even if the form was edited', async () => {
+      await create(paged(many(41, 60), 45));
+      await type('[data-testid="od-from"]', '2026-12-01');
+      await type('[data-testid="od-table"]', '4');
+      ($('[data-testid="od-apply"]') as HTMLButtonElement).click();
+      answer(paged(many(41, 60), 45));
+      await settle();
+      // edited but not applied: the pager must keep the applied filters
+      await type('[data-testid="od-table"]', '9');
+      ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+      const req = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(req.request.params.get('page')).toBe('1');
+      expect(req.request.params.get('table')).toBe('4');
+      expect(req.request.params.get('from')).toBe('2026-12-01');
+      req.flush(paged(many(21, 40), 45, 1));
+      await settle();
+      expect($('[data-testid="pager-page"]')?.textContent).toContain('2 / 3');
+      expect(label()[0]).toContain('Comanda 21');
+      expect(($('[data-testid="pager-prev"]') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('does not send a second request while one is in flight', async () => {
+      await create(paged(many(41, 60), 45));
+      const next = $('[data-testid="pager-next"]') as HTMLButtonElement;
+      next.click();
+      next.click();
+      expect(http.match((r) => r.url === ORDERS_URL)).toHaveLength(1);
+    });
+
+    it('changing the page size goes back to page 0 with the new size', async () => {
+      await create(paged(many(41, 60), 45));
+      const select = $('[data-testid="pager-size"]') as HTMLSelectElement;
+      select.value = '10';
+      select.dispatchEvent(new Event('change'));
+      const req = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(req.request.params.get('page')).toBe('0');
+      expect(req.request.params.get('size')).toBe('10');
+      req.flush(paged(many(36, 45), 45, 0, 10));
+      await settle();
+      expect($('[data-testid="pager-page"]')?.textContent).toContain('1 / 5');
+    });
+
+    it('a new search goes back to page 0', async () => {
+      await create(paged(many(41, 60), 45));
+      ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+      answer(paged(many(21, 40), 45, 1));
+      await settle();
+      ($('[data-testid="od-apply"]') as HTMLButtonElement).click();
+      const req = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(req.request.params.get('page')).toBe('0');
+      req.flush(paged(many(41, 60), 45));
+      await settle();
+    });
+
+    it('shows the empty message with no pager when there are no results', async () => {
+      await create(paged([]));
+      expect($('[data-testid="od-empty"]')).not.toBeNull();
+      expect($('[data-testid="pager"]')).toBeNull();
+    });
+
+    it('if the page ran out (asked beyond the end), shows the last real page', async () => {
+      await create(paged(many(41, 60), 45));
+      ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+      answer(paged([], 45, 1));
+      await settle();
+      const retry = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(retry.request.params.get('page')).toBe('2');
+      retry.flush(paged(many(1, 5), 45, 2));
+      await settle();
+      expect($('[data-testid="pager-page"]')?.textContent).toContain('3 / 3');
+    });
+
+    it('keeps the current page and the open detail when a dish is cancelled (reload of the same page)', async () => {
+      storeTestSession('ADMIN');
+      await create(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' }] }], 45));
+      ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+      answer(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' }] }], 45, 1));
+      await settle();
+      $('[data-testid="order-toggle"]')?.click();
+      await settle();
+      ($('[data-testid="cancel-item"]') as HTMLElement).click();
+      await settle();
+      ($('[data-testid="confirm-cancel-item"]') as HTMLButtonElement).click();
+      http.expectOne(`${ITEMS_URL}/21/cancel`).flush({ id: 21, status: 'CANCELLED', accountVersion: 3 });
+      await settle();
+      const req = http.expectOne((r) => r.url === ORDERS_URL);
+      expect(req.request.params.get('page')).toBe('1');
+      req.flush(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'CANCELLED' }] }], 45, 1));
+      await settle();
+      expect($('[data-testid="order-detail"]')).not.toBeNull();
+      expect($('[data-testid="pager-page"]')?.textContent).toContain('2 / 3');
+    });
   });
 
   it('shows the server message when the request fails', async () => {
@@ -169,28 +284,28 @@ describe('OrdersPage (admin supervision)', () => {
 
     it('the administrator can cancel PENDING, IN_PREPARATION and READY dishes of an OPEN account only', async () => {
       storeTestSession('ADMIN');
-      await create({ orders: [MORE], truncated: false });
+      await create(paged([MORE]));
       await open();
       expect(withCancel()).toEqual(['Sopa ×1', 'Papas fritas ×1', 'Trucha ×2']);
     });
 
     it('is not offered when the account is not OPEN', async () => {
       storeTestSession('ADMIN');
-      await create({ orders: [{ ...MORE, accountStatus: 'PAYMENT_REQUESTED' }], truncated: false });
+      await create(paged([{ ...MORE, accountStatus: 'PAYMENT_REQUESTED' }]));
       await open();
       expect(withCancel()).toEqual([]);
     });
 
     it('is not offered to other roles', async () => {
       storeTestSession('CASHIER');
-      await create({ orders: [MORE], truncated: false });
+      await create(paged([MORE]));
       await open();
       expect(withCancel()).toEqual([]);
     });
 
     it('confirms, posts once, reloads keeping the detail open and shows the dish as cancelled', async () => {
       storeTestSession('ADMIN');
-      await create({ orders: [MORE], truncated: false });
+      await create(paged([MORE]));
       await open();
       ($('[data-testid="cancel-item"]') as HTMLElement).click();
       await settle();
@@ -202,7 +317,7 @@ describe('OrdersPage (admin supervision)', () => {
       confirm.click();
       http.expectOne(`${ITEMS_URL}/21/cancel`).flush({ id: 21, status: 'CANCELLED', accountVersion: 3 });
       await settle();
-      answer({ orders: [{ ...MORE, items: [{ ...MORE.items[0], status: 'CANCELLED' }, ...MORE.items.slice(1)] }], truncated: false });
+      answer(paged([{ ...MORE, items: [{ ...MORE.items[0], status: 'CANCELLED' }, ...MORE.items.slice(1)] }]));
       await settle();
       expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
       expect($('[data-testid="order-detail"]')).not.toBeNull();
@@ -212,7 +327,7 @@ describe('OrdersPage (admin supervision)', () => {
 
     it('dismissing does nothing; a refusal shows the server message and keeps the dialog', async () => {
       storeTestSession('ADMIN');
-      await create({ orders: [MORE], truncated: false });
+      await create(paged([MORE]));
       await open();
       ($('[data-testid="cancel-item"]') as HTMLElement).click();
       await settle();

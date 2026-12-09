@@ -19,7 +19,7 @@ public record OrderResponse(Long commandId, int sequence, Instant sentAt, Long a
                         i.getUnitPrice(), i.getNote(), i.getStatus().name())).toList());
     }
 
-    /** Respuesta de la consulta: las comandas y si el tope de resultados dejó algunas fuera. */
-    public record Page(List<OrderResponse> orders, boolean truncated) {
+    /** Una página de la consulta: las comandas y su paginación (página desde 0, tamaño, total y páginas). */
+    public record Page(List<OrderResponse> orders, int page, int size, long totalElements, int totalPages) {
     }
 }

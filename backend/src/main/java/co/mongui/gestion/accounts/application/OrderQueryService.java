@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,23 +30,24 @@ import co.mongui.gestion.users.infrastructure.AppUserRepository;
 
 /**
  * Supervisión de pedidos del administrador (Fase 7): las comandas enviadas en un rango de días de negocio con sus
- * platos, de la más reciente a la más antigua. Solo lectura. Los filtros de fecha, mesa y estado y el tope de
- * {@value #MAX_RESULTS} resultados los aplica la base de datos (se piden {@code MAX_RESULTS + 1} para saber si hubo
- * más: {@code truncated}); después, una consulta por lote de platos, cuentas, mesas y usuarios, sin una por comanda.
- * El filtro corre sobre todo el rango (hasta {@value #MAX_DAYS} días), así que el tope no oculta coincidencias.
+ * platos, de la más reciente a la más antigua, paginadas. Solo lectura. Los filtros de fecha, mesa y estado y la
+ * paginación (página, tamaño y total) los aplica la base de datos; después, una consulta por lote de platos, cuentas,
+ * mesas y usuarios de la página, sin una por comanda. El orden es total y estable (fecha de envío y id descendentes),
+ * así que una comanda no se repite ni se pierde entre páginas.
  */
 @Service
 public class OrderQueryService {
 
     public static final int MAX_DAYS = 31;
-    public static final int MAX_RESULTS = 300;
+    public static final int MAX_PAGE_SIZE = 50;
+    public static final int DEFAULT_PAGE_SIZE = 20;
 
     /** Una comanda con su cuenta, su mesa, su mesero y todos sus platos. */
     public record OrderView(Command command, Account account, int tableNumber, String waiterName,
             List<CommandItem> items) {
     }
 
-    public record Result(List<OrderView> orders, boolean truncated) {
+    public record Result(List<OrderView> orders, int page, int size, long totalElements, int totalPages) {
     }
 
     private final CommandRepository commands;
@@ -72,9 +74,11 @@ public class OrderQueryService {
      * @param to último día (inclusivo); nulo = {@code from}
      * @param tableNumber número de mesa, o nulo para todas
      * @param status estado de plato: la comanda coincide si alguno de sus platos lo tiene; nulo para todos
+     * @param page página desde 0
+     * @param size comandas por página, de 1 a {@value #MAX_PAGE_SIZE}
      */
     @Transactional(readOnly = true)
-    public Result search(LocalDate from, LocalDate to, Integer tableNumber, ItemStatus status) {
+    public Result search(LocalDate from, LocalDate to, Integer tableNumber, ItemStatus status, int page, int size) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), businessZone);
         LocalDate start = from != null ? from : today;
         LocalDate end = to != null ? to : start;
@@ -84,15 +88,21 @@ public class OrderQueryService {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "El rango admite máximo " + MAX_DAYS + " días.");
         }
-        // Mesa y estado se filtran en la base de datos y se pide un resultado más que el tope: si llega, hay más.
-        List<Command> fetched = commands.searchSent(start.atStartOfDay(businessZone).toInstant(),
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "La página debe ser 0 o más y el tamaño de 1 a " + MAX_PAGE_SIZE + ".");
+        }
+        if (tableNumber != null && tableNumber < 1) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "La mesa debe ser un número entero positivo.");
+        }
+        // Mesa y estado se filtran en la base de datos, que también pagina y cuenta.
+        Page<Command> fetched = commands.searchSent(start.atStartOfDay(businessZone).toInstant(),
                 end.plusDays(1).atStartOfDay(businessZone).toInstant(), tableNumber == null,
                 tableNumber == null ? 0 : tableNumber, status == null, status == null ? ItemStatus.PENDING : status,
-                PageRequest.of(0, MAX_RESULTS + 1));
-        boolean truncated = fetched.size() > MAX_RESULTS;
-        List<Command> found = truncated ? fetched.subList(0, MAX_RESULTS) : fetched;
+                PageRequest.of(page, size));
+        List<Command> found = fetched.getContent();
         if (found.isEmpty()) {
-            return new Result(List.of(), false);
+            return new Result(List.of(), page, size, fetched.getTotalElements(), fetched.getTotalPages());
         }
         Map<Long, List<CommandItem>> byCommand = new HashMap<>();
         items.findByCommandIdInOrderByIdAsc(found.stream().map(Command::getId).toList())
@@ -111,6 +121,6 @@ public class OrderQueryService {
             return new OrderView(c, account, tableById.get(account.getTableId()).getNumber(),
                     waiterById.get(account.getWaiterId()).getFullName(), byCommand.getOrDefault(c.getId(), List.of()));
         }).toList();
-        return new Result(orders, truncated);
+        return new Result(orders, fetched.getNumber(), fetched.getSize(), fetched.getTotalElements(), fetched.getTotalPages());
     }
 }

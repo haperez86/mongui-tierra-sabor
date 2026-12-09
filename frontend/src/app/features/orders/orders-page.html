@@ -42,11 +42,9 @@
 } @else if (orders().length === 0) {
   <p class="muted" data-testid="od-empty">No hay pedidos con estos filtros.</p>
 } @else {
-  @if (truncated()) {
-    <p class="muted" role="status" data-testid="od-truncated">Hay más pedidos de los que se muestran. Acota el rango, la mesa o el estado.</p>
-  }
+  <p class="muted" data-testid="od-total">{{ total() }} {{ total() === 1 ? 'comanda' : 'comandas' }}</p>
   <ul class="list">
-    @for (o of paging.slice(); track o.commandId) {
+    @for (o of orders(); track o.commandId) {
       <li class="card order" data-testid="order">
         <div class="order-head">
           <b>Comanda {{ o.sequence }} · Mesa {{ o.tableNumber }}</b>
@@ -86,5 +84,5 @@
   @if (cancelTarget(); as t) {
     <app-cancel-item-dialog [target]="t" (cancelled)="onCancelled()" (closed)="cancelTarget.set(null)" />
   }
-  <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
+  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
 }

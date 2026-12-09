@@ -27,8 +27,11 @@ class OrderController {
     @PreAuthorize("hasRole('ADMIN')")
     OrderResponse.Page list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Integer table, @RequestParam(required = false) ItemStatus status) {
-        var result = orders.search(from, to, table, status);
-        return new OrderResponse.Page(result.orders().stream().map(OrderResponse::from).toList(), result.truncated());
+            @RequestParam(required = false) Integer table, @RequestParam(required = false) ItemStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + OrderQueryService.DEFAULT_PAGE_SIZE) int size) {
+        var result = orders.search(from, to, table, status, page, size);
+        return new OrderResponse.Page(result.orders().stream().map(OrderResponse::from).toList(), result.page(),
+                result.size(), result.totalElements(), result.totalPages());
     }
 }

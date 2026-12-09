@@ -22,10 +22,13 @@ export interface Order {
   readonly items: readonly OrderItem[];
 }
 
+/** One server-side page of commands (`page` is 0-based). */
 export interface OrdersPage {
   readonly orders: readonly Order[];
-  /** True when the result limit left some commands out: narrow the filters. */
-  readonly truncated: boolean;
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
 }
 
 export interface OrderQuery {
@@ -33,6 +36,8 @@ export interface OrderQuery {
   readonly to?: string;
   readonly table?: number;
   readonly status?: ItemStatus;
+  readonly page?: number;
+  readonly size?: number;
 }
 
 const WHEN = new Intl.DateTimeFormat('es-CO', {
