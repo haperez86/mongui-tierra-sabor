@@ -13,7 +13,7 @@ const ROW: CashHistoryRow = {
 };
 const PAGE: HistoryResult = { sessions: [ROW], page: 0, size: 20, totalElements: 1, totalPages: 1 };
 const DETAIL: CashSession = {
-  ...ROW, status: 'CLOSED', counts: [{ denomination: 50000, quantity: 3 }, { denomination: 5000, quantity: 1 }], countSavedAt: ROW.closedAt, countStale: false,
+  ...ROW, status: 'CLOSED', counts: [{ denomination: 50000, quantity: 3 }, { denomination: 5000, quantity: 1 }], countSavedAt: ROW.closedAt, countStale: false, electronic: [],
   movements: [{ id: 1, type: 'IN', amount: 20000, reason: 'Aporte', userName: 'Laura Gómez', createdAt: '2026-12-01T15:00:00Z' }],
 };
 
@@ -132,6 +132,29 @@ describe('CashHistoryPage (admin)', () => {
     expect(req.request.params.get('from')).toBeTruthy();
     req.flush({ ...PAGE, size: 50, totalElements: 60, totalPages: 2 });
     await settle();
+  });
+
+  it('Next keeps the APPLIED range even if the date fields were edited afterwards', async () => {
+    await create({ ...PAGE, totalElements: 25, totalPages: 2 });
+    const applied = ($('[data-testid="ch-from"]') as HTMLInputElement).value;
+    const from = $('[data-testid="ch-from"]') as HTMLInputElement;
+    from.value = '2020-01-01';
+    from.dispatchEvent(new Event('input'));
+    await settle();
+    $('[data-testid="pager-next"]')!.click();
+    const req = listRequest();
+    expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('from')).toBe(applied);
+    req.flush({ ...PAGE, page: 1, totalElements: 25, totalPages: 2 });
+    await settle();
+  });
+
+  it('does not send a second request while one is in flight', async () => {
+    await create({ ...PAGE, totalElements: 25, totalPages: 2 });
+    const next = $('[data-testid="pager-next"]') as HTMLButtonElement;
+    next.click();
+    next.click();
+    expect(http.match((r) => r.url === CASH_URL && r.method === 'GET')).toHaveLength(1);
   });
 
   it('an empty range says there are no closed sessions', async () => {

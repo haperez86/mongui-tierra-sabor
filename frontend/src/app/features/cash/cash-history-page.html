@@ -75,6 +75,7 @@
                   }
                 </ul>
               }
+              <app-electronic-recap [methods]="d.electronic" />
               @if (d.counts.length > 0) {
                 <p class="muted" data-testid="ch-counts">
                   Conteo:
@@ -89,5 +90,5 @@
       </li>
     }
   </ul>
-  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="load($event)" (sizeChange)="setSize($event)" />
+  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
 }
