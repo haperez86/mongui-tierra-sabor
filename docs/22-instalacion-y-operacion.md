@@ -81,7 +81,7 @@ sudo certbot --nginx -d <DOMINIO> && sudo nginx -t && sudo systemctl reload ngin
 
 Si el servidor es solo de red local (sin dominio público), certbot no aplica: usar un certificado propio o HTTP interno (POR VERIFICAR: la cámara/QR y `window.print` del navegador pueden exigir HTTPS).
 
-**Primer arranque:** Flyway aplica todas las migraciones (V1 a V16 hoy) y `FirstAdminInitializer` crea el administrador **solo si la base no tiene usuarios**. Si faltan las `ADMIN_*`, arranca igual pero avisa en el log y nadie podrá entrar: definirlas y reiniciar. Después de entrar, se puede quitar `ADMIN_PASSWORD` del archivo.
+**Primer arranque:** Flyway aplica todas las migraciones (V1 a V18 hoy) y `FirstAdminInitializer` crea el administrador **solo si la base no tiene usuarios**. Si faltan las `ADMIN_*`, arranca igual pero avisa en el log y nadie podrá entrar: definirlas y reiniciar. Después de entrar, se puede quitar `ADMIN_PASSWORD` del archivo.
 
 ## 5. Verificación y logs
 
@@ -106,7 +106,7 @@ Entrar como administrador (rutas de la app):
 7. `/costos`: revisar costos y rentabilidad.
 8. Caja: abrir con `/caja` antes de cobrar (`/arqueo` para el cierre).
 
-La Fase 4B (descuento automático de stock por ventas) **no está iniciada** (README): el stock no baja solo al vender; POR VERIFICAR el estado actual.
+El descuento automático de inventario (Fase 4B) **está implementado y verificado en PostgreSQL 17**: el stock baja solo al enviar la comanda a cocina (por artículo o por receta, según el modo del producto) y se repone al cancelar un plato pendiente. Por eso el stock inicial debe estar cargado antes de abrir: sin existencias suficientes la comanda se rechaza con "No hay inventario suficiente". Un plato de cocina ya en preparación o listo se cancela sin reponer, porque ya consumió sus ingredientes.
 
 ## 7. Impresión y recibos
 

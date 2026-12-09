@@ -148,6 +148,7 @@ Ningún flujo está respaldado únicamente por una IT omitida: todos tienen al m
 | B5 | No hay e2e de cancelación de platos ni de reposición de existencias (solo unidad y Vitest). | Media | Abierta; el guion manual lo cubre (flujo 8) |
 | B6 | Ningún e2e es contra el backend real; todo el cruce front-back descansa en que `fixtures.ts` imite bien los contratos. Un cambio de contrato (campo renombrado) no rompe ningún test. | Media | Abierta; el guion manual lo cubre |
 | B7 | `SecurityConfig` y `UsersApiSecuritySliceTest` tienen cambios sin confirmar en el árbol de trabajo; las pruebas de roles de costos dependen de ellos. | Baja (proceso) | Verificar que se ejecuten con la suite completa antes del piloto |
+| B8 | Nueve servicios (`PurchaseService`, `AccountService`, `CashService`, `InventoryService`, `PresentationService`, `CategoryService`, `ProductService`, `PaymentService`, `TableService`) capturan `DataIntegrityViolationException` de forma genérica y la convierten en un mensaje fijo, como hacía `SaleStockService` antes de D1. No hay defecto probado, pero podrían ocultar un error real (p. ej. una columna corta). | Baja | Abierta; posible revisión futura, no se refactorizó |
 
 Sin bloqueantes por prueba ausente en reglas de seguridad tras B1. Los bloqueantes para operar son operativos (sección 6).
 
@@ -202,10 +203,10 @@ Ejecutar una persona contra una **instalación real** (backend + PostgreSQL + fr
 ### 8. Cancelación y reversión
 1. Mesero responsable cancela un plato PENDING. Esperado: cancelado con quién y cuándo, no se cobra, y las existencias vuelven (movimiento de reversión SALE_REVERSAL en el historial; el saldo igual al inicial).
 2. El mesero intenta cancelar un plato que ya está en preparación. Esperado: pide aprobación del administrador.
-3. ADMIN cancela uno en preparación y uno listo. Esperado: cancela directo y repone.
+3. ADMIN cancela uno en preparación y uno listo. Esperado: cancela directo y **no repone** las existencias: un plato de cocina que ya está en preparación o listo consumió sus ingredientes (política D2; solo se repone un plato PENDING o una venta directa lista y sin entregar). El saldo no cambia y no aparece SALE_REVERSAL.
 4. Intentar cancelar un plato entregado. Esperado: no se puede.
 5. Cancelar dos veces el mismo plato (doble clic o dos dispositivos). Esperado: las existencias se reponen una sola vez.
-6. Una bebida directa ya entregada se cancela. Esperado: no repone (ya salió).
+6. ADMIN cancela una bebida directa en estado READY, aún no entregada. Esperado: cancela directo y repone las unidades (SALE_REVERSAL, saldo igual al de antes de enviarla). Si el mesero intenta lo mismo, pide aprobación del administrador. Una bebida ya entregada no se cancela (paso 4).
 
 ### 9. Registro de compra
 1. ADMIN crea proveedor y una compra con 2 líneas (kg y bulto/presentación) con fecha de hoy y documento. Esperado: queda en borrador con subtotales y total correctos; las existencias **no** cambian.

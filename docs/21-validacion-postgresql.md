@@ -1,6 +1,6 @@
 # 21. Validación contra PostgreSQL real (procedimiento aislado)
 
-Las migraciones V1 a V16 y el SQL de `JdbcReportQueries`, `JdbcCostQueries` y `JdbcCashierActivityQueries` **nunca se han ejecutado contra un PostgreSQL**. Esta guía describe cómo validarlas en una instancia desechable, sin tocar la base de desarrollo ni la de producción. Resultado de la auditoría estática previa: no se encontró ningún defecto cierto (ver informe de la sesión); lo que sigue es la prueba dinámica.
+Las migraciones V1 a V18 y el SQL de `JdbcReportQueries`, `JdbcCostQueries` y `JdbcCashierActivityQueries` **nunca se han ejecutado contra un PostgreSQL**. Esta guía describe cómo validarlas en una instancia desechable, sin tocar la base de desarrollo ni la de producción. Resultado de la auditoría estática previa: no se encontró ningún defecto cierto (ver informe de la sesión); lo que sigue es la prueba dinámica.
 
 ## 1. Requisitos y reglas
 
@@ -49,7 +49,7 @@ cd backend
 ./mvnw verify
 ```
 
-Esperado: 0 omitidas por falta de `DB_TEST_URL`. En la primera conexión Flyway aplica V1..V16 sobre la base vacía y `spring.jpa.hibernate.ddl-auto=validate` compara las 23 entidades con el esquema: si falta o difiere una columna, el contexto no arranca y **todas** las pruebas de integración fallan con `SchemaManagementException` (el mensaje nombra tabla y columna).
+Esperado: 0 omitidas por falta de `DB_TEST_URL`. En la primera conexión Flyway aplica V1..V18 sobre la base vacía y `spring.jpa.hibernate.ddl-auto=validate` compara las 23 entidades con el esquema: si falta o difiere una columna, el contexto no arranca y **todas** las pruebas de integración fallan con `SchemaManagementException` (el mensaje nombra tabla y columna).
 
 ### Qué se omite sin `DB_TEST_URL`
 
@@ -68,12 +68,12 @@ Aviso para quien escriba esas pruebas: `IntegrationTest.truncateTables()` vacía
 
 Conectar a la base de validación (`psql -h localhost -p 5433 -U mongui_val mongui_val_test`) tras arrancar la app o tras `./mvnw verify` (que deja el esquema migrado, vacío de datos; si necesita datos, créelos con la API o con INSERT manuales como los de abajo).
 
-### 5.1 Flyway llegó a V16
+### 5.1 Flyway llegó a V18
 
 ```sql
 SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 3;
--- Esperado: 16 | suppliers purchases | t   (y 16 filas con success = t, más ninguna fallida)
-SELECT count(*) FROM flyway_schema_history WHERE success;   -- 16
+-- Esperado: 18 | cash method report | t   (y 18 filas con success = t, más ninguna fallida)
+SELECT count(*) FROM flyway_schema_history WHERE success;   -- 18
 ```
 
 ### 5.2 Datos mínimos para V16
@@ -155,7 +155,7 @@ Ejecutar a mano (con datos de pago) las consultas de `JdbcReportQueries` (`metho
 cd backend && ./mvnw spring-boot:run     # con DB_URL/DB_USER/DB_PASSWORD del bloque de la sección 3
 ```
 
-El log debe mostrar `Successfully applied 16 migrations` y `Schema "public" is up to date` en reinicios. Con `ADMIN_*` definidas (perfil prod) o el inicializador del primer admin se obtiene un usuario para probar `/api/...`.
+El log debe mostrar `Successfully applied 18 migrations` y `Schema "public" is up to date` en reinicios. Con `ADMIN_*` definidas (perfil prod) o el inicializador del primer admin se obtiene un usuario para probar `/api/...`.
 
 ## 7. Desmontaje
 
@@ -174,7 +174,7 @@ Cada riesgo sigue sin verificarse hasta que se ejecute la prueba o comprobación
 
 | # | Riesgo no verificado | Prueba o comprobación que lo demuestra |
 |---|---|---|
-| 1 | Las 16 migraciones aplican en orden sobre una base limpia (dependencias de FK, nombres de constraints en los `DROP` de V12, `GENERATED ... IDENTITY`, funciones `$$` de V6). | `./mvnw verify` con `DB_TEST_URL`; sección 5.1 (16 filas `success`). `V7MigrationTest`, `V8MigrationTest`, `V9MigrationTest` cubren V7 a V9. |
+| 1 | Las 18 migraciones aplican en orden sobre una base limpia (dependencias de FK, nombres de constraints en los `DROP` de V12, `GENERATED ... IDENTITY`, funciones `$$` de V6). | `./mvnw verify` con `DB_TEST_URL`; sección 5.1 (17 filas `success`). `V7MigrationTest`, `V8MigrationTest`, `V9MigrationTest` cubren V7 a V9. |
 | 2 | Las entidades JPA coinciden con el esquema final (`ddl-auto=validate`: tipos, nombres, nulabilidad), sobre todo `Short id` y `byte[]` en V15, `Instant` en `timestamptz`, `numeric(14,3)`. | Arranque del contexto en cualquier `*IntegrationTest`; sección 6. |
 | 3 | V10 a V16 no tienen ninguna prueba de integración (caja, pagos, perfil, compras, costos, informes). | Escribir pruebas `IntegrationTest` para esos módulos (hoy solo hay slices/mocks) o las comprobaciones 5.2 a 5.7. |
 | 4 | Doble recepción de una compra (índice único parcial `uq_movement_purchase_line`) y bloqueo `FOR UPDATE` de `PurchaseRepository.lockById`. | 5.3; prueba de concurrencia de recepción (dos hilos) contra PostgreSQL. |
