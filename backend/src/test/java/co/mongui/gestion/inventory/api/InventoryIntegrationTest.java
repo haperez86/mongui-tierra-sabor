@@ -401,7 +401,12 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
     @DisplayName("S9 solo existen los tipos ENTRY, EXIT y ADJUSTMENT: SALE y SALE_REVERSAL se rechazan")
     void onlyManualTypes() throws Exception {
         long id = item("Hielo", "bolsa");
-        for (String type : List.of("SALE", "SALE_REVERSAL", "entry", "")) {
+        // Los tipos automáticos existen pero no se crean a mano: 422 con su mensaje.
+        for (String type : List.of("SALE", "SALE_REVERSAL")) {
+            move(id, type, 1, "x").andExpect(status().isUnprocessableEntity());
+        }
+        // Un tipo inexistente (o vacío) ni siquiera es un MovementType: 400.
+        for (String type : List.of("entry", "")) {
             move(id, type, 1, "x").andExpect(status().isBadRequest());
         }
         as("admin", post(ITEMS + "/" + id + "/movements"), Map.of("quantity", 1, "reasonCode", "OTHER")).andExpect(status().isBadRequest());
