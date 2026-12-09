@@ -13,7 +13,7 @@ const SALES = {
 const CASH = {
   id: 1, status: 'OPEN', openingAmount: 100_000, openedAt: '2026-12-06T12:02:00Z', openedBy: 'Usuario de prueba', closedAt: null, closedBy: null,
   cashSales: 0, cashIn: 0, cashOut: 0, expectedCash: 250_000, countedCash: null, difference: null, result: null, counts: [], movements: [],
-  observations: null, countSavedAt: null, countStale: false,
+  observations: null, countSavedAt: null, countStale: false, electronic: [],
 };
 const account = (id: number, status: string, total: number) => ({ id, ticketNumber: id, tableId: id, tableNumber: id, status, waiterId: 1, waiterName: 'Laura', openedAt: '2026-12-06T14:00:00Z', version: 1, total });
 const ACCOUNTS = [account(1, 'OPEN', 50_000), account(2, 'OPEN', 20_000), account(3, 'PAYMENT_REQUESTED', 80_000)];

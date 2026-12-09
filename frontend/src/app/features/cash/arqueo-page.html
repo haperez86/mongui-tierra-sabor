@@ -44,6 +44,7 @@
           <dd data-testid="close-difference">{{ s.difference | cop }}@if (s.result) { ({{ resultLabels[s.result] }}) }</dd>
         </div>
       </dl>
+      <app-electronic-recap [methods]="s.electronic" />
       <p class="muted">Al cerrar, no se podrán registrar más cobros en efectivo hasta abrir la caja de nuevo.</p>
       <div dialogActions>
         <button type="button" class="btn" data-testid="close-cancel" [disabled]="closing()" (click)="confirming.set(false)">Cancelar</button>
@@ -75,6 +76,7 @@
           <dd data-testid="closed-result">{{ c.result ? resultLabels[c.result] : '—' }}</dd>
         </div>
       </dl>
+      <app-electronic-recap [methods]="c.electronic" />
     </section>
   }
 

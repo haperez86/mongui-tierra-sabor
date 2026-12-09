@@ -7,13 +7,14 @@ import { problemCode } from '../../shared/forms/problem-code';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { CashCount } from './cash-count';
 import { CashSummary } from './cash-summary';
+import { ElectronicRecap } from './electronic-recap';
 import { CASH_ERROR_MESSAGES, CASH_RESULT_LABELS, CashSession } from './cash.model';
 import { CashService } from './cash.service';
 
 /** "Arqueo de caja" (admin): count the cash by denomination, compare it with the expected cash and close the register. */
 @Component({
   selector: 'app-arqueo-page',
-  imports: [CopCurrencyPipe, CashCount, CashSummary, Dialog, RouterLink],
+  imports: [CopCurrencyPipe, CashCount, CashSummary, Dialog, ElectronicRecap, RouterLink],
   templateUrl: './arqueo-page.html',
   styleUrl: './arqueo-page.scss',
 })

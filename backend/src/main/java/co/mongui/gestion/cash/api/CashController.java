@@ -113,7 +113,9 @@ class CashController {
     @PreAuthorize("hasRole('ADMIN')")
     CashSessionResponse count(@Valid @RequestBody CashRequests.Count body) {
         var lines = body.counts().stream().map(l -> new CashService.CountLine(l.denomination(), l.quantity())).toList();
-        return CashSessionResponse.from(cash.saveCount(lines, body.observations()));
+        var reports = body.methodReports() == null ? null
+                : body.methodReports().stream().map(r -> new CashService.MethodReportLine(r.methodCode(), r.reportedAmount())).toList();
+        return CashSessionResponse.from(cash.saveCount(lines, body.observations(), reports));
     }
 
     /** Cierra la caja con el último conteo guardado y vigente. */

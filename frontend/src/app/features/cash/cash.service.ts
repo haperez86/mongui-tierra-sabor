@@ -3,7 +3,7 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
 import { problemCode } from '../../shared/forms/problem-code';
-import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession } from './cash.model';
+import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession, MethodReportLine } from './cash.model';
 
 export const CASH_URL = '/api/v1/cash-sessions';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
@@ -41,10 +41,19 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body, { headers: { [IDEMPOTENCY_KEY_HEADER]: key } }));
   }
 
-  /** Replaces the saved count; empty observations are not sent. */
-  saveCount(counts: readonly CashCountLine[], observations: string): Promise<CashSession> {
+  /**
+   * Replaces the saved count; empty observations are not sent. `methodReports` is the amount verified per electronic
+   * method (a method left out is "not verified"); omit it to leave the saved ones untouched.
+   */
+  saveCount(counts: readonly CashCountLine[], observations: string, methodReports?: readonly MethodReportLine[]): Promise<CashSession> {
     const text = observations.trim();
-    return firstValueFrom(this.#http.put<CashSession>(CASH_COUNT_URL, { counts, ...(text ? { observations: text } : {}) }));
+    return firstValueFrom(
+      this.#http.put<CashSession>(CASH_COUNT_URL, {
+        counts,
+        ...(text ? { observations: text } : {}),
+        ...(methodReports ? { methodReports } : {}),
+      }),
+    );
   }
 
   /** Closes the open session (no body). */

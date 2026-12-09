@@ -34,6 +34,20 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
             """, nativeQuery = true)
     long sumCashPayments(@Param("sessionId") Long sessionId);
 
+    /**
+     * Ventas del turno por medio que NO es efectivo (Nequi, Daviplata, transferencia, tarjeta...): {@code [methodCode,
+     * total]}. Nunca se suman al efectivo del cajón.
+     */
+    @Query(value = """
+            select pl.method_code, coalesce(sum(pl.amount), 0)
+            from payment_line pl
+            join payment p on p.id = pl.payment_id
+            join payment_method m on m.code = pl.method_code
+            where p.cash_session_id = :sessionId and not m.is_cash
+            group by pl.method_code
+            """, nativeQuery = true)
+    java.util.List<Object[]> sumElectronicPaymentsByMethod(@Param("sessionId") Long sessionId);
+
     /** Turnos cerrados abiertos en el rango [from, to), el más reciente primero (historial del administrador). */
     @Query(value = "select s from CashSession s where s.status = co.mongui.gestion.cash.domain.CashSessionStatus.CLOSED"
             + " and s.openedAt >= :from and s.openedAt < :to order by s.openedAt desc, s.id desc",

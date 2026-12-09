@@ -28,6 +28,10 @@
     <p class="field-error" role="alert" data-testid="error-quantity">Ingresa una cantidad entera mayor o igual que cero.</p>
   }
 
+  @if (tooLarge()) {
+    <p class="field-error" role="alert" data-testid="error-too-large">El efectivo contado supera el máximo permitido.</p>
+  }
+
   <dl class="totals" aria-live="polite">
     <div>
       <dt>Contado</dt>
@@ -50,6 +54,50 @@
       </dd>
     </div>
   </dl>
+
+  @if (session().electronic.length > 0) {
+    <section class="electronic" aria-labelledby="electronic-title" data-testid="electronic">
+      <h3 id="electronic-title" class="section-title">Medios electrónicos</h3>
+      <p class="muted">
+        Compara lo registrado en la app con lo que ves en cada medio (Nequi, Daviplata…). No es efectivo: no se suma al cajón ni al
+        efectivo contado. Déjalo vacío si no lo verificaste.
+      </p>
+      <ul class="methods">
+        @for (m of session().electronic; track m.code; let i = $index) {
+          <li class="method" data-testid="method-row" [attr.data-method]="m.code">
+            <b class="method-name">{{ m.name }}</b>
+            <span class="muted">Ventas registradas</span>
+            <strong data-testid="method-sales">{{ m.sales | cop }}</strong>
+            <label class="muted" [for]="'rep-' + m.code">Valor verificado</label>
+            <input
+              [id]="'rep-' + m.code"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              placeholder="Sin verificar"
+              data-testid="method-reported"
+              [attr.aria-label]="'Valor verificado en ' + m.name"
+              [attr.aria-invalid]="parsedReported()[i] === null"
+              [value]="reported()[m.code]"
+              (input)="setReported(m.code, $event)"
+            />
+            @if (parsedReported()[i] === null) {
+              <p class="field-error" role="alert" data-testid="error-reported">Ingresa un valor entero mayor o igual que cero, o déjalo vacío si no lo verificaste.</p>
+            }
+            <span class="muted">Diferencia</span>
+            @if (methodDifference(i); as d) {
+              <strong data-testid="method-difference" [class.short]="d < 0" [class.over]="d > 0">{{ signed(d) }}</strong>
+            } @else if (methodDifference(i) === 0) {
+              <strong data-testid="method-difference" class="exact">{{ signed(0) }}</strong>
+            } @else {
+              <strong data-testid="method-difference" class="muted">Sin verificar</strong>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   <div class="field">
     <label for="count-observations">Observaciones del arqueo (opcional)</label>

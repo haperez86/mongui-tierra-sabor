@@ -10,7 +10,7 @@ const OPEN: CashSession = {
   id: 1, status: 'OPEN', openingAmount: 100000, openedAt: '2026-12-06T13:00:00Z', openedBy: 'Carla Gómez',
   closedAt: null, closedBy: null, cashSales: 45000, cashIn: 10000, cashOut: 5000, expectedCash: 150000,
   countedCash: null, difference: null, result: null, counts: [], movements: [], observations: null,
-  countSavedAt: null, countStale: false,
+  countSavedAt: null, countStale: false, electronic: [],
 };
 
 describe('CashPage', () => {

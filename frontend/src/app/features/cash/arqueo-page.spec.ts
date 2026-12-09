@@ -10,7 +10,7 @@ const OPEN: CashSession = {
   id: 1, status: 'OPEN', openingAmount: 100000, openedAt: '2026-12-06T13:00:00Z', openedBy: 'Administrador demo',
   closedAt: null, closedBy: null, cashSales: 45000, cashIn: 10000, cashOut: 5000, expectedCash: 150000,
   countedCash: null, difference: null, result: null, counts: [], movements: [], observations: null,
-  countSavedAt: null, countStale: false,
+  countSavedAt: null, countStale: false, electronic: [],
 };
 const COUNTED: CashSession = {
   ...OPEN, countedCash: 145000, difference: -5000, result: 'SHORTAGE', countSavedAt: '2026-12-06T20:00:00Z',
@@ -145,6 +145,103 @@ describe('ArqueoPage (admin)', () => {
     expect(btn('[data-testid="close-cash"]').disabled).toBe(false);
     expect($('[data-testid="close-hint"]')).toBeNull();
     expect($('[data-testid="count-stale"]')).toBeNull();
+  });
+
+  describe('electronic methods reconciliation (apart from the cash)', () => {
+    const NEQUI = { code: 'NEQUI', name: 'Nequi', sales: 28000, reported: null, difference: null };
+    const DAVI = { code: 'DAVIPLATA', name: 'Daviplata', sales: 20000, reported: null, difference: null };
+    const WITH_METHODS: CashSession = { ...OPEN, electronic: [NEQUI, DAVI] };
+    const rows = () => all('[data-testid="method-row"]');
+    const reportedInput = (code: string) => root.querySelector<HTMLInputElement>(`[data-method="${code}"] [data-testid="method-reported"]`)!;
+    const typeReported = async (code: string, value: string) => {
+      const el = reportedInput(code);
+      el.value = value;
+      el.dispatchEvent(new Event('input'));
+      await settle();
+    };
+
+    it('shows each method with its registered sales and never adds them to the cash expected or counted', async () => {
+      await create(WITH_METHODS);
+      expect(rows()).toHaveLength(2);
+      expect(rows()[0].textContent).toContain('Nequi');
+      expect(rows()[0].querySelector('[data-testid="method-sales"]')?.textContent).toMatch(/28\.000/);
+      expect(rows()[1].querySelector('[data-testid="method-sales"]')?.textContent).toMatch(/20\.000/);
+      // the cash figures are the server ones: 150.000 expected, nothing counted
+      expect(text('[data-testid="count-expected"]')).toMatch(/150\.000/);
+      expect(text('[data-testid="count-counted"]')).toMatch(/\$\s?0/);
+    });
+
+    it('typing the verified amount shows the difference live and leaves the cash difference untouched', async () => {
+      await create(WITH_METHODS);
+      await count({ 100000: '1', 50000: '1' }); // 150.000 counted = expected
+      await typeReported('NEQUI', '30000');
+      expect(rows()[0].querySelector('[data-testid="method-difference"]')?.textContent).toMatch(/\+.*2\.000/);
+      expect(rows()[1].querySelector('[data-testid="method-difference"]')?.textContent).toContain('Sin verificar');
+      expect(text('[data-testid="count-difference"]')).toMatch(/0/);
+      expect(text('[data-testid="count-result"]')).toBe('Exacto');
+      await typeReported('NEQUI', '25000');
+      expect(rows()[0].querySelector('[data-testid="method-difference"]')?.textContent).toMatch(/3\.000/);
+    });
+
+    it('rejects letters, negatives, decimals, separators, exponents and values over the cap, and blocks saving', async () => {
+      await create(WITH_METHODS);
+      for (const bad of ['abc', '-5', '1.5', '1,000', '1e5', '1000000000000', ' 12 3']) {
+        await typeReported('NEQUI', bad);
+        expect($('[data-testid="error-reported"]'), bad).not.toBeNull();
+        expect(btn('[data-testid="save-count"]').disabled, bad).toBe(true);
+      }
+      await typeReported('NEQUI', '');
+      expect($('[data-testid="error-reported"]')).toBeNull();
+      expect(btn('[data-testid="save-count"]').disabled).toBe(false);
+      await typeReported('NEQUI', '0'); // zero is a valid verified amount
+      expect($('[data-testid="error-reported"]')).toBeNull();
+    });
+
+    it('sends only the verified methods with the count; an empty one is "not verified" (left out)', async () => {
+      await create(WITH_METHODS);
+      await count({ 100000: '1' });
+      await typeReported('NEQUI', '30000');
+      btn('[data-testid="save-count"]').click();
+      const req = http.expectOne(CASH_COUNT_URL);
+      expect(req.request.body).toEqual({
+        counts: [{ denomination: 100000, quantity: 1 }],
+        methodReports: [{ methodCode: 'NEQUI', reportedAmount: 30000 }],
+      });
+      req.flush({ ...COUNTED, electronic: [{ ...NEQUI, reported: 30000, difference: 2000 }, DAVI] });
+      await settle();
+      expect(reportedInput('NEQUI').value).toBe('30000');
+      expect(reportedInput('DAVIPLATA').value).toBe('');
+    });
+
+    it('does not send methodReports at all when there are no electronic methods', async () => {
+      await create(OPEN);
+      await count({ 100000: '1' });
+      btn('[data-testid="save-count"]').click();
+      const req = http.expectOne(CASH_COUNT_URL);
+      expect('methodReports' in req.request.body).toBe(false);
+      req.flush(COUNTED);
+      await settle();
+      expect($('[data-testid="electronic"]')).toBeNull();
+    });
+
+    it('blocks a cash count above the maximum amount', async () => {
+      await create(OPEN);
+      await count({ 100000: '999999999' });
+      expect($('[data-testid="error-too-large"]')).not.toBeNull();
+      expect(btn('[data-testid="save-count"]').disabled).toBe(true);
+    });
+
+    it('the close dialog and the closed summary recap the methods apart from the cash', async () => {
+      const counted: CashSession = { ...COUNTED, electronic: [{ ...NEQUI, reported: 30000, difference: 2000 }, DAVI] };
+      await create(counted);
+      btn('[data-testid="close-cash"]').click();
+      await settle();
+      const recap = document.body.querySelector('[data-testid="electronic-recap"]')!;
+      expect(recap.textContent).toContain('no son efectivo del cajón');
+      expect(recap.textContent).toContain('Verificado');
+      expect(recap.textContent).toContain('Sin verificar');
+      expect(document.body.querySelector('[data-testid="close-expected"]')?.textContent).toMatch(/150\.000/);
+    });
   });
 
   it('countStale shows the notice and blocks closing until the count is saved again', async () => {

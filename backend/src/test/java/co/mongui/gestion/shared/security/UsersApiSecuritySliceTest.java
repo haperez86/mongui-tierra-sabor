@@ -686,7 +686,7 @@ class UsersApiSecuritySliceTest {
             ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
             return null;
         });
-        when(cashService.saveCount(any(), any())).thenThrow(closed);
+        when(cashService.saveCount(any(), any(), any())).thenThrow(closed);
         when(cashService.close(anyLong())).thenThrow(closed);
 
         var requests = adminOnlyCashRequests();
@@ -881,9 +881,10 @@ class UsersApiSecuritySliceTest {
         }
         verifyNoInteractions(orderQueryService);
 
-        when(orderQueryService.search(any(), any(), any(), any())).thenReturn(new OrderQueryService.Result(List.of(), false));
+        when(orderQueryService.search(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderQueryService.Result(List.of(), 0, 20, 0, 0));
         call(get("/api/v1/orders"), as("ADMIN"), null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.orders").isEmpty()).andExpect(jsonPath("$.truncated").value(false));
+                .andExpect(jsonPath("$.orders").isEmpty()).andExpect(jsonPath("$.totalElements").value(0));
         // la validación corre después de autorizar: un estado desconocido da 400 al administrador
         call(get("/api/v1/orders?status=NOPE"), as("ADMIN"), null).andExpect(status().isBadRequest());
     }
@@ -981,6 +982,76 @@ class UsersApiSecuritySliceTest {
                 org.mockito.ArgumentMatchers.eq(org.springframework.http.HttpStatus.CREATED), any());
         verify(cashService).addMovement(org.mockito.ArgumentMatchers.eq(co.mongui.gestion.cash.domain.CashMovementType.IN),
                 org.mockito.ArgumentMatchers.eq(1000L), org.mockito.ArgumentMatchers.eq("Base"), anyLong());
+    }
+
+    static Stream<String> tamperedCashBodies() {
+        return Stream.of(
+                // arqueo: cantidad negativa, texto, decimal, nula, desbordada, denominación no positiva
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":-1}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":\"abc\"}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":2.5}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":null}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":99999999999}]}",
+                "{\"counts\":[{\"denomination\":-1000,\"quantity\":1}]}",
+                "{\"counts\":null}",
+                // conciliación por medio: negativo, texto, decimal, nulo, sobre el tope, código vacío
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":-5}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":\"abc\"}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":10.5}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":null}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":1000000000000}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":1e999}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\" \",\"reportedAmount\":5}]}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedCashBodies")
+    @DisplayName("Arqueo: un cuerpo HTTP manipulado (negativo, texto, decimal, nulo, infinito o sobre el tope) es 400 y el servicio no se invoca")
+    void tamperedCountIsRejectedBeforeTheService(String body) throws Exception {
+        call(put(CASH + "/current/count"), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService);
+    }
+
+    static Stream<String> tamperedOpenBodies() {
+        return Stream.of("{\"openingAmount\":-1}", "{\"openingAmount\":\"abc\"}", "{\"openingAmount\":1.5}",
+                "{\"openingAmount\":null}", "{}", "{\"openingAmount\":1000000000000}", "{\"openingAmount\":1e999}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedOpenBodies")
+    @DisplayName("Apertura: la base negativa, texto, decimal, nula, ausente, infinita o sobre el tope es 400 y el servicio no se invoca")
+    void tamperedOpeningIsRejectedBeforeTheService(String body) throws Exception {
+        call(post(CASH), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService);
+    }
+
+    static Stream<String> tamperedMovementBodies() {
+        return Stream.of("{\"type\":\"IN\",\"amount\":-1,\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":0,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":\"abc\",\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":2.5,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":null,\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":1e999,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":1000000000000,\"reason\":\"x\"}", "{\"type\":\"BAD\",\"amount\":5,\"reason\":\"x\"}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedMovementBodies")
+    @DisplayName("Movimiento de caja: valor negativo, cero, texto, decimal, nulo, infinito o sobre el tope es 400 y no se registra nada")
+    void tamperedMovementIsRejectedBeforeTheService(String body) throws Exception {
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-9"), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService, idempotencyService);
+    }
+
+    @Test
+    @DisplayName("Arqueo: un cuerpo válido con conciliación llega al servicio con los medios y sus valores")
+    void validCountWithMethodReportsReachesTheService() throws Exception {
+        when(cashService.saveCount(any(), any(), any())).thenThrow(BusinessException.coded(
+                org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", CashService.NOT_OPEN));
+
+        call(put(CASH + "/current/count"), as("ADMIN"),
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":2}],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":3000}]}")
+                .andExpect(status().isConflict());
+
+        verify(cashService).saveCount(any(), any(), org.mockito.ArgumentMatchers.argThat(list ->
+                list != null && list.size() == 1 && "NEQUI".equals(list.get(0).methodCode()) && list.get(0).reportedAmount() == 3000L));
     }
 
     @Test
