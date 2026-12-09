@@ -28,6 +28,28 @@ export interface CashMovement {
   readonly createdAt: string;
 }
 
+/**
+ * Reconciliation of one electronic payment method (Nequi, Daviplata...) in a session: sales registered by that method,
+ * the amount the administrator verified, and `difference = verified - sales`. `reported`/`difference` are `null` when it
+ * was not verified. This is NOT cash of the drawer: it never enters the expected cash, the counted cash or their difference.
+ */
+export interface MethodReconciliation {
+  readonly code: string;
+  readonly name: string;
+  readonly sales: number;
+  readonly reported: number | null;
+  readonly difference: number | null;
+}
+
+/** An amount verified for one electronic method, sent with the count. */
+export interface MethodReportLine {
+  readonly methodCode: string;
+  readonly reportedAmount: number;
+}
+
+/** Largest amount in whole pesos the server accepts (same cap as the payments). */
+export const MAX_AMOUNT = 999_999_999_999;
+
 /** Session view of `GET /cash-sessions/current` and the other endpoints (integer pesos). */
 export interface CashSession {
   readonly id: number;
@@ -49,6 +71,8 @@ export interface CashSession {
   readonly observations: string | null;
   readonly countSavedAt: string | null;
   readonly countStale: boolean;
+  /** Electronic methods reconciled apart from the cash; empty when there are none. */
+  readonly electronic: readonly MethodReconciliation[];
 }
 
 export interface CashMovementRequest {
@@ -70,3 +94,36 @@ export const CASH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   COUNT_REQUIRED: 'Realiza el arqueo antes de cerrar la caja.',
   COUNT_STALE: 'Hubo movimientos o cobros en efectivo después del conteo: vuelve a guardarlo para cerrar.',
 };
+
+/** One closed session of the history (`GET /cash-sessions`): the figures stored at closing plus the aggregates of the session. */
+export interface CashHistoryRow {
+  readonly id: number;
+  readonly openedAt: string;
+  readonly openedBy: string;
+  readonly closedAt: string;
+  readonly closedBy: string;
+  readonly openingAmount: number;
+  readonly cashSales: number;
+  readonly cashIn: number;
+  readonly cashOut: number;
+  readonly expectedCash: number;
+  readonly countedCash: number;
+  readonly difference: number;
+  readonly result: CashResult;
+  readonly observations: string | null;
+}
+
+export interface CashHistoryPage {
+  readonly sessions: readonly CashHistoryRow[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}
+
+export interface CashHistoryQuery {
+  readonly from?: string;
+  readonly to?: string;
+  readonly page?: number;
+  readonly size?: number;
+}

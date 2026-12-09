@@ -5,28 +5,30 @@
   </div>
 </header>
 
-<form class="card filters" novalidate (submit)="load(); $event.preventDefault()">
-  <div class="field">
-    <label for="rp-month">Mes</label>
-    <input id="rp-month" type="month" data-testid="rp-month" [value]="month()" [disabled]="!!from() || !!to()" (input)="onInput('month', $event)" />
-  </div>
-  <div class="field">
-    <label for="rp-from">Desde</label>
-    <input id="rp-from" type="date" data-testid="rp-from" [value]="from()" (input)="onInput('from', $event)" />
-  </div>
-  <div class="field">
-    <label for="rp-to">Hasta</label>
-    <input id="rp-to" type="date" data-testid="rp-to" [value]="to()" (input)="onInput('to', $event)" />
+<form class="card filters" novalidate (submit)="load(); $event.preventDefault()" aria-label="Filtros del informe">
+  <div class="filter-fields">
+    <div class="field">
+      <label for="rp-month">Mes</label>
+      <input id="rp-month" type="month" data-testid="rp-month" [value]="month()" [disabled]="!!from() || !!to()" (input)="onInput('month', $event)" />
+    </div>
+    <div class="field">
+      <label for="rp-from">Desde</label>
+      <input id="rp-from" type="date" data-testid="rp-from" [value]="from()" (input)="onInput('from', $event)" />
+    </div>
+    <div class="field">
+      <label for="rp-to">Hasta</label>
+      <input id="rp-to" type="date" data-testid="rp-to" [value]="to()" (input)="onInput('to', $event)" />
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn primary" data-testid="rp-apply" [disabled]="loading()">Consultar</button>
+      @if (from() || to()) {
+        <button type="button" class="btn" data-testid="rp-clear" [disabled]="loading()" (click)="clearRange()">Usar el mes</button>
+      }
+    </div>
   </div>
   @if (formError()) {
     <p class="form-error" role="alert" data-testid="rp-form-error">{{ formError() }}</p>
   }
-  <div class="actions">
-    <button type="submit" class="btn primary" data-testid="rp-apply" [disabled]="loading()">Consultar</button>
-    @if (from() || to()) {
-      <button type="button" class="btn" data-testid="rp-clear" [disabled]="loading()" (click)="clearRange()">Usar el mes</button>
-    }
-  </div>
 </form>
 
 @if (error()) {
@@ -34,74 +36,102 @@
 } @else if (loading() && !report()) {
   <p class="muted">Cargando el informe…</p>
 } @else if (report(); as r) {
-  <p class="muted" data-testid="rp-period">Del {{ r.period.from }} al {{ r.period.to }}</p>
+  <p class="muted period" data-testid="rp-period">Del {{ r.period.from }} al {{ r.period.to }}</p>
 
-  <section class="card" aria-label="Ventas">
-    <dl class="figures">
-      <div>
-        <dt>Cuentas cobradas</dt>
-        <dd data-testid="rp-accounts">{{ r.accounts }}</dd>
-      </div>
-      <div>
-        <dt>Ticket promedio</dt>
-        <dd data-testid="rp-average">{{ r.averageTicket | cop }}</dd>
-      </div>
-      <div class="total">
-        <dt>Total recaudado</dt>
-        <dd data-testid="rp-collected">{{ r.collected | cop }}</dd>
-      </div>
-    </dl>
-  </section>
+  <dl class="tiles" aria-label="Ventas del periodo">
+    <div class="tile">
+      <dt>Cuentas cobradas</dt>
+      <dd data-testid="rp-accounts">{{ r.accounts }}</dd>
+    </div>
+    <div class="tile main">
+      <dt>Total recaudado</dt>
+      <dd data-testid="rp-collected">{{ r.collected | cop }}</dd>
+    </div>
+    <div class="tile">
+      <dt>Ticket promedio</dt>
+      <dd data-testid="rp-average">{{ r.averageTicket | cop }}</dd>
+    </div>
+  </dl>
 
-  <section class="card" aria-labelledby="rp-methods-title">
-    <h2 id="rp-methods-title" class="section-title">Medios de pago</h2>
-    <ul class="rows" data-testid="rp-methods">
-      @for (m of r.paymentMethods; track m.code) {
-        <li data-testid="rp-method">
-          <span class="name">{{ m.name }}</span>
-          <span class="muted">{{ m.payments }} {{ m.payments === 1 ? 'pago' : 'pagos' }}</span>
-          <strong>{{ m.total | cop }}</strong>
-        </li>
-      }
-    </ul>
-  </section>
-
-  <section class="card" aria-labelledby="rp-top-title">
-    <h2 id="rp-top-title" class="section-title">Productos más vendidos</h2>
-    @if (r.topProducts.length === 0) {
-      <p class="muted" data-testid="rp-top-empty">Sin ventas en este periodo.</p>
-    } @else {
-      <ol class="rows" data-testid="rp-top">
-        @for (p of r.topProducts; track p.productId) {
-          <li data-testid="rp-product">
-            <span class="name">{{ p.name }}</span>
-            <span class="muted">{{ p.units }} {{ p.units === 1 ? 'unidad' : 'unidades' }}</span>
-            <strong>{{ p.value | cop }}</strong>
-          </li>
+  <div class="columns">
+    <section class="card" aria-labelledby="rp-methods-title">
+      <h2 id="rp-methods-title" class="section-title">Medios de pago</h2>
+      @if (usedMethods().length === 0) {
+        <p class="muted" data-testid="rp-methods-empty">Sin pagos en este periodo.</p>
+      } @else {
+        <ul class="methods" data-testid="rp-methods">
+          @for (m of usedMethods(); track m.code) {
+            <li data-testid="rp-method">
+              <div class="method-head">
+                <span class="name">{{ m.name }}</span>
+                <strong>{{ m.total | cop }}</strong>
+              </div>
+              <div class="bar" role="img" [attr.aria-label]="m.name + ': ' + m.payments + (m.payments === 1 ? ' pago' : ' pagos')">
+                <span class="fill" [style.width.%]="barWidth(m.total)"></span>
+              </div>
+              <span class="muted count">{{ m.payments }} {{ m.payments === 1 ? 'pago' : 'pagos' }}</span>
+            </li>
+          }
+        </ul>
+        @if (unusedMethods().length) {
+          <p class="muted unused" data-testid="rp-methods-unused">Sin pagos: {{ unusedNames() }}.</p>
         }
-      </ol>
-    }
-  </section>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="rp-top-title">
+      <h2 id="rp-top-title" class="section-title">Productos más vendidos</h2>
+      @if (r.topProducts.length === 0) {
+        <p class="muted" data-testid="rp-top-empty">Sin ventas en este periodo.</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="table" data-testid="rp-top">
+            <thead>
+              <tr><th scope="col">Producto</th><th scope="col" class="num">Unid.</th><th scope="col" class="num">Valor</th></tr>
+            </thead>
+            <tbody>
+              @for (p of r.topProducts; track p.productId) {
+                <tr data-testid="rp-product">
+                  <td class="name">{{ p.name }}</td>
+                  <td class="num">{{ p.units }}</td>
+                  <td class="num">{{ p.value | cop }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
 
   <section class="card" aria-labelledby="rp-kitchen-title">
     <h2 id="rp-kitchen-title" class="section-title">Tiempos de cocina</h2>
     @if (r.kitchen.dishes === 0) {
       <p class="muted" data-testid="rp-kitchen-empty">Sin platos de cocina listos en este periodo.</p>
     } @else {
-      <dl class="figures" data-testid="rp-kitchen">
-        <div>
-          <dt>Platos</dt>
-          <dd data-testid="rp-kitchen-dishes">{{ r.kitchen.dishes }}</dd>
-        </div>
-        <div>
-          <dt>Promedio</dt>
-          <dd data-testid="rp-kitchen-avg">{{ r.kitchen.averageMinutes }} min</dd>
-        </div>
-        <div>
-          <dt>Máximo</dt>
-          <dd data-testid="rp-kitchen-max">{{ r.kitchen.maxMinutes }} min</dd>
-        </div>
+      <dl class="kitchen" data-testid="rp-kitchen">
+        <div><dt>Platos</dt><dd data-testid="rp-kitchen-dishes">{{ r.kitchen.dishes }}</dd></div>
+        <div><dt>Promedio</dt><dd data-testid="rp-kitchen-avg">{{ r.kitchen.averageMinutes }} min</dd></div>
+        <div><dt>Máximo</dt><dd data-testid="rp-kitchen-max">{{ r.kitchen.maxMinutes }} min</dd></div>
       </dl>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="rp-dl-title">
+    <h2 id="rp-dl-title" class="section-title">Descargar reportes</h2>
+    <p class="muted">Archivos CSV para Excel con los datos reales del periodo consultado ({{ r.period.from }} al {{ r.period.to }}); el inventario es el de hoy.</p>
+    <ul class="downloads" data-testid="rp-downloads">
+      @for (d of downloads; track d.id) {
+        <li>
+          <button type="button" class="btn" [attr.data-testid]="'rp-dl-' + d.id" [disabled]="downloading() !== null" (click)="download(d.id)">
+            {{ downloading() === d.id ? 'Preparando…' : d.label }}
+          </button>
+          <span class="muted">{{ d.hint }}</span>
+        </li>
+      }
+    </ul>
+    @if (downloadError()) {
+      <p class="form-error" role="alert" data-testid="rp-dl-error">{{ downloadError() }}</p>
     }
   </section>
 }

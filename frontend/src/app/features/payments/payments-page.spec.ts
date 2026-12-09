@@ -5,8 +5,9 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL } from '../accounts/accounts.service';
-import { PAYMENT_ERROR_MESSAGES, PAYMENT_FORBIDDEN_MESSAGE, PaymentMethod } from './payments.model';
-import { PAYMENT_METHODS_URL } from './payments.service';
+import { PAYMENT_ERROR_MESSAGES, PAYMENT_FORBIDDEN_MESSAGE, PaymentMethod, referenceRule } from './payments.model';
+import { RESTAURANT_URL } from '../restaurant/restaurant.service';
+import { CASHIER_ME_URL, PAYMENT_METHODS_URL } from './payments.service';
 import { PaymentsPage } from './payments-page';
 
 const LIST_URL = `${ACCOUNTS_URL}?status=PAYMENT_REQUESTED`;
@@ -29,6 +30,7 @@ const DETAIL: AccountDetail = {
 const METHODS: PaymentMethod[] = [
   { code: 'CASH', name: 'Efectivo', isCash: true },
   { code: 'NEQUI', name: 'Nequi', isCash: false },
+  { code: 'DAVIPLATA', name: 'Daviplata', isCash: false },
   { code: 'CARD', name: 'Tarjeta', isCash: false },
 ];
 const RESULT = {
@@ -41,7 +43,18 @@ describe('PaymentsPage', () => {
   let fixture: ComponentFixture<PaymentsPage>;
   let root: HTMLElement;
   let http: HttpTestingController;
+  /** "Mi actividad" (its own spec) loads whenever the list view shows; here it just answers empty. */
+  const answerActivity = () => {
+    for (const r of http.match((q) => q.url === `${RESTAURANT_URL}/identity`)) r.flush({ name: 'Monguí Tierra y Sabor', hasLogo: false });
+    for (const r of http.match((q) => q.url.startsWith(CASHIER_ME_URL))) {
+      if (r.request.url.endsWith('/summary')) r.flush({ from: '', to: '', payments: 0, total: 0, average: 0, methods: [] });
+      else r.flush({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+    }
+  };
   const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    answerActivity();
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
   };
@@ -81,11 +94,14 @@ describe('PaymentsPage', () => {
     $('[data-testid="add-line"]')?.click();
     await settle();
     await type('line-amount', 1, '25000');
+    if (all('[data-testid="line-reference"]').length) await type('line-reference', 0, 'NQ123456');
   }
 
   const submit = () => $('[data-testid="submit-payment"]') as HTMLButtonElement;
 
   afterEach(() => {
+    // After a payment the page re-reads the saved receipt; tests that do not care about it just let it fail (the page keeps its own).
+    http.match((r) => r.method === 'GET' && r.url === PAY_URL).forEach((r) => r.flush(null, { status: 404, statusText: 'Not Found' }));
     http.verify();
     vi.useRealTimers();
   });
@@ -194,10 +210,11 @@ describe('PaymentsPage', () => {
     await openDetail();
     await fillTwoLines();
     await type('line-method', 1, 'NEQUI');
+    await type('line-reference', 0, 'NQ123456');
     submit().click();
     const req = http.expectOne(PAY_URL);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 20000 }, { method: 'NEQUI', amount: 25000 }] });
+    expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 20000 }, { method: 'NEQUI', amount: 25000, reference: 'NQ123456' }] });
     expect(req.request.headers.get('Idempotency-Key')).toMatch(/\S{16,}/);
     req.flush(RESULT, { status: 201, statusText: 'Created' });
     await settle();
@@ -304,11 +321,12 @@ describe('PaymentsPage', () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it('CASH_CLOSED says to open the register, links to /caja and keeps the account untouched', async () => {
+  it('CASH_CLOSED asks the administrator to open the register, offers no link to /caja and keeps the account untouched', async () => {
     await failWith(403, 'CASH_CLOSED');
-    expect(text('[data-testid="pay-error"]')).toBe('No hay caja abierta: abre la caja para cobrar.');
-    expect(PAYMENT_ERROR_MESSAGES['CASH_CLOSED']).toBe('No hay caja abierta: abre la caja para cobrar.');
-    expect($('[data-testid="open-cash-link"]')?.getAttribute('href')).toBe('/caja');
+    expect(text('[data-testid="pay-error"]')).toBe('No hay caja abierta: pide al administrador que la abra para poder cobrar.');
+    expect(PAYMENT_ERROR_MESSAGES['CASH_CLOSED']).toBe('No hay caja abierta: pide al administrador que la abra para poder cobrar.');
+    expect($('[data-testid="open-cash-link"]')).toBeNull();
+    expect(root.querySelector('a[href="/caja"]')).toBeNull();
     expect($('[data-testid="pay-item"]')).not.toBeNull();
     expect(submit().disabled).toBe(false);
     expect($('[data-testid="payment-result"]')).toBeNull();
@@ -339,5 +357,257 @@ describe('PaymentsPage', () => {
     http.expectOne(PAYMENT_METHODS_URL).flush(METHODS);
     await settle();
     expect(text('[data-testid="pending-error"]')).toContain('No se pudo cargar la cuenta');
+  });
+
+  describe('transaction references (per line)', () => {
+    const refs = () => all('[data-testid="line-reference"]') as HTMLInputElement[];
+
+    async function twoLines(second: string): Promise<void> {
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 0, '20000');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 1, '25000');
+      await type('line-method', 1, second);
+    }
+
+    it('rules per method: Nequi, Daviplata and transfer require it, card allows it, cash has none', () => {
+      const by = (code: string) => METHODS.find((m) => m.code === code);
+      expect(referenceRule(by('NEQUI'))).toBe('required');
+      expect(referenceRule(by('DAVIPLATA'))).toBe('required');
+      expect(referenceRule({ code: 'TRANSFER', name: 'Transferencia', isCash: false })).toBe('required');
+      expect(referenceRule(by('CARD'))).toBe('optional');
+      expect(referenceRule(by('CASH'))).toBe('none');
+    });
+
+    it('a digital line asks for its reference and blocks the submit until it is typed; cash shows no field', async () => {
+      await create();
+      await openDetail();
+      await twoLines('NEQUI');
+      expect(refs()).toHaveLength(1); // the cash line has no field
+      expect(refs()[0].getAttribute('aria-required')).toBe('true');
+      expect(submit().disabled).toBe(true);
+      await type('line-reference', 0, '   ');
+      expect(submit().disabled).toBe(true);
+      await type('line-reference', 0, 'NQ123456');
+      expect(submit().disabled).toBe(false);
+    });
+
+    it('card is optional: the submit is enabled without a reference and none is sent', async () => {
+      await create();
+      await openDetail();
+      await twoLines('CARD');
+      expect(submit().disabled).toBe(false);
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 20000 }, { method: 'CARD', amount: 25000 }] });
+      req.flush(RESULT, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('changing the method clears the reference: it never travels to the new method', async () => {
+      await create();
+      await openDetail();
+      await twoLines('NEQUI');
+      await type('line-reference', 0, 'NQ123456');
+      await type('line-method', 1, 'DAVIPLATA');
+      expect(refs()[0].value).toBe('');
+      expect(submit().disabled).toBe(true);
+      await type('line-method', 1, 'CASH');
+      expect(refs()).toHaveLength(0);
+      await type('line-method', 1, 'NEQUI');
+      expect(refs()[0].value).toBe('');
+    });
+
+    it('a combined payment sends each line with its own reference and the cash line with none', async () => {
+      await create();
+      await openDetail();
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 0, 'NEQUI');
+      await type('line-amount', 0, '20000');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 1, 'DAVIPLATA');
+      await type('line-amount', 1, '15000');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      expect(all('[data-testid="line-method"]').map((e) => (e as HTMLSelectElement).value)).toEqual(['NEQUI', 'DAVIPLATA', 'CASH']);
+      await type('line-reference', 0, 'NQ123456');
+      await type('line-reference', 1, ' DV987654 ');
+      expect(submit().disabled).toBe(false);
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({
+        expectedVersion: 7,
+        lines: [
+          { method: 'NEQUI', amount: 20000, reference: 'NQ123456' },
+          { method: 'DAVIPLATA', amount: 15000, reference: 'DV987654' },
+          { method: 'CASH', amount: 10000 },
+        ],
+      });
+      req.flush({ ...RESULT, lines: req.request.body.lines }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(all('[data-testid="result-reference"]').map((e) => e.textContent?.trim())).toEqual(['Referencia: NQ123456', 'Referencia: DV987654']);
+    });
+
+    it('editing a line after a failed attempt keeps its reference and a new body gets a new key', async () => {
+      await create();
+      await openDetail();
+      await twoLines('NEQUI');
+      await type('line-reference', 0, 'NQ123456');
+      submit().click();
+      const first = http.expectOne(PAY_URL);
+      first.error(new ProgressEvent('error'));
+      await settle();
+      expect(refs()[0].value).toBe('NQ123456');
+      await type('line-reference', 0, 'NQ999999');
+      submit().click();
+      const second = http.expectOne(PAY_URL);
+      expect(second.request.body.lines[1].reference).toBe('NQ999999');
+      expect(second.request.headers.get('Idempotency-Key')).not.toBe(first.request.headers.get('Idempotency-Key'));
+      second.flush({ ...RESULT, lines: second.request.body.lines }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('the receipt is built from the saved payment (GET), with each reference, and the print button prints', async () => {
+      await create();
+      await openDetail();
+      await twoLines('NEQUI');
+      await type('line-reference', 0, 'NQ123456');
+      submit().click();
+      http.expectOne(PAY_URL).flush({ ...RESULT, lines: [{ method: 'CASH', amount: 20000 }, { method: 'NEQUI', amount: 25000, reference: 'NQ123456' }] }, { status: 201, statusText: 'Created' });
+      await settle();
+      const get = http.expectOne((r) => r.method === 'GET' && r.url === PAY_URL);
+      get.flush({
+        paymentId: 55, ticketNumber: 12, tableNumber: 4, total: 45000, paidAt: '2026-12-06T15:00:00Z',
+        lines: [{ method: 'CASH', methodName: 'Efectivo', amount: 20000 }, { method: 'NEQUI', methodName: 'Nequi', amount: 25000, reference: 'SAVED-777' }],
+      });
+      await settle();
+      expect(text('[data-testid="receipt-title"]')).toBe('COMPROBANTE DE PAGO');
+      expect(text('[data-testid="receipt-account"]')).toBe('Cuenta 12');
+      expect(text('[data-testid="receipt-table"]')).toBe('Mesa 4');
+      expect(text('[data-testid="receipt-when"]')).toContain('06/12/2026');
+      expect(all('[data-testid="receipt-line"]').map((l) => l.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        expect.stringMatching(/^EFECTIVO\s*Valor: .*20\.000$/), expect.stringMatching(/^NEQUI\s*Valor: .*25\.000\s*Referencia: SAVED-777$/),
+      ]);
+      expect(all('[data-testid="receipt-reference"]')).toHaveLength(1); // cash prints none
+      expect(text('[data-testid="receipt-total"]')).toMatch(/TOTAL: .*45\.000/);
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      $('[data-testid="print-receipt"]')?.click();
+      expect(print).toHaveBeenCalledOnce();
+      print.mockRestore();
+    });
+
+    it('the receipt does not invent establishment or tax data', async () => {
+      await create();
+      await openDetail();
+      await twoLines('CARD');
+      submit().click();
+      http.expectOne(PAY_URL).flush(RESULT, { status: 201, statusText: 'Created' });
+      await settle();
+      const receipt = text('[data-testid="payment-receipt"]');
+      expect(receipt).not.toMatch(/(NIT|IVA|RUT|Resoluci[oó]n|Direcci[oó]n|Tel[eé]fono)/i);
+    });
+  });
+
+  describe('cash handed over and change', () => {
+    const ACCOUNT_39500 = { ...ACCOUNT, total: 39500 };
+    const DETAIL_39500: AccountDetail = {
+      ...DETAIL,
+      total: 39500,
+      commands: [{ id: 9, sequence: 1, sentAt: '2026-12-02T18:05:00Z', items: [{ id: 22, product: 'Bandeja', quantity: 1, unitPrice: 39500, note: null, status: 'DELIVERED' }] }],
+    };
+    const RESULT_39500 = { ...RESULT, total: 39500, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 100000, cashChange: 60500 }] };
+
+    it('$39.500 with $100.000 received: sends amount 39.500 and cashReceivedAmount 100.000, shows the change the server saved', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('39500');
+      await type('cash-received', 0, '100000');
+      expect(text('[data-testid="pay-change"]')).toMatch(/60\.500/);
+      expect(submit().disabled).toBe(false);
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 100000 }] }); // applied stays 39.500
+      req.flush(RESULT_39500, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(text('[data-testid="result-received"]')).toMatch(/100\.000/);
+      expect(text('[data-testid="result-applied"]')).toMatch(/39\.500/);
+      expect(text('[data-testid="result-change"]')).toMatch(/60\.500/);
+      expect(text('[data-testid="result-total"]')).toMatch(/39\.500/);
+    });
+
+    it('typing 100.000 as the CASH amount is still rejected (the account only takes its total)', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 0, '100000');
+      expect(submit().disabled).toBe(true);
+      expect(text('[data-testid="pay-remaining"]')).toContain('Sobran');
+    });
+
+    it('received below the cash line says how much is missing, shows no change and blocks the payment until fixed or cleared', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('cash-received', 0, '30000');
+      expect(text('[data-testid="pay-change-short"]')).toMatch(/9\.500/);
+      expect($('[data-testid="pay-change"]')).toBeNull();
+      expect(submit().disabled).toBe(true);
+      await type('cash-received', 0, '');
+      expect(submit().disabled).toBe(false);
+    });
+
+    it('without a received value the body carries no cashReceivedAmount (the server assumes an exact payment)', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500 }] });
+      req.flush({ ...RESULT_39500, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 39500, cashChange: 0 }] }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(text('[data-testid="result-change"]')).toMatch(/0/);
+      expect(text('[data-testid="result-received"]')).toMatch(/39\.500/);
+    });
+
+    it('with a combined payment the change is computed against the CASH line only', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-amount', 0, '20000');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 1, 'NEQUI');
+      await type('line-reference', 0, 'NQ777');
+      await type('cash-received', 0, '50000');
+      expect(text('[data-testid="pay-change"]')).toMatch(/30\.000/);
+      expect(text('[data-testid="pay-remaining"]')).toContain('Cuadra');
+      submit().click();
+      const req = http.expectOne(PAY_URL);
+      // Only the CASH line carries the received cash; Nequi keeps its reference exactly as before.
+      expect(req.request.body.lines).toEqual([
+        { method: 'CASH', amount: 20000, cashReceivedAmount: 50000 },
+        { method: 'NEQUI', amount: 19500, reference: 'NQ777' },
+      ]);
+      req.flush({ ...RESULT_39500, lines: [{ method: 'CASH', amount: 20000, cashReceivedAmount: 50000, cashChange: 30000 }, { method: 'NEQUI', amount: 19500, reference: 'NQ777' }] }, { status: 201, statusText: 'Created' });
+    });
+
+    it('without a cash line there is no cash-received field', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+      await type('line-method', 0, 'NEQUI');
+      expect($('[data-testid="cash-received"]')).toBeNull();
+    });
   });
 });

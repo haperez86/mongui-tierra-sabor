@@ -32,3 +32,5 @@ Variables de entorno del backend (solo nombres; los valores van en un `.env` loc
 - Historial limpio e independiente. No hay remoto configurado.
 - Sin secretos: `.env` y `application-local.yml` están ignorados; solo se versionan archivos `*.example`.
 - Las reglas marcadas como propuesta en `docs/08` no son decisiones hasta que las confirme el dueño.
+
+Instalación y operación en un servidor: `docs/22-instalacion-y-operacion.md`.

@@ -17,6 +17,8 @@ import {
   stockStatus,
 } from './inventory.model';
 import { ALERTS_URL, ITEMS_URL, InventoryService } from './inventory.service';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { MovementForm } from './movement-form';
 
 export type StateFilter = 'all' | 'active' | 'inactive' | 'out';
@@ -33,7 +35,7 @@ const STATUS_CSS: Record<StockStatus, string> = {
  */
 @Component({
   selector: 'app-inventory-page',
-  imports: [MovementForm, ArticleForm, HistoryDialog, PresentationsDialog],
+  imports: [MovementForm, ArticleForm, HistoryDialog, PresentationsDialog, Pager],
   templateUrl: './inventory-page.html',
   styleUrl: './inventory-page.scss',
 })
@@ -79,6 +81,7 @@ export class InventoryPage {
       return !term || normalize(a.name).includes(term);
     });
   });
+  protected readonly paging = createPaging(() => this.rows(), () => [this.search(), this.typeFilter(), this.stateFilter()]);
 
   protected statusOf(article: Article): { label: string; css: string } {
     const status = stockStatus(article);

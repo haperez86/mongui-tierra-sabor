@@ -6,7 +6,7 @@
       @if (isAdmin()) {
         Administra las mesas de Monguí, su código QR y su PIN de respaldo.
       } @else if (isWaiter()) {
-        Identifica la mesa con su QR o con el número y el PIN.
+        Elige una mesa e identifícala con su PIN o su QR.
       } @else {
         Las mesas activas del salón.
       }
@@ -14,13 +14,20 @@
   </div>
 </div>
 
-@if (isWaiter()) {
-  <app-identify-panel />
-}
+<div [hidden]="!(isWaiter() && showIdentify())">
+  @if (isWaiter()) {
+    <app-identify-panel />
+  }
+</div>
 
 <section class="card" aria-labelledby="tables-title">
   <div class="panel-head">
     <h2 id="tables-title" class="section-title">Salón</h2>
+    @if (isWaiter()) {
+      <button type="button" class="btn" data-testid="toggle-identify" aria-controls="identify-title" [attr.aria-expanded]="showIdentify()" (click)="toggleIdentify()">
+        Identificar mesa
+      </button>
+    }
     @if (isAdmin()) {
       <div class="head-actions">
         <a class="btn" routerLink="/mesas/hoja-qr" data-testid="open-qr-sheet">Hoja de QR</a>
@@ -34,6 +41,30 @@
   }
   @if (rows().length === 0) {
     <p class="muted" data-testid="tables-empty">{{ tables.isLoading() ? 'Cargando las mesas…' : 'Todavía no hay mesas.' }}</p>
+  } @else if (isWaiter()) {
+    <ul class="grid" data-testid="table-grid">
+      @for (t of rows(); track t.id) {
+        <li>
+          <button
+            type="button"
+            class="tile"
+            [class.busy]="t.status === 'OCCUPIED'"
+            data-testid="table-tile"
+            [attr.aria-label]="'Mesa ' + t.number + ', ' + (t.status === 'OCCUPIED' ? 'ocupada' : 'libre') + ', identificar'"
+            (click)="pick(t)"
+          >
+            <b class="tile-number" data-testid="table-number">Mesa {{ t.number }}</b>
+            <span class="muted tile-capacity" data-testid="table-capacity">{{ t.capacity }} personas</span>
+            <span [class]="t.status === 'OCCUPIED' ? 'pill busy' : 'pill'" data-testid="table-status">
+              {{ t.status === 'OCCUPIED' ? 'Ocupada' : 'Libre' }}
+            </span>
+            @if (t.status === 'OCCUPIED' && t.account?.waiter; as w) {
+              <small class="muted" data-testid="table-waiter">{{ w.name }}</small>
+            }
+          </button>
+        </li>
+      }
+    </ul>
   } @else {
     <div class="table-wrap">
       <table class="data-table">
@@ -75,9 +106,8 @@
                     type="button"
                     class="btn small"
                     data-testid="toggle-table"
-                    [disabled]="busyId() === t.id"
                     [attr.aria-label]="(t.active ? 'Desactivar mesa ' : 'Activar mesa ') + t.number"
-                    (click)="toggleActive(t)"
+                    (click)="toggling.set(t)"
                   >
                     {{ t.active ? 'Desactivar' : 'Activar' }}
                   </button>
@@ -98,5 +128,8 @@
   <app-table-form [table]="t" (saved)="onSaved($event)" (closed)="editing.set(null)" />
 }
 @if (showing(); as t) {
-  <app-table-access-dialog [table]="t" (closed)="showing.set(null)" />
+  <app-table-access-dialog [table]="t" [reprintNotice]="reprint()" (closed)="closeAccess()" />
+}
+@if (toggling(); as t) {
+  <app-table-toggle-dialog [table]="t" (changed)="onToggled($event)" (closed)="toggling.set(null)" />
 }

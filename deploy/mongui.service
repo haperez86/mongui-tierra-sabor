@@ -1,0 +1,16 @@
+[Unit]
+Description=Mongui POS (backend)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=mongui
+WorkingDirectory=/opt/mongui
+EnvironmentFile=/etc/mongui/mongui.env
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/mongui/mongui.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

@@ -11,14 +11,22 @@
   margin: 0 0 12px;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  max-width: 560px;
 }
 
+// Three aligned columns: denomination, a compact quantity field and the subtotal on the right. The field never grows
+// with the screen: it is a quantity, not a description.
 .row {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) minmax(70px, auto);
-  gap: 8px;
+  grid-template-columns: 84px 104px minmax(0, 1fr);
+  gap: 8px 10px;
   align-items: center;
+
+  @media (min-width: 768px) {
+    grid-template-columns: 120px 130px minmax(0, 1fr);
+    gap: 8px 16px;
+  }
 
   input {
     width: 100%;
@@ -27,9 +35,16 @@
     border: 1px solid var(--line);
     background: var(--white);
     border-radius: var(--radius-btn);
-    padding: 10px 12px;
+    padding: 8px 12px;
     color: var(--ink);
     font-size: 16px;
+    text-align: right;
+    font-variant-numeric: lining-nums tabular-nums;
+
+    &:focus-visible {
+      outline: 3px solid var(--terra);
+      outline-offset: 1px;
+    }
 
     &[aria-invalid='true'] {
       border-color: var(--danger);
@@ -45,7 +60,8 @@
 .subtotal {
   text-align: right;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 15px;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .totals {
@@ -102,5 +118,68 @@
 
   .save {
     width: auto;
+  }
+}
+
+// Electronic methods: one stacked card per method, kept apart from the cash rows so the two never read as one total.
+.electronic {
+  margin: 16px 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.methods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.method {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+
+  .method-name {
+    grid-column: 1 / -1;
+  }
+
+  strong {
+    text-align: right;
+    font-variant-numeric: lining-nums tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .field-error {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--tap-min);
+    border: 1px solid var(--line);
+    background: var(--white);
+    border-radius: var(--radius-btn);
+    padding: 8px 12px;
+    color: var(--ink);
+    font-size: 16px;
+    text-align: right;
+    font-variant-numeric: lining-nums tabular-nums;
+
+    &[aria-invalid='true'] {
+      border-color: var(--danger);
+    }
+  }
+
+  .short {
+    color: var(--danger);
   }
 }

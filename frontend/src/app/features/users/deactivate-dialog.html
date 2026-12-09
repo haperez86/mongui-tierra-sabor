@@ -1,0 +1,21 @@
+<app-dialog title="Desactivar usuario" [busy]="busy()" (closed)="closed.emit()">
+  <p class="lead" data-testid="deactivate-target">
+    Vas a desactivar a <b>{{ user().fullName }}</b> ({{ user().username }}).
+  </p>
+  <p data-testid="deactivate-warning">
+    Perderá el acceso al sistema y no podrá iniciar sesión hasta que lo vuelvas a activar. Sus datos y su historial se
+    conservan.
+  </p>
+  @if (error(); as message) {
+    <p class="form-error" role="alert" data-testid="deactivate-error">{{ message }}</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn" data-testid="cancel-deactivate" [disabled]="busy()" (click)="closed.emit()">
+      Cancelar
+    </button>
+    <button type="button" class="btn danger" data-testid="confirm-deactivate" [disabled]="busy()" (click)="confirm()">
+      {{ busy() ? 'Desactivando…' : 'Desactivar' }}
+    </button>
+  </div>
+</app-dialog>

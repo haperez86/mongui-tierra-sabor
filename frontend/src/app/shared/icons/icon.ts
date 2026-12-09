@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type IconName = 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta';
+export type IconName =
+  | 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta'
+  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings' | 'cart' | 'truck' | 'costos';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -19,6 +21,31 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   bell: ['M6 17h12l-1.5-2V11a4.5 4.5 0 0 0-9 0v4L6 17z', 'M10 20a2 2 0 0 0 4 0'],
   // Receipt: a sheet with a zigzag foot and two text lines.
   cuenta: ['M6 3h12v18l-3-2-3 2-3-2-3 2V3z', 'M9 8h6', 'M9 12h6'],
+  // Indicator panel: four tiles of different size.
+  dashboard: ['M4 4h7v8H4z', 'M13 4h7v4h-7z', 'M13 10h7v10h-7z', 'M4 14h7v6H4z'],
+  // Clipboard with order lines.
+  pedidos: ['M9 4h6v3H9z', 'M7 5.5H5.5v15h13v-15H17', 'M9 12h6', 'M9 16h4'],
+  // Cash register: display, body and keys.
+  caja: ['M7 3h10v6H7z', 'M4 9h16v11H4z', 'M8 13h2', 'M12 13h4', 'M8 16.5h8'],
+  // Calculator: body, display and keypad dots.
+  arqueo: ['M6 3h12v18H6z', 'M9 6h6v3H9z', 'M9 13h.01', 'M12 13h.01', 'M15 13h.01', 'M9 17h.01', 'M12 17h.01', 'M15 17h.01'],
+  // Clock with a back arrow: history.
+  historial: ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5', 'M12 8v4.5l3 2'],
+  // Chef hat.
+  cocina: ['M7 15a4 4 0 0 1-.5-7.9A4 4 0 0 1 12 4.5a4 4 0 0 1 5.5 2.6A4 4 0 0 1 17 15', 'M7 15v5h10v-5', 'M7 18h10'],
+  // Bar chart.
+  informes: ['M4 20h16', 'M7 20v-7', 'M12 20V6', 'M17 20v-10'],
+  // Payment card.
+  cobros: ['M3 6h18v12H3z', 'M3 10h18', 'M7 15h3'],
+  // Three dots: the "Más" entry of the mobile bar.
+  more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  settings: ['M4 7h16', 'M14 4v6', 'M4 17h16', 'M9 14v6'],
+  // Shopping cart: handle, basket and two wheels (compras).
+  cart: ['M3 4h2l2.2 11h10.6l2-8H6.3', 'M10 19.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z', 'M18 19.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z'],
+  // Delivery truck: cargo box, cab and two wheels (proveedores).
+  truck: ['M3 6h11v10H3z', 'M14 9h4l3 3v4h-7', 'M8.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z', 'M18.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z'],
+  // Price tag with a coin mark (costos y rentabilidad).
+  costos: ['M4 12V5h7l9 9-7 7-9-9z', 'M8 8.5h.01', 'M13 12.5l3 3'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 

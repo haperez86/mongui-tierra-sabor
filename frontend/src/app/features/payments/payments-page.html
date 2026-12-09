@@ -1,16 +1,32 @@
 @if (paid(); as p) {
-  <section class="card result" data-testid="payment-result" aria-live="polite">
+  <section class="card result no-print" data-testid="payment-result" aria-live="polite">
     <p class="eyebrow">Cobro registrado</p>
     <h1>Cuenta cerrada</h1>
     <p>La mesa {{ p.tableNumber }} quedó libre.</p>
     <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
     <ul class="result-lines">
       @for (l of p.result.lines; track l.method) {
-        <li data-testid="result-line"><span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b></li>
+        <li data-testid="result-line">
+          <span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b>
+          @if (l.reference) {
+            <small class="muted reference" data-testid="result-reference">Referencia: {{ l.reference }}</small>
+          }
+        </li>
       }
     </ul>
-    <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
+    @if (p.cash; as c) {
+      <dl class="handover" data-testid="result-handover">
+        <div><dt>Efectivo recibido</dt><dd data-testid="result-received">{{ money(c.received) }}</dd></div>
+        <div><dt>Aplicado a la cuenta</dt><dd data-testid="result-applied">{{ money(c.applied) }}</dd></div>
+        <div class="change"><dt>Cambio a devolver</dt><dd data-testid="result-change">{{ money(c.change) }}</dd></div>
+      </dl>
+    }
+    <div class="result-actions">
+      <button type="button" class="btn" data-testid="print-receipt" (click)="printReceipt()">Imprimir comprobante</button>
+      <button type="button" class="btn primary" data-testid="result-done" (click)="done()">Volver a cuentas por cobrar</button>
+    </div>
   </section>
+  <app-payment-receipt [receipt]="p.receipt" />
 } @else if (account(); as a) {
   <button type="button" class="btn small back" data-testid="back-to-list" [disabled]="sending()" (click)="back()">← Cuentas por cobrar</button>
 
@@ -78,6 +94,26 @@
                 (input)="setAmount(l.lid, inputOf($event))"
               />
             </div>
+            @if (ruleOf(l.method) !== 'none') {
+              <div class="field reference-field">
+                <label [for]="'reference-' + l.lid">Referencia {{ ruleOf(l.method) === 'required' ? '(obligatoria)' : '(opcional)' }}</label>
+                <input
+                  [id]="'reference-' + l.lid"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  [attr.maxlength]="referenceMax"
+                  data-testid="line-reference"
+                  [disabled]="sending()"
+                  [attr.aria-required]="ruleOf(l.method) === 'required'"
+                  [attr.aria-invalid]="ruleOf(l.method) === 'required' && l.reference.trim() === ''"
+                  [attr.placeholder]="'Número de la transacción de ' + methodName(l.method)"
+                  [value]="l.reference"
+                  (input)="setReference(l.lid, inputOf($event))"
+                />
+              </div>
+            }
             <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
           </li>
         }
@@ -85,6 +121,20 @@
       <button type="button" class="btn small" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
         {{ lines().length === 0 ? 'Agregar medio de pago' : 'Agregar otro medio' }}
       </button>
+
+      @if (cashLine()) {
+        <div class="field short handover-field">
+          <label for="received">Efectivo recibido (opcional)</label>
+          <input id="received" type="text" inputmode="numeric" autocomplete="off" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
+          @if (changeDue() !== null) {
+            @if (changeDue()! >= 0) {
+              <p class="change-due" data-testid="pay-change" aria-live="polite">Cambio a devolver <b>{{ money(changeDue()!) }}</b></p>
+            } @else {
+              <p class="form-error" data-testid="pay-change-short" role="status">El efectivo recibido no alcanza: faltan {{ money(-changeDue()!) }}.</p>
+            }
+          }
+        </div>
+      }
 
       <p class="sums" aria-live="polite">
         <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
@@ -106,15 +156,12 @@
   @if (error()) {
     <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
   }
-  @if (cashClosed()) {
-    <a class="btn small open-cash" data-testid="open-cash-link" routerLink="/caja">Ir a Caja</a>
-  }
 
   <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit()" (click)="submit()">
     {{ sending() ? 'Registrando…' : 'Confirmar cobro y cerrar cuenta' }}
   </button>
 } @else {
-  <header class="page-head">
+  <header class="page-head no-print">
     <div>
       <p class="eyebrow">Cajero</p>
       <h1>Cobros</h1>
@@ -133,7 +180,7 @@
   } @else if (pending().length === 0) {
     <p class="muted" data-testid="pending-empty">No hay cuentas por cobrar. Cuando un mesero solicite el cierre, aparecerá aquí.</p>
   } @else {
-    <ul class="list">
+    <ul class="list no-print">
       @for (a of pending(); track a.id) {
         <li>
           <button type="button" class="card account" data-testid="pending-row" [disabled]="opening()" (click)="open(a.id)">
@@ -145,4 +192,6 @@
       }
     </ul>
   }
+
+  <app-my-activity />
 }

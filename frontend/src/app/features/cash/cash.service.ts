@@ -1,8 +1,9 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
 import { problemCode } from '../../shared/forms/problem-code';
-import { CashCountLine, CashMovement, CashMovementRequest, CashSession } from './cash.model';
+import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession, MethodReportLine } from './cash.model';
 
 export const CASH_URL = '/api/v1/cash-sessions';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
@@ -31,18 +32,47 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashSession>(CASH_URL, { openingAmount }));
   }
 
-  addMovement(body: CashMovementRequest): Promise<CashMovement> {
-    return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body));
+  /**
+   * Records an income or expense. The key identifies this exact body: retrying after a network failure reuses it
+   * (the server answers 200 with the original movement and registers nothing), and a different body needs a new key.
+   * 201 and 200 are both a success.
+   */
+  addMovement(body: CashMovementRequest, key: string): Promise<CashMovement> {
+    return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body, { headers: { [IDEMPOTENCY_KEY_HEADER]: key } }));
   }
 
-  /** Replaces the saved count; empty observations are not sent. */
-  saveCount(counts: readonly CashCountLine[], observations: string): Promise<CashSession> {
+  /**
+   * Replaces the saved count; empty observations are not sent. `methodReports` is the amount verified per electronic
+   * method (a method left out is "not verified"); omit it to leave the saved ones untouched.
+   */
+  saveCount(counts: readonly CashCountLine[], observations: string, methodReports?: readonly MethodReportLine[]): Promise<CashSession> {
     const text = observations.trim();
-    return firstValueFrom(this.#http.put<CashSession>(CASH_COUNT_URL, { counts, ...(text ? { observations: text } : {}) }));
+    return firstValueFrom(
+      this.#http.put<CashSession>(CASH_COUNT_URL, {
+        counts,
+        ...(text ? { observations: text } : {}),
+        ...(methodReports ? { methodReports } : {}),
+      }),
+    );
   }
 
   /** Closes the open session (no body). */
   close(): Promise<CashSession> {
     return firstValueFrom(this.#http.post<CashSession>(CASH_CLOSE_URL, null));
+  }
+
+  /** History of closed sessions (admin): filtered by day range and paginated by the backend. */
+  history(query: CashHistoryQuery): Promise<CashHistoryPage> {
+    let params = new HttpParams();
+    if (query.from) params = params.set('from', query.from);
+    if (query.to) params = params.set('to', query.to);
+    if (query.page) params = params.set('page', query.page);
+    if (query.size) params = params.set('size', query.size);
+    return firstValueFrom(this.#http.get<CashHistoryPage>(CASH_URL, { params }));
+  }
+
+  /** One session with its movements and denomination count. */
+  session(id: number): Promise<CashSession> {
+    return firstValueFrom(this.#http.get<CashSession>(`${CASH_URL}/${id}`));
   }
 }

@@ -12,6 +12,7 @@
     <div>
       <p class="eyebrow">Ticket {{ a.ticketNumber }}</p>
       <h1>Mesa {{ a.table.number }}</h1>
+      <p class="muted" data-testid="account-waiter">Mesero: {{ a.waiterName }}</p>
     </div>
     <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" data-testid="account-status">{{ accountLabels[a.status] }}</span>
   </header>
@@ -47,8 +48,11 @@
             </div>
             <span class="pill" [class.info]="i.status === 'READY'" data-testid="item-status">{{ itemLabels[i.status] }}</span>
             <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
-            @if (i.status === 'READY') {
+            @if (i.status === 'READY' && !supervising()) {
               <button type="button" class="btn small primary" data-testid="deliver" [disabled]="busy()" (click)="deliver(i.id)">Entregado</button>
+            }
+            @if (canCancel(i.status)) {
+              <button type="button" class="btn small" data-testid="cancel-item" [disabled]="busy()" (click)="askCancel(i)">Cancelar plato</button>
             }
           </li>
         }
@@ -58,7 +62,9 @@
 
   <p class="grand-total">Total <b data-testid="account-total">{{ money(a.total) }}</b></p>
 
-  @if (a.status === 'OPEN') {
+  @if (supervising()) {
+    <!-- supervision only -->
+  } @else if (a.status === 'OPEN') {
     @if (confirmingClose()) {
       <div class="card confirm" role="group" aria-label="Confirmar solicitud de cierre">
         <p>¿Solicitar el cierre de la cuenta? Ya no podrás agregar platos hasta reabrirla.</p>
@@ -72,6 +78,10 @@
     }
   } @else if (a.status === 'PAYMENT_REQUESTED') {
     <button type="button" class="btn" data-testid="reopen" [disabled]="busy()" (click)="reopen()">Reabrir cuenta</button>
+  }
+
+  @if (cancelTarget(); as t) {
+    <app-cancel-item-dialog [target]="t" (cancelled)="onCancelled()" (closed)="cancelTarget.set(null)" />
   }
 
   @if (ordering()) {

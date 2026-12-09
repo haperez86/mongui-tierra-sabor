@@ -177,4 +177,45 @@ describe('OrderDialog', () => {
     await settle();
     expect(($('[data-testid="send-command"]') as HTMLButtonElement).disabled).toBe(true);
   });
+  it('below desktop the order is a collapsible summary with portions and total, closed by default', async () => {
+    await create();
+    const toggle = $('[data-testid="cart-toggle"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(($('#cart-body') as HTMLElement).hidden).toBe(true);
+    expect($('[data-testid="cart-summary"]')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^0 porciones · \$\s0$/);
+
+    addProduct(0);
+    await settle();
+    expect($('[data-testid="cart-summary"]')?.textContent).toMatch(/1 porción.*7\.000/);
+    expect(($('#cart-body') as HTMLElement).hidden).toBe(true);
+
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(($('#cart-body') as HTMLElement).hidden).toBe(false);
+    expect(all('[data-testid="cart-line"]')).toHaveLength(1);
+  });
+
+  it('keeps the send error inside the pinned footer so it stays visible', async () => {
+    await create();
+    addProduct(0);
+    await settle();
+    ($('[data-testid="send-command"]') as HTMLElement).click();
+    await settle();
+    http.expectOne(URL).flush({ status: 409, detail: 'La cuenta ya no está abierta.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    await settle();
+    expect($('[data-testid="send-error"]')?.closest('[dialogActions]')).not.toBeNull();
+  });
+  it('opens with an order saved on the device and shows its lines (regression: NG0600 in the cart computed)', async () => {
+    localStorage.setItem(
+      'mongui.cart.5',
+      JSON.stringify({ lines: [{ lid: 1, productId: 2, name: 'Trucha', unitPrice: 36000, kind: 'DISH', quantity: 2, note: 'sin sal' }], key: 'k-1' }),
+    );
+    await create();
+    expect(all('[data-testid="cart-line"]')).toHaveLength(1);
+    expect(($('[data-testid="line-note"]') as HTMLInputElement).value).toBe('sin sal');
+    expect($('[data-testid="cart-summary"]')?.textContent).toMatch(/2 porciones.*72\.000/);
+    expect(($('[data-testid="send-command"]') as HTMLButtonElement).disabled).toBe(false);
+  });
 });

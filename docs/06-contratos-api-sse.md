@@ -102,6 +102,21 @@ Errores de mesa y cuenta (`ProblemDetail`):
 | `request-close` o `reopen` por quien no es el responsable | `403 NOT_RESPONSIBLE` |
 | Rol sin acceso (cocina en cualquier ruta de cuentas; cajero y administrador al abrir, pedir el cierre o reabrir) | `403` sin `code`; sin sesión, `401` |
 
+### 3.1 Supervisión de pedidos (ADMIN, Fase 7A, implementado)
+
+| Método y ruta | Rol | Descripción |
+|---|---|---|
+| `GET /orders?from=&to=&table=&status=` | ADMIN | Comandas enviadas en un rango de días, con sus platos y su estado. Solo lectura |
+
+Reglas reales: `from` y `to` son fechas `AAAA-MM-DD` inclusivas en el día de negocio (America/Bogota); sin ellas se toma el día de hoy. Máximo **31 días** y `from` no puede ser posterior a `to` (`400` en ambos casos). `table` es el número de mesa y `status` un estado de plato (`PENDING`, `IN_PREPARATION`, `READY`, `DELIVERED`, `CANCELLED`); una comanda coincide si alguno de sus platos tiene ese estado, y ambos filtros se aplican sobre todo el rango. La respuesta trae como máximo **300** comandas, de la más reciente a la más antigua: `truncated: true` avisa de que hubo más y hay que acotar el rango o los filtros. `403` a CASHIER, WAITER y KITCHEN (regla por URL en `SecurityConfig` y `@PreAuthorize`), `401` sin sesión.
+```json
+{ "orders": [ { "commandId": 9, "sequence": 2, "sentAt": "2026-12-02T18:05:00Z", "accountId": 5, "ticketNumber": 12,
+    "accountStatus": "OPEN", "tableNumber": 4, "waiterName": "Laura Gómez",
+    "items": [ { "id": 22, "product": "Papas fritas", "quantity": 1, "unitPrice": 7000, "note": "sin sal", "status": "READY" } ] } ],
+  "truncated": false }
+```
+La supervisión de cuentas del ADMIN reutiliza `GET /accounts` y `GET /accounts/{id}` de §3, sin acciones de mesero (`403` en `POST /accounts`, `request-close`, `reopen`, `commands` y `PATCH /items/{id}/status`).
+
 ## 4. Comandas y platos
 
 | Método y ruta | Rol | Descripción |
@@ -182,12 +197,13 @@ Tabla de transiciones válidas:
 | `POST /accounts/{id}/payment` | CASHIER | Registra pago y cierra cuenta. **`Idempotency-Key` obligatoria** |
 | `GET /payment-methods` | todos | Medios activos |
 | `POST /payment-methods`, `PATCH /payment-methods/{code}` | ADMIN | Configuración |
-| `POST /cash-sessions` | CASHIER | Abre caja `{ "openingAmount": 100000 }` (0 o más) |
-| `GET /cash-sessions/current` | CASHIER, ADMIN | Caja abierta con esperado en efectivo; sin caja abierta, `404 CASH_NOT_OPEN` |
-| `POST /cash-sessions/current/movements` | CASHIER | `{ "type":"OUT","amount":20000,"reason":"Compra de hielo" }` |
-| `PUT /cash-sessions/current/count` | CASHIER | Arqueo por denominaciones `{ "counts":[{"denomination":50000,"quantity":2}], "observations":"" }` |
-| `POST /cash-sessions/current/close` | CASHIER | Cierra la caja con el último arqueo vigente |
-| `GET /cash-sessions?from=&to=` | CASHIER, ADMIN | Historial (no implementado) |
+| `POST /cash-sessions` | ADMIN | Abre caja `{ "openingAmount": 100000 }` (0 o más) |
+| `GET /cash-sessions/current` | ADMIN | Caja abierta con esperado en efectivo; sin caja abierta, `404 CASH_NOT_OPEN` |
+| `POST /cash-sessions/current/movements` | ADMIN | `{ "type":"OUT","amount":20000,"reason":"Compra de hielo" }`. **`Idempotency-Key` obligatoria** (como el cobro): misma clave y mismo cuerpo repite el resultado original con `200` y `Idempotency-Replayed: true` sin registrar otro movimiento; misma clave con otro cuerpo, `422`; claves distintas con el mismo contenido son dos movimientos. Un movimiento rechazado no consume la clave. Sin la cabecera, `400` |
+| `PUT /cash-sessions/current/count` | ADMIN | Arqueo por denominaciones `{ "counts":[{"denomination":50000,"quantity":2}], "observations":"" }` |
+| `POST /cash-sessions/current/close` | ADMIN | Cierra la caja con el último arqueo vigente |
+| `GET /cash-sessions?from=&to=&page=&size=` | ADMIN | Historial de turnos cerrados (Fase 7C) |
+| `GET /cash-sessions/{id}` | ADMIN | Un turno con sus movimientos y conteo por denominación |
 | `GET /reports/sales?month=AAAA-MM` o `?from=&to=` | ADMIN | Informe de ventas (E9-1); sin parámetros, el mes en curso |
 
 **E7 mínimo (E7-1 a E7-4), implementado** (`odd/tasks/e7-pagos-y-cierre-minimo.md`, L4 y L5; validado solo con pruebas unitarias y API simulada, **no** contra una base de datos real). Difiere del borrador original en lo siguiente: JSON en camelCase y ids numéricos (como el resto de la API implementada); sin `confirm_undelivered` ni `receipt` (E7-5 y E7-6, fuera); con `403 CASH_CLOSED` si no hay caja abierta (desde la caja, E8 mínimo); `GET /payment-methods` de solo lectura, para CASHIER y ADMIN, sin `POST`/`PATCH` (E7-7, fuera); no se emiten `account.payment-requested` ni `account.closed`.
@@ -195,19 +211,29 @@ Tabla de transiciones válidas:
 `POST /api/v1/accounts/{id}/payment` — solo CASHIER, `Idempotency-Key` obligatoria; solo desde `PAYMENT_REQUESTED`
 ```json
 { "expectedVersion": 4,
-  "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000 } ] }
+  "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000, "reference": "NQ123456" } ] }
 ```
+`reference` es opcional en el cuerpo y propia de cada línea: **obligatoria** en `NEQUI`, `DAVIPLATA` y `TRANSFER`, **opcional** en `CARD` y **no admitida** en el efectivo. Se recorta, máximo 60 caracteres y sin caracteres de control. Se guarda en `payment_line.reference` (nullable; los pagos anteriores quedan sin referencia).
 → `201` (réplica con la misma clave y cuerpo: `200` con `Idempotency-Replayed: true`)
 ```json
 { "paymentId": 55, "account": { "id": 1041, "status": "CLOSED" }, "table": { "id": 4, "status": "FREE" },
-  "total": 45000, "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000 } ],
+  "total": 45000, "lines": [ { "method": "CASH", "amount": 20000 }, { "method": "NEQUI", "amount": 25000, "reference": "NQ123456" } ],
   "paidAt": "2026-12-06T15:00:00Z" }
 ```
-Orden de validación, con la cuenta bloqueada: estado, `version`, platos sin entregar, líneas y suma. Errores: `404` cuenta inexistente; `409 ACCOUNT_NOT_OPEN` (ya cerrada); `409 CLOSE_NOT_REQUESTED` (cuenta `OPEN`: el mesero aún no solicitó el cierre); `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar); `409 UNDELIVERED_ITEMS` (algún plato `PENDING`, `IN_PREPARATION` o `READY`; sin confirmación posible); `400` (monto menor que 1 o medio repetido); `422 PAYMENT_METHOD_INVALID` (medio inexistente o inactivo); `409 PAYMENT_MISMATCH` (Σ ≠ total; con total 0 la cuenta se cierra con `lines` vacío); `403` (otro rol).
+`reference` se omite en las líneas que no la tienen.
+Orden de validación, con la cuenta bloqueada: estado, `version`, platos sin entregar, líneas y suma. Errores: `404` cuenta inexistente; `409 ACCOUNT_NOT_OPEN` (ya cerrada); `409 CLOSE_NOT_REQUESTED` (cuenta `OPEN`: el mesero aún no solicitó el cierre); `409 STALE_ACCOUNT` (la `version` cambió: hay que recargar); `409 UNDELIVERED_ITEMS` (algún plato `PENDING`, `IN_PREPARATION` o `READY`; sin confirmación posible); `400` (monto menor que 1, medio repetido, o referencia de más de 60 caracteres o con caracteres de control); `422 PAYMENT_METHOD_INVALID` (medio inexistente o inactivo); `422 PAYMENT_REFERENCE_REQUIRED` (Nequi, Daviplata o transferencia sin referencia); `422 PAYMENT_REFERENCE_NOT_ALLOWED` (efectivo con referencia); un rechazo no guarda ninguna línea; `409 PAYMENT_MISMATCH` (Σ ≠ total; con total 0 la cuenta se cierra con `lines` vacío); `403` (otro rol).
+
+`GET /api/v1/accounts/{id}/payment` — solo CASHIER (`403` al resto, ADMIN incluido): comprobante del pago registrado, armado solo con lo guardado. `200`
+```json
+{ "paymentId": 55, "ticketNumber": 1042, "tableNumber": 6, "total": 45000, "paidAt": "2026-12-06T15:00:00Z",
+  "lines": [ { "method": "CASH", "methodName": "Efectivo", "amount": 20000 },
+             { "method": "NEQUI", "methodName": "Nequi", "amount": 25000, "reference": "NQ123456" } ] }
+```
+`404` si la cuenta no existe o aún no tiene pago. No incluye datos del establecimiento ni fiscales: el sistema no los guarda. El frontend lo imprime en formato térmico de 80 mm (`@page receipt`) y se lee igual en el teléfono.
 
 **Informe de ventas** (`GET /reports/sales`, portado del informe mensual de La Cava; consultas SQL agregadas sin validar contra PostgreSQL real): `{ period{month,from,to}, accounts, collected, averageTicket, paymentMethods[{code,name,payments,total}], topProducts[{productId,name,units,value}] (10), kitchen{dishes,averageMinutes,maxMinutes} }`. Las cifras salen de los pagos cobrados en el periodo (día de negocio America/Bogota); los productos excluyen platos cancelados; el tiempo de cocina va del envío de la comanda a `ready_at`. Un rango admite máximo 366 días (`400` si lo supera, si falta una fecha, si están invertidas o si `month` no es AAAA-MM). Fuera de alcance: detalle de cuentas, CSV/Excel, resumen de Inicio y comanda imprimible (E9-2).
 
-**Caja y arqueo** (portado de La Cava; validado solo con pruebas unitarias y API simulada, no contra PostgreSQL real). JSON camelCase, pesos enteros. `POST /accounts/{id}/payment` exige caja abierta: sin ella responde `403 CASH_CLOSED`, y el pago queda asociado al turno (`payment.cash_session_id`). Efectivo esperado = base + pagos en efectivo del turno + ingresos − egresos. Denominaciones: 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50. Errores: `409 CASH_ALREADY_OPEN`; `409 CASH_NOT_OPEN` (movimiento, conteo o cierre sin caja); `422 OUT_ABOVE_EXPECTED`; `400` (concepto vacío o de más de 120, monto < 1, denominación inválida o repetida, cantidad negativa, observaciones de más de 500); `409 COUNT_REQUIRED` (cerrar sin arqueo); `409 COUNT_STALE` (el esperado cambió tras el conteo: guardarlo de nuevo). La diferencia (`difference` = contado − esperado; `result` = `EXACT`, `SHORTAGE` o `SURPLUS`) no bloquea el cierre. Fuera de alcance: conciliación por medio de pago, historial, confirmación de cuentas abiertas al cerrar y pantalla de ADMIN.
+**Caja y arqueo** (portado de La Cava; validado solo con pruebas unitarias y API simulada, no contra PostgreSQL real). JSON camelCase, pesos enteros. `POST /accounts/{id}/payment` exige caja abierta: sin ella responde `403 CASH_CLOSED`, y el pago queda asociado al turno (`payment.cash_session_id`). Efectivo esperado = base + pagos en efectivo del turno + ingresos − egresos. Denominaciones: 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50. Errores: `409 CASH_ALREADY_OPEN`; `409 CASH_NOT_OPEN` (movimiento, conteo o cierre sin caja); `422 OUT_ABOVE_EXPECTED`; `400` (concepto vacío o de más de 120, monto < 1, denominación inválida o repetida, cantidad negativa, observaciones de más de 500); `409 COUNT_REQUIRED` (cerrar sin arqueo); `409 COUNT_STALE` (el esperado cambió tras el conteo: guardarlo de nuevo). La diferencia (`difference` = contado − esperado; `result` = `EXACT`, `SHORTAGE` o `SURPLUS`) no bloquea el cierre. **Fase 7B:** la caja es del ADMIN, que abre, registra movimientos, guarda el arqueo, cierra y consulta la caja abierta (pantallas `/caja` y `/arqueo`). CASHIER recibe `403` en todos los endpoints de caja, antes de validar el cuerpo (regla por URL en `SecurityConfig` más `@PreAuthorize`); solo cobra, y su cobro exige una caja abierta por el ADMIN (`403 CASH_CLOSED` si no hay). El ADMIN no cobra. **Fase 7C, historial:** `GET /cash-sessions?from=&to=&page=&size=` lista los turnos **cerrados** cuyo día de apertura (America/Bogota) cae en `[from, to]` (fechas `AAAA-MM-DD`, inclusivas; por defecto los últimos 30 días hasta hoy), del más reciente al más antiguo. Máximo 366 días y `size` de 1 a 50 (20 por defecto); `400` si el rango está invertido o lo supera, o si `page`/`size` están fuera de límite. Respuesta: `{ sessions[{id,openedAt,openedBy,closedAt,closedBy,openingAmount,cashSales,cashIn,cashOut,expectedCash,countedCash,difference,result,observations}], page, size, totalElements, totalPages }`. Esperado, contado y diferencia son los guardados al cerrar; ventas, ingresos y egresos se suman de los pagos y movimientos del turno con una consulta por lote (sin N+1); no se reconstruye nada que no esté guardado. El detalle `GET /cash-sessions/{id}` devuelve la forma de `/current` (movimientos y conteo) y `404` si no existe. Solo ADMIN (`403` al resto, antes de validar parámetros). Validado solo con pruebas unitarias y API simulada, no contra PostgreSQL real. Fuera de alcance: conciliación por medio de pago y confirmación de cuentas abiertas al cerrar. **Referencia de transacción por línea:** implementada (ver el cobro arriba y `docs/14` §5, decisión 5); migración `V13__payment_line_reference.sql` aún sin aplicar contra PostgreSQL real.
 
 `GET /api/v1/payment-methods` → `200`: `[{ "code": "CASH", "name": "Efectivo", "isCash": true }]`, solo medios activos, en orden de presentación.
 

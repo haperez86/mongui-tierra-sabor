@@ -105,7 +105,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (a of rows(); track a.id) {
+          @for (a of paging.slice(); track a.id) {
             <tr data-testid="inventory-row">
               <td class="cell-name break-anywhere">
                 <b data-testid="inventory-name">{{ a.name }}</b>
@@ -152,6 +152,7 @@
           }
         </tbody>
       </table>
+      <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
     </div>
   }
 </section>

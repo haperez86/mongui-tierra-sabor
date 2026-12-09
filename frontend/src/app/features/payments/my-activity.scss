@@ -1,0 +1,198 @@
+.activity {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+}
+
+.head h2 {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+
+  .form-error {
+    flex-basis: 100%;
+  }
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.kpi {
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  background: var(--card, #fffdf8);
+
+  &.main {
+    grid-column: 1 / -1;
+    order: -1;
+    border-color: var(--accent, #b8432b);
+  }
+
+  dt {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: 800;
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+  }
+
+  &.main dd {
+    font-size: 1.5rem;
+  }
+}
+
+.methods {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+
+  li {
+    display: inline-flex;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.05);
+    font-size: 0.9rem;
+  }
+}
+
+.payments {
+  width: 100%;
+  border-collapse: collapse;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 8px 10px;
+  }
+
+  td {
+    padding: 10px;
+    border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+    vertical-align: top;
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .line {
+    display: block;
+
+    small {
+      display: block;
+    }
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Mobile: each payment is a compact card; the cells carry their label.
+@media (max-width: 767px) {
+  .payments {
+    thead {
+      display: none;
+    }
+
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    tr {
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+      border-radius: 12px;
+      background: var(--card, #fffdf8);
+    }
+
+    td {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 0;
+      border: 0;
+      text-align: right;
+
+      &[data-label]::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 12px;
+        text-align: left;
+        flex: none;
+      }
+
+      &.lines {
+        flex-direction: column;
+        align-items: flex-end;
+      }
+    }
+
+    .act {
+      justify-content: stretch;
+
+      .btn {
+        width: 100%;
+        min-height: var(--tap-min);
+      }
+    }
+  }
+}
+
+.receipt-view {
+  margin-top: 14px;
+
+  h3 {
+    margin: 0;
+  }
+
+  ul {
+    list-style: none;
+    margin: 10px 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+
+  small {
+    display: block;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

@@ -1,0 +1,13 @@
+<app-dialog title="Cancelar plato" [busy]="busy()" (closed)="closed.emit()">
+  <p data-testid="cancel-item-summary">
+    ¿Cancelar <b>{{ target().product }} ×{{ target().quantity }}</b> de la Mesa {{ target().tableNumber }}?
+  </p>
+  <p class="muted">El plato quedará como cancelado y no se cobrará.</p>
+  @if (error()) {
+    <p class="form-error" role="alert" data-testid="cancel-item-error">{{ error() }}</p>
+  }
+  <div dialogActions>
+    <button type="button" class="btn" data-testid="dismiss-cancel-item" [disabled]="busy()" (click)="closed.emit()">Volver</button>
+    <button type="button" class="btn primary" data-testid="confirm-cancel-item" [disabled]="busy()" (click)="confirm()">Sí, cancelar plato</button>
+  </div>
+</app-dialog>

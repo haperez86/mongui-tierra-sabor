@@ -25,7 +25,25 @@
     </section>
 
     <section class="cart" aria-labelledby="cart-title">
-      <h3 id="cart-title" class="part-title">Pedido</h3>
+      <h3 id="cart-title" class="part-title cart-title">
+        @if (wide()) {
+          Pedido
+        } @else {
+          <button
+            type="button"
+            class="cart-toggle"
+            data-testid="cart-toggle"
+            aria-controls="cart-body"
+            [attr.aria-expanded]="cartOpen()"
+            (click)="cartOpen.set(!cartOpen())"
+          >
+            <span>Pedido</span>
+            <span class="cart-summary" data-testid="cart-summary">{{ cart().count() }} {{ cart().count() === 1 ? 'porción' : 'porciones' }} · {{ money(cart().total()) }}</span>
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+        }
+      </h3>
+      <div id="cart-body" class="cart-body" [hidden]="!cartVisible()">
       @if (cart().isEmpty()) {
         <p class="muted" data-testid="cart-empty">Toca un plato de la carta para agregarlo.</p>
       } @else {
@@ -61,17 +79,17 @@
           }
         </ul>
       }
+      </div>
     </section>
+  </div>
 
+  <div dialogActions class="actions">
     @if (!online()) {
       <p class="form-error" role="alert" data-testid="offline-notice">{{ offlineMessage }}</p>
     }
     @if (error()) {
       <p class="form-error" role="alert" data-testid="send-error">{{ error() }}</p>
     }
-  </div>
-
-  <div dialogActions class="actions">
     <div class="total">
       <span class="muted">{{ cart().count() }} {{ cart().count() === 1 ? 'porción' : 'porciones' }}</span>
       <b data-testid="cart-total">{{ money(cart().total()) }}</b>

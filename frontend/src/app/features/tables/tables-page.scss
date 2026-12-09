@@ -28,3 +28,50 @@
     grid-auto-flow: column;
   }
 }
+
+// Waiter: the salon as a grid of big tap targets (two per row on a phone).
+.grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 100px;
+  padding: 12px 14px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--ok);
+  border-radius: var(--radius-card, 12px);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--primary, currentColor);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--primary, currentColor);
+    outline-offset: 2px;
+  }
+
+  // Occupied: a stronger edge as well as the "Ocupada" label, so state never relies on color alone.
+  &.busy {
+    border-left-color: var(--busy);
+  }
+}
+
+.tile-number {
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+}

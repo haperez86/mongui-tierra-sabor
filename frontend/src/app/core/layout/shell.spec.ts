@@ -23,7 +23,8 @@ describe('Shell', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'inicio', component: Page },
+          { path: 'dashboard', component: Page },
+          { path: 'mesas', component: Page },
           { path: 'usuarios', component: Page },
           { path: 'login', component: Page },
         ]),
@@ -55,28 +56,94 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Inicio', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Informes', 'Usuarios']],
-    ['CASHIER', ['Inicio', 'Menú', 'Mesas', 'Cobros', 'Caja']],
-    ['WAITER', ['Inicio', 'Menú', 'Mesas', 'Cuentas', 'Listos']],
-    ['KITCHEN', ['Inicio', 'Menú', 'Cocina']],
+    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
+    ['CASHIER', ['Cobros', 'Mesas']],
+    ['WAITER', ['Mesas', 'Cuentas', 'Listos']],
+    ['KITCHEN', ['Cocina']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {
     await create(role);
     expect(navLabels()).toEqual(labels);
-    // The sidebar/drawer list and the bottom bar are fed by the same items: no destination is lost at any size.
-    expect(bottomLabels()).toEqual(labels);
-    expect(bottomHrefs()).toEqual(
-      Array.from(root.querySelectorAll('[data-testid="nav-link"]')).map((a) => a.getAttribute('href')),
-    );
+    // The phone bar plus the "Más" panel hold exactly the same destinations: no module is lost at any size.
+    const more = Array.from(root.querySelectorAll('[data-testid="bottom-more"]')).length;
+    if (!more) {
+      expect(bottomLabels()).toEqual(labels);
+    } else {
+      $('[data-testid="bottom-more"]')?.click();
+      fixture.detectChanges();
+      const inMore = Array.from(root.querySelectorAll('[data-testid="more-link"]')).map((a) => a.textContent?.replace(/\s+/g, ' ').trim());
+      expect([...bottomLabels(), ...inMore]).toEqual(labels);
+    }
+  });
+
+  describe('phone bar and "Más" panel (administrator)', () => {
+    it('shows four sections plus "Más", all with a 48 px minimum height', async () => {
+      await create('ADMIN');
+      expect(bottomLabels()).toEqual(['Dashboard', 'Cuentas', 'Pedidos', 'Caja']);
+      expect($('[data-testid="bottom-more"]')?.textContent?.trim()).toBe('Más');
+      expect($('[data-testid="more-sheet"]')).toBeNull();
+    });
+
+    it('opens a panel with the other twelve modules, closes with the X, Escape or the backdrop, and restores the focus', async () => {
+      await create('ADMIN');
+      const more = $('[data-testid="bottom-more"]') as HTMLButtonElement;
+      more.click();
+      fixture.detectChanges();
+      expect(more.getAttribute('aria-expanded')).toBe('true');
+      expect(Array.from(root.querySelectorAll('[data-testid="more-link"]')).map((a) => a.textContent?.trim())).toEqual([
+        'Arqueo de caja', 'Historial de caja', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración',
+      ]);
+      $('[data-testid="more-close"]')?.click();
+      fixture.detectChanges();
+      expect($('[data-testid="more-sheet"]')).toBeNull();
+      more.click();
+      fixture.detectChanges();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect($('[data-testid="more-sheet"]')).toBeNull();
+      more.click();
+      fixture.detectChanges();
+      $('[data-testid="more-backdrop"]')?.click();
+      fixture.detectChanges();
+      expect($('[data-testid="more-sheet"]')).toBeNull();
+    });
+
+    it('"Más" is the active tab when the page is one of its modules, and is not when it is a bar section', async () => {
+      await create('ADMIN');
+      await TestBed.inject(Router).navigateByUrl('/usuarios');
+      await settle();
+      fixture.detectChanges();
+      expect($('[data-testid="bottom-more"]')?.classList.contains('active')).toBe(true);
+      expect(Array.from(root.querySelectorAll('[data-testid="bottom-nav-link"].active'))).toHaveLength(0);
+      await TestBed.inject(Router).navigateByUrl('/dashboard');
+      await settle();
+      fixture.detectChanges();
+      expect($('[data-testid="bottom-more"]')?.classList.contains('active')).toBe(false);
+    });
+
+    it('navigating from the panel closes it', async () => {
+      await create('ADMIN');
+      $('[data-testid="bottom-more"]')?.click();
+      fixture.detectChanges();
+      ($('[data-testid="more-link"][href="/usuarios"]') as HTMLElement).click();
+      await settle();
+      fixture.detectChanges();
+      expect($('[data-testid="more-sheet"]')).toBeNull();
+    });
+
+    it('roles whose menu fits in the bar have no "Más"', async () => {
+      await create('WAITER');
+      expect($('[data-testid="bottom-more"]')).toBeNull();
+    });
   });
 
   it('the bottom bar marks the open section as the current page and nothing else', async () => {
     await create('WAITER');
-    await TestBed.inject(Router).navigateByUrl('/inicio');
+    await TestBed.inject(Router).navigateByUrl('/mesas');
     await settle();
     fixture.detectChanges();
     const links = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="bottom-nav-link"]'));
     const current = links.filter((a) => a.classList.contains('active'));
-    expect(current.map((a) => a.textContent?.trim())).toEqual(['Inicio']);
+    expect(current.map((a) => a.textContent?.trim())).toEqual(['Mesas']);
     expect(current[0].getAttribute('aria-current')).toBe('page');
     expect(links.filter((a) => a.hasAttribute('aria-current'))).toHaveLength(1);
     expect(root.querySelector('[data-testid="bottom-nav"]')?.getAttribute('aria-label')).toBe('Navegación principal');
@@ -125,7 +192,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toEqual(['Inicio', 'Menú', 'Mesas', 'Cocina', 'Inventario', 'Informes', 'Usuarios']); // names stay in the DOM
+      expect(navLabels()).toHaveLength(16); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

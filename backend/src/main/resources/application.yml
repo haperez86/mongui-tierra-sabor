@@ -23,6 +23,11 @@ spring:
     web:
       pageable:
         max-page-size: 100
+  servlet:
+    multipart:
+      # Solo el logo del restaurante se sube (máximo 1 MB); el servicio vuelve a comprobarlo.
+      max-file-size: 1MB
+      max-request-size: 2MB
   mvc:
     problemdetails:
       enabled: true

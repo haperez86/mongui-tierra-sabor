@@ -6,27 +6,19 @@ import {
   expectTouchTargets,
   isDesktop,
   mockApi,
+  reachableDestinations,
   signInAs,
   snap,
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/inicio', '/menu', '/mesas', '/cocina', '/inventario', '/informes', '/usuarios'];
-const NAV_WAITER = ['/inicio', '/menu', '/mesas', '/cuentas', '/listos'];
+const NAV_ADMIN = ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion'];
+const NAV_WAITER = ['/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
   await mockApi(page, 'ADMIN');
   await signInAs(page, 'ADMIN');
   await page.goto(path);
-}
-
-/** Reads the destinations reachable from the shell navigation at the current viewport. */
-async function reachableDestinations(page: import('@playwright/test').Page): Promise<string[]> {
-  // Below 1024px the sections are in the bottom bar (the drawer is the secondary menu); from 1024px, in the sidebar.
-  const links = page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link');
-  await expect(links.first()).toBeVisible();
-  const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-  return hrefs as string[];
 }
 
 test.describe('login', () => {
@@ -40,27 +32,27 @@ test.describe('login', () => {
     await snap(page, testInfo, 'login');
   });
 
-  test('signing in lands on /inicio', async ({ page }) => {
+  test('signing in as the administrator lands on /dashboard', async ({ page }) => {
     await mockApi(page);
     await page.goto('/login');
     await page.getByLabel('Usuario').fill('admin');
     await page.getByLabel('Contraseña').fill('clave-de-prueba');
     await page.getByRole('button', { name: 'Ingresar' }).click();
-    await expect(page).toHaveURL(/\/inicio$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
 
-test.describe('shell and /inicio', () => {
+test.describe('shell and /dashboard', () => {
   test('no horizontal overflow, targets >= 44px, screenshot', async ({ page }, testInfo) => {
-    await openAdmin(page, '/inicio');
-    await expect(page.getByTestId('home-title')).toHaveText('Panel de administración');
-    await expectNoHorizontalOverflow(page, 'inicio');
-    await expectTouchTargets(page, 'inicio');
-    await snap(page, testInfo, 'inicio');
+    await openAdmin(page, '/dashboard');
+    await expect(page.getByTestId('home-title')).toHaveText('Dashboard');
+    await expectNoHorizontalOverflow(page, 'dashboard');
+    await expectTouchTargets(page, 'dashboard');
+    await snap(page, testInfo, 'dashboard');
   });
 
   test('desktop shows the sidebar and its collapse button; below 1024 px there is no hamburger and the avatar opens the user panel', async ({ page }) => {
-    await openAdmin(page, '/inicio');
+    await openAdmin(page, '/dashboard');
     const sidebar = page.getByTestId('sidebar');
     const avatar = page.getByTestId('user-menu-button');
     // The hamburger no longer exists at any size: the sections are in the sidebar (desktop) or the bottom bar (below 1024 px).
@@ -79,7 +71,7 @@ test.describe('shell and /inicio', () => {
 
   test('drawer (secondary menu): opens with the profile and sign out, locks the page scroll, closes with Escape (focus returns) and with the backdrop', async ({ page }, testInfo) => {
     test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
-    await openAdmin(page, '/inicio');
+    await openAdmin(page, '/dashboard');
     const avatar = page.getByTestId('user-menu-button');
     const sidebar = page.getByTestId('sidebar');
 
@@ -123,7 +115,7 @@ test.describe('shell and /inicio', () => {
 
   test('the user panel has its own 44px close button, and the avatar keeps a 44px target', async ({ page }) => {
     test.skip(isDesktop(page), 'the drawer only exists below 1024 px');
-    await openAdmin(page, '/inicio');
+    await openAdmin(page, '/dashboard');
     const avatar = page.getByTestId('user-menu-button');
     await expect(avatar).toHaveAccessibleName('Abrir menú de usuario');
     const avatarBox = (await avatar.boundingBox())!;
@@ -146,22 +138,26 @@ test.describe('shell and /inicio', () => {
     await expect(avatar).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('bottom bar: fixed and visible on phones and tablets, with every section of the role, and navigates', async ({ page }) => {
+  test('bottom bar: fixed and visible on phones and tablets, four sections plus "Más" holding the rest, and navigates', async ({ page }) => {
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
-    await openAdmin(page, '/inicio');
+    await openAdmin(page, '/dashboard');
     const bar = page.getByTestId('bottom-nav');
     await expect(bar).toBeVisible();
-    await expect(page.getByTestId('bottom-nav-link')).toHaveCount(NAV_ADMIN.length);
+    await expect(page.getByTestId('bottom-nav-link')).toHaveCount(4);
+    await expect(page.getByTestId('bottom-more')).toBeVisible();
     expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
-    await page.getByTestId('bottom-nav-link').filter({ hasText: 'Usuarios' }).click();
+    await page.getByTestId('bottom-more').click();
+    await page.getByTestId('more-link').filter({ hasText: 'Usuarios' }).click();
     await expect(page).toHaveURL(/\/usuarios$/);
+    await expect(page.getByTestId('more-sheet')).toBeHidden();
     await expect(bar).toBeVisible();
   });
 
   test('bottom bar on /inventario: stays at the bottom of the viewport at the top and at the end of the scroll, and never covers the content', async ({ page }) => {
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
     await openAdmin(page, '/inventario');
-    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Inventario' })).toHaveClass(/active/);
+    await expect(page.getByTestId('bottom-more')).toHaveClass(/active/); // Inventario lives inside "Más"
+    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Inventario' })).toHaveCount(0);
     const bar = page.getByTestId('bottom-nav');
     const viewportHeight = page.viewportSize()!.height;
     const atBottom = async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height);
@@ -190,16 +186,16 @@ test.describe('shell and /inicio', () => {
   });
 
   test('bottom bar: the open section is highlighted, choosing it again keeps working, and the avatar opens the user panel with the profile and sign out', async ({ page }) => {
-    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
-    await openAdmin(page, '/mesas');
-    const current = page.getByTestId('bottom-nav-link').filter({ hasText: 'Mesas' });
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px'); test.slow(); // walks every administrator module
+    await openAdmin(page, '/cuentas');
+    const current = page.getByTestId('bottom-nav-link').filter({ hasText: 'Cuentas' });
     await expect(current).toHaveClass(/active/);
     await expect(current).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' })).not.toHaveClass(/active/);
+    await expect(page.getByTestId('bottom-nav-link').filter({ hasText: 'Pedidos' })).not.toHaveClass(/active/);
     await current.click();
-    await expect(page).toHaveURL(/\/mesas$/);
-    await page.getByTestId('bottom-nav-link').filter({ hasText: 'Menú' }).click();
-    await expect(page).toHaveURL(/\/menu$/);
+    await expect(page).toHaveURL(/\/cuentas$/);
+    await page.getByTestId('bottom-nav-link').filter({ hasText: 'Pedidos' }).click();
+    await expect(page).toHaveURL(/\/pedidos$/);
     // The drawer is the secondary menu: profile and sign out, and it closes after use.
     await page.getByTestId('user-menu-button').click();
     await expect(page.getByTestId('sidebar')).toBeVisible();
@@ -209,16 +205,15 @@ test.describe('shell and /inicio', () => {
   });
 
   test('the same destinations are reachable at every size (ADMIN)', async ({ page }) => {
-    await openAdmin(page, '/inicio');
+    await openAdmin(page, '/dashboard');
     expect(await reachableDestinations(page)).toEqual(NAV_ADMIN);
   });
 
   test('the same destination set is reachable at every size (WAITER sees no admin entries)', async ({ page }) => {
     await mockApi(page, 'WAITER');
     await signInAs(page, 'WAITER');
-    await page.goto('/inicio');
+    await page.goto('/mesas');
     expect(await reachableDestinations(page)).toEqual(NAV_WAITER);
-    await expect(page.getByTestId('home-title')).toHaveText('Mesas y pedidos');
   });
 });
 
@@ -326,5 +321,68 @@ test.describe('/usuarios (ADMIN)', () => {
     await snap(page, testInfo, 'password-dialog', false);
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dialog).toBeHidden();
+  });
+});
+
+test.describe('bottom bar of the administrator (four sections plus "Más")', () => {
+  test('the open section is highlighted: its own tab, or "Más" when it lives inside the panel (and then inside it too)', async ({ page }) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
+    await mockApi(page, 'ADMIN');
+    await signInAs(page, 'ADMIN');
+    const inBar = ['/dashboard', '/cuentas', '/pedidos', '/caja'];
+    for (const path of NAV_ADMIN) {
+      await page.goto(path);
+      if (inBar.includes(path)) {
+        await expect(page.locator('[data-testid="bottom-nav"] a.active')).toHaveCount(1);
+        await expect(page.getByTestId('bottom-more')).not.toHaveClass(/active/);
+      } else {
+        await expect(page.locator('[data-testid="bottom-nav"] a.active')).toHaveCount(0);
+        await expect(page.getByTestId('bottom-more')).toHaveClass(/active/);
+        await page.getByTestId('bottom-more').click();
+        await expect(page.locator(`[data-testid="more-link"][href="${path}"]`)).toHaveClass(/active/);
+        await page.getByTestId('more-close').click();
+      }
+    }
+  });
+
+  test('"Más" opens a panel with the other twelve modules, targets of at least 44 px, no overflow, and closes by X, Escape and backdrop', async ({ page }, testInfo) => {
+    test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
+    await openAdmin(page, '/dashboard');
+    const more = page.getByTestId('bottom-more');
+    await more.click();
+    const sheet = page.getByTestId('more-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId('more-link')).toHaveCount(12);
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    for (const link of await page.getByTestId('more-link').all()) {
+      const box = (await link.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+    await expectNoHorizontalOverflow(page, 'more panel');
+    await snap(page, testInfo, 'more-panel');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await more.click();
+    await page.getByTestId('more-close').click();
+    await expect(sheet).toBeHidden();
+    await more.click();
+    await page.getByTestId('more-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(sheet).toBeHidden();
+  });
+
+  test('every icon in the menu is different from the others', async ({ page }) => {
+    await openAdmin(page, '/dashboard');
+    const icons = await page.getByTestId(isDesktop(page) ? 'nav-link' : 'bottom-nav-link').evaluateAll((els) => els.map((el) => el.querySelector('svg')?.innerHTML ?? ''));
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(icons.every((svg) => svg.length > 0)).toBe(true);
+  });
+
+  test('roles that do not receive ready-dish alerts never see the sound controls', async ({ page }) => {
+    await mockApi(page, 'ADMIN');
+    await signInAs(page, 'ADMIN');
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('home-title')).toBeVisible();
+    await expect(page.getByTestId('sound-note')).toHaveCount(0);
   });
 });

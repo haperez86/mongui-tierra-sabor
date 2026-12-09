@@ -1,23 +1,185 @@
-.filters,
+@use 'styles/breakpoints' as bp;
+
 .card {
   margin-bottom: 16px;
 }
 
-.filters {
+// Filters: fields side by side from tablet (Mes, Desde, Hasta and the button), stacked on a phone.
+.filter-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0 12px;
+  align-items: end;
 
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  .field {
+    margin-bottom: 12px;
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(3, minmax(0, 200px)) auto;
+
+    .field {
+      margin-bottom: 0;
+    }
   }
 }
 
-.figures {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.period {
+  margin: 0 0 8px;
+}
+
+// Three compact indicators; the collected total is the highlighted one.
+.tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+
+  .tile {
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card, 12px);
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .tile.main {
+    grid-column: 1 / -1;
+    order: -1; // the total leads on every size; the other two share the next row
+    border-color: var(--terra);
+  }
+
+  dt {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--label);
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-family: var(--font-title);
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .main dd {
+    font-size: 1.7rem;
+    color: var(--terra);
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    .tile.main {
+      grid-column: auto;
+      order: -1;
+    }
+  }
+}
+
+.columns {
+  display: grid;
+  gap: 0 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+
+  @include bp.up(bp.$bp-desktop) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// Payment methods: proportional bars (relative to the method that collected the most).
+.methods {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.method-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+
+  strong {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  height: 10px;
+  margin: 4px 0 2px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+
+  .fill {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    background: var(--terra);
+    border-radius: 999px;
+  }
+}
+
+.count {
+  font-size: 12px;
+}
+
+.unused {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    font-size: 12px;
+    color: var(--label);
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.kitchen {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 0;
 
@@ -30,54 +192,37 @@
     margin: 2px 0 0;
     font-weight: 800;
     font-size: 17px;
-    overflow-wrap: anywhere;
-  }
-
-  .total {
-    grid-column: 1 / -1;
-
-    dd {
-      font-size: 22px;
-    }
   }
 }
 
-.rows {
+.downloads {
   list-style: none;
-  margin: 0;
+  margin: 12px 0 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
 
   li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 12px;
-    align-items: baseline;
+    gap: 2px;
+    align-content: start;
   }
 
-  .name {
-    font-weight: 700;
-    overflow-wrap: anywhere;
-  }
-
-  strong {
-    grid-row: 1;
-    grid-column: 2;
+  .btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .muted {
-    grid-column: 1;
+    font-size: 12px;
   }
-}
 
-@media (min-width: 768px) {
-  .filters {
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include bp.up(bp.$bp-desktop) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-
-    .form-error,
-    .actions {
-      grid-column: 1 / -1;
-    }
   }
 }

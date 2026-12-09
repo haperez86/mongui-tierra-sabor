@@ -3,15 +3,20 @@ package co.mongui.gestion.shared.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,16 +33,19 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import co.mongui.gestion.accounts.application.AccountService;
+import co.mongui.gestion.accounts.application.OrderQueryService;
 import co.mongui.gestion.accounts.application.CommandService;
 import co.mongui.gestion.accounts.application.ItemCancellationService;
 import co.mongui.gestion.accounts.application.ItemStatusService;
@@ -56,6 +64,7 @@ import co.mongui.gestion.inventory.application.RecipeService;
 import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.menu.application.CategoryService;
 import co.mongui.gestion.menu.application.ProductService;
+import co.mongui.gestion.cash.application.CashHistoryService;
 import co.mongui.gestion.cash.application.CashService;
 import co.mongui.gestion.payments.application.PaymentService;
 import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
@@ -150,7 +159,13 @@ class UsersApiSecuritySliceTest {
     // Cobros, caja e informes: los controladores nuevos necesitan sus servicios y repositorios (se prueban aquí solo
     // la autorización por rol y que el servicio no se invoque sin permiso).
     @MockitoBean
+    private OrderQueryService orderQueryService;
+
+    @MockitoBean
     private PaymentService paymentService;
+
+    @MockitoBean
+    private co.mongui.gestion.payments.application.PaymentReceiptService paymentReceiptService;
 
     @MockitoBean
     private PaymentMethodRepository paymentMethodRepository;
@@ -159,10 +174,28 @@ class UsersApiSecuritySliceTest {
     private CashService cashService;
 
     @MockitoBean
+    private CashHistoryService cashHistoryService;
+
+    @MockitoBean
     private AppUserRepository appUserRepository;
 
     @MockitoBean
     private SalesReportService salesReportService;
+
+    @MockitoBean
+    private co.mongui.gestion.cashier.application.CashierActivityService cashierActivityService;
+
+    @MockitoBean
+    private co.mongui.gestion.restaurant.application.RestaurantProfileService restaurantProfileService;
+
+    @MockitoBean
+    private co.mongui.gestion.purchasing.application.SupplierService supplierService;
+
+    @MockitoBean
+    private co.mongui.gestion.purchasing.application.PurchaseService purchaseService;
+
+    @MockitoBean
+    private co.mongui.gestion.costing.application.CostingService costingService;
 
     @MockitoBean
     private IdempotencyService idempotencyService;
@@ -513,6 +546,22 @@ class UsersApiSecuritySliceTest {
         call(get("/api/v1/stream").accept("text/event-stream"), null, null).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    @DisplayName("P3 el canal se abre con el rol real del usuario (la fuente de la distribución) y solo el mesero recupera lo perdido con Last-Event-ID")
+    void streamOpensWithTheCallersRole() throws Exception {
+        when(streamHub.subscribe(anyLong(), any(), any(), any())).thenAnswer(inv -> new SseEmitter(0L));
+        when(notificationService.replayAfter(anyLong(), anyLong())).thenReturn(List.of());
+
+        for (String role : List.of("ADMIN", "CASHIER", "WAITER", "KITCHEN")) {
+            call(get("/api/v1/stream").accept("text/event-stream").header("Last-Event-ID", "5"), as(role), null)
+                    .andExpect(status().isOk());
+            verify(streamHub).subscribe(anyLong(), org.mockito.ArgumentMatchers.eq(co.mongui.gestion.users.domain.Role.valueOf(role)),
+                    any(), any());
+        }
+        // la recuperación de notificaciones es solo del mesero: cocina, cajero y administrador no la reciben
+        verify(notificationService, org.mockito.Mockito.times(1)).replayAfter(anyLong(), org.mockito.ArgumentMatchers.eq(5L));
+    }
+
     // ---- Cancelación de un plato (E5-7): reglas de rol por ruta
 
     @Test
@@ -539,6 +588,24 @@ class UsersApiSecuritySliceTest {
 
     private static void assertDenied(ResultActions result, boolean anonymous) throws Exception {
         result.andExpect(anonymous ? status().isUnauthorized() : status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("F4 comprobante: solo CASHIER lo consulta; sin sesión 401; admin, mesero y cocina 403 antes de llegar al servicio")
+    void paymentReceiptRoles() throws Exception {
+        assertDenied(call(get(PAYMENT), null, null), true);
+        for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            assertDenied(call(get(PAYMENT), as(role), null), false);
+        }
+        verifyNoInteractions(paymentReceiptService);
+
+        when(paymentReceiptService.of(1L, 5L)).thenThrow(BusinessException.notFound("La cuenta no tiene un pago registrado."));
+        // CASHIER pasa la autorización: llega al servicio (que aquí responde 404).
+        call(get(PAYMENT), as("CASHIER"), null).andExpect(status().isNotFound());
+        // la propiedad se decide con el id del token (sub=5), nunca con un dato del cliente
+        call(get(PAYMENT + "?cashierId=99"), as("CASHIER"), null).andExpect(status().isNotFound());
+        verify(paymentReceiptService, org.mockito.Mockito.times(2)).of(1L, 5L);
+        org.mockito.Mockito.verifyNoMoreInteractions(paymentReceiptService);
     }
 
     @Test
@@ -581,8 +648,8 @@ class UsersApiSecuritySliceTest {
     private static final String MOVEMENT_BODY = "{\"type\":\"IN\",\"amount\":1000,\"reason\":\"Base\"}";
     private static final String COUNT_BODY = "{\"counts\":[{\"denomination\":1000,\"quantity\":1}],\"observations\":\"\"}";
 
-    private static List<MockHttpServletRequestBuilder> cashierOnlyCashRequests() {
-        return List.of(post(CASH), post(CASH + "/current/movements"), put(CASH + "/current/count"),
+    private static List<MockHttpServletRequestBuilder> adminOnlyCashRequests() {
+        return List.of(post(CASH), post(CASH + "/current/movements").header("Idempotency-Key", "k-1"), put(CASH + "/current/count"),
                 post(CASH + "/current/close"));
     }
 
@@ -596,12 +663,12 @@ class UsersApiSecuritySliceTest {
     }
 
     @Test
-    @DisplayName("E8 caja: abrir, movimientos, arqueo y cierre son solo de CASHIER; admin, mesero y cocina 403; sin sesión 401")
-    void cashOperationsAreCashierOnly() throws Exception {
-        var requests = cashierOnlyCashRequests();
+    @DisplayName("7B caja: abrir, movimientos, arqueo y cierre son solo de ADMIN; cajero, mesero y cocina 403; sin sesión 401")
+    void cashOperationsAreAdminOnly() throws Exception {
+        var requests = adminOnlyCashRequests();
         for (int i = 0; i < requests.size(); i++) {
             assertDenied(call(requests.get(i), null, cashBody(i)), true);
-            for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
                 assertDenied(call(requests.get(i), as(role), cashBody(i)), false);
             }
         }
@@ -609,44 +676,51 @@ class UsersApiSecuritySliceTest {
     }
 
     @Test
-    @DisplayName("E8 caja: CASHIER llega al servicio en cada operación (el servicio responde 409 y se invoca)")
-    void cashierReachesTheCashService() throws Exception {
+    @DisplayName("7B caja: ADMIN llega al servicio en cada operación (el servicio responde 409 y se invoca)")
+    void adminReachesTheCashService() throws Exception {
         var closed = BusinessException.coded(org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", "No hay caja abierta.");
         when(cashService.open(anyLong(), anyLong())).thenThrow(closed);
         when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(closed);
-        when(cashService.saveCount(any(), any())).thenThrow(closed);
+        // el movimiento pasa por la idempotencia: aquí la acción corre y el servicio responde 409
+        when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return null;
+        });
+        when(cashService.saveCount(any(), any(), any())).thenThrow(closed);
         when(cashService.close(anyLong())).thenThrow(closed);
 
-        var requests = cashierOnlyCashRequests();
+        var requests = adminOnlyCashRequests();
         for (int i = 0; i < requests.size(); i++) {
-            call(requests.get(i), as("CASHIER"), cashBody(i)).andExpect(status().isConflict())
+            call(requests.get(i), as("ADMIN"), cashBody(i)).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
         }
     }
 
     @Test
-    @DisplayName("E8 caja: el estado actual lo consultan CASHIER y ADMIN (404 CASH_NOT_OPEN sin caja); mesero y cocina 403; sin sesión 401")
+    @DisplayName("7B caja: el estado actual lo consulta solo ADMIN (404 CASH_NOT_OPEN sin caja); cajero, mesero y cocina 403; sin sesión 401")
     void currentCashRoles() throws Exception {
         when(cashService.current()).thenReturn(java.util.Optional.empty());
 
         assertDenied(call(get(CASH + "/current"), null, null), true);
-        for (String role : List.of("WAITER", "KITCHEN")) {
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
             assertDenied(call(get(CASH + "/current"), as(role), null), false);
         }
-        for (String role : List.of("CASHIER", "ADMIN")) {
-            call(get(CASH + "/current"), as(role), null).andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
-        }
+        verifyNoInteractions(cashService);
+        call(get(CASH + "/current"), as("ADMIN"), null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
     }
 
     @Test
-    @DisplayName("E8 caja: sin permiso y con cuerpo inválido, 403 antes de validar; CASHIER sí recibe 400")
+    @DisplayName("7B caja: el cajero con cuerpo inválido o sin cuerpo recibe 403 antes de validar; ADMIN sí recibe 400")
     void cashAuthorizationBeforeValidation() throws Exception {
-        assertDenied(call(post(CASH), as("ADMIN"), "{}"), false);
+        assertDenied(call(post(CASH), as("CASHIER"), "{}"), false);
+        assertDenied(call(post(CASH), as("CASHIER"), null), false);
+        assertDenied(call(post(CASH + "/current/movements"), as("CASHIER"), "{}"), false);
+        assertDenied(call(put(CASH + "/current/count"), as("CASHIER"), "{}"), false);
+        assertDenied(call(put(CASH + "/current/count"), as("CASHIER"), "no es json"), false);
         assertDenied(call(post(CASH + "/current/movements"), as("WAITER"), "{}"), false);
         assertDenied(call(put(CASH + "/current/count"), as("KITCHEN"), "{}"), false);
-        assertDenied(call(post(CASH + "/current/movements"), as("ADMIN"), "{}"), false);
-        call(post(CASH), as("CASHIER"), "{}").andExpect(status().isBadRequest());
+        call(post(CASH), as("ADMIN"), "{}").andExpect(status().isBadRequest());
         verifyNoInteractions(cashService);
     }
 
@@ -654,7 +728,7 @@ class UsersApiSecuritySliceTest {
     @DisplayName("Seguridad por URL: rutas desconocidas de caja e informes se deniegan por rol y las de otros módulos no cambian")
     void urlRulesDoNotShadowOtherModules() throws Exception {
         // comodines de los módulos nuevos: un rol no autorizado recibe 403 también en subrutas
-        assertDenied(call(post(CASH + "/current/other"), as("ADMIN"), null), false);
+        assertDenied(call(post(CASH + "/current/other"), as("CASHIER"), null), false);
         assertDenied(call(get("/api/v1/reports/other"), as("CASHIER"), null), false);
         // los patrones nuevos no interceptan las rutas de cuentas: sigue mandando su propia regla
         assertDenied(call(post(ACCOUNTS + "/1/request-close"), as("CASHIER"), null), false);
@@ -679,5 +753,553 @@ class UsersApiSecuritySliceTest {
                 0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
         call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
+    }
+
+    private static final String PROFILE = "/api/v1/restaurant-profile";
+    private static final String PROFILE_BODY = "{\"name\":\"La Cava\",\"address\":\"Calle 1\"}";
+
+    @Test
+    @DisplayName("Perfil del restaurante: solo ADMIN lee el perfil completo y lo cambia; los demás 403 y sin sesión 401 antes del servicio")
+    void restaurantProfileIsAdminOnly() throws Exception {
+        for (var request : List.of(get(PROFILE), put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY),
+                delete(PROFILE + "/logo"), put(PROFILE + "/logo"), get(PROFILE + "/other"))) {
+            assertDenied(call(request, null, null), true);
+        }
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(get(PROFILE), as(role), null), false);
+            assertDenied(call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY), as(role), null), false);
+            assertDenied(call(delete(PROFILE + "/logo"), as(role), null), false);
+            assertDenied(mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                    .file(new MockMultipartFile("file", "x.png", "image/png", new byte[] { 1 })).with(as(role))), false);
+        }
+        verifyNoInteractions(restaurantProfileService);
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: el ADMIN lo consulta, valida y cambia; la identidad del cajero es la del token")
+    void adminReadsAndUpdatesTheProfile() throws Exception {
+        var profile = new co.mongui.gestion.restaurant.application.RestaurantProfileView.Profile("La Cava", "Calle 1", null, null, null,
+                false, null, Instant.parse("2026-12-07T15:00:00Z"), "Administrador demo");
+        when(restaurantProfileService.get()).thenReturn(profile);
+        when(restaurantProfileService.update(anyLong(), any(), any(), any(), any(), any())).thenReturn(profile);
+        call(get(PROFILE), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("La Cava"))
+                .andExpect(jsonPath("$.hasLogo").value(false));
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content(PROFILE_BODY), as("ADMIN"), null).andExpect(status().isOk());
+        verify(restaurantProfileService).update(org.mockito.ArgumentMatchers.eq(5L), org.mockito.ArgumentMatchers.eq("La Cava"),
+                org.mockito.ArgumentMatchers.eq("Calle 1"), any(), any(), any());
+        // la validación corre después de autorizar
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"), as("ADMIN"), null)
+                .andExpect(status().isBadRequest());
+        call(put(PROFILE).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"A\",\"email\":\"x\"}"), as("ADMIN"), null)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: la identidad y el logo los leen los cuatro roles; el cajero recibe datos de comprobante, los demás solo el nombre")
+    void staffReadsOnlyTheIdentityTheyNeed() throws Exception {
+        assertDenied(call(get(PROFILE + "/identity"), null, null), true);
+        assertDenied(call(get(PROFILE + "/logo"), null, null), true);
+        when(restaurantProfileService.identity(true)).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.Identity(
+                "La Cava", "Calle 1", "300", "Gracias", true, 7L));
+        when(restaurantProfileService.identity(false)).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.Identity(
+                "La Cava", null, null, null, true, 7L));
+        for (String role : List.of("ADMIN", "CASHIER")) {
+            call(get(PROFILE + "/identity"), as(role), null).andExpect(status().isOk()).andExpect(jsonPath("$.address").value("Calle 1"))
+                    .andExpect(jsonPath("$.receiptFooter").value("Gracias")).andExpect(jsonPath("$.email").doesNotExist());
+        }
+        for (String role : List.of("WAITER", "KITCHEN")) {
+            call(get(PROFILE + "/identity"), as(role), null).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("La Cava"))
+                    .andExpect(jsonPath("$.address").doesNotExist()).andExpect(jsonPath("$.phone").doesNotExist())
+                    .andExpect(jsonPath("$.receiptFooter").doesNotExist()).andExpect(jsonPath("$.email").doesNotExist());
+        }
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: el logo se sirve con el tipo detectado, nosniff y caché privada; sin logo 404")
+    void logoIsServedToStaffWithSafeHeaders() throws Exception {
+        when(restaurantProfileService.logo()).thenReturn(new co.mongui.gestion.restaurant.application.RestaurantProfileView.LogoContent(
+                "image/png", new byte[] { 1, 2, 3 }, 7L));
+        for (String role : List.of("ADMIN", "CASHIER", "WAITER", "KITCHEN")) {
+            call(get(PROFILE + "/logo"), as(role), null).andExpect(status().isOk()).andExpect(header().string("Content-Type", "image/png"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("private")))
+                    .andExpect(header().string("ETag", "\"7\""));
+        }
+        when(restaurantProfileService.logo()).thenThrow(BusinessException.notFound("El restaurante no tiene logo."));
+        call(get(PROFILE + "/logo"), as("CASHIER"), null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Perfil del restaurante: subir logo es de ADMIN; más de 1 MB es 413 sin llegar al servicio; eliminar llega al servicio")
+    void adminManagesTheLogo() throws Exception {
+        var profile = new co.mongui.gestion.restaurant.application.RestaurantProfileView.Profile("La Cava", null, null, null, null,
+                true, 7L, Instant.parse("2026-12-07T15:00:00Z"), null);
+        when(restaurantProfileService.saveLogo(anyLong(), any())).thenReturn(profile);
+        when(restaurantProfileService.deleteLogo(anyLong())).thenReturn(profile);
+        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                .file(new MockMultipartFile("file", "logo.png", "image/png", new byte[] { 1, 2, 3 })).with(as("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasLogo").value(true));
+        verify(restaurantProfileService).saveLogo(org.mockito.ArgumentMatchers.eq(5L), any());
+        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, PROFILE + "/logo")
+                .file(new MockMultipartFile("file", "big.png", "image/png", new byte[1024 * 1024 + 1])).with(as("ADMIN")))
+                .andExpect(status().isPayloadTooLarge());
+        verify(restaurantProfileService, org.mockito.Mockito.times(1)).saveLogo(anyLong(), any());
+        call(delete(PROFILE + "/logo"), as("ADMIN"), null).andExpect(status().isOk());
+        verify(restaurantProfileService).deleteLogo(5L);
+    }
+
+    @Test
+    @DisplayName("Mi actividad: solo CASHIER; ADMIN, mesero y cocina 403; sin sesión 401; la identidad sale del token y no de la URL")
+    void cashierActivityIsCashierOnlyAndUsesTheTokenIdentity() throws Exception {
+        for (String path : List.of("/api/v1/cashier/me/summary", "/api/v1/cashier/me/payments", "/api/v1/cashier/me/other")) {
+            assertDenied(call(get(path), null, null), true);
+            for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(path), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(cashierActivityService);
+
+        when(cashierActivityService.summary(anyLong(), any(), any())).thenReturn(
+                new co.mongui.gestion.cashier.application.CashierActivityView.Summary(null, null, 0, 0, 0, List.of()));
+        when(cashierActivityService.payments(anyLong(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new co.mongui.gestion.shared.api.PageResponse<>(List.of(), 0, 20, 0, 0));
+        // el token del cajero es el sujeto "5"; un cashierId enviado por la URL se ignora
+        call(get("/api/v1/cashier/me/summary?cashierId=99"), as("CASHIER"), null).andExpect(status().isOk());
+        call(get("/api/v1/cashier/me/payments?cashierId=99&size=10"), as("CASHIER"), null).andExpect(status().isOk());
+        verify(cashierActivityService).summary(org.mockito.ArgumentMatchers.eq(5L), any(), any());
+        verify(cashierActivityService).payments(org.mockito.ArgumentMatchers.eq(5L), any(), any(), anyInt(), anyInt());
+        org.mockito.Mockito.verifyNoMoreInteractions(cashierActivityService);
+    }
+
+    @Test
+    @DisplayName("Fase 7A pedidos: solo ADMIN consulta; cajero, mesero y cocina 403 aun con parámetros inválidos; sin sesión 401")
+    void ordersAreAdminOnly() throws Exception {
+        assertDenied(call(get("/api/v1/orders"), null, null), true);
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(get("/api/v1/orders"), as(role), null), false);
+            assertDenied(call(get("/api/v1/orders?status=NOPE&from=x"), as(role), null), false);
+        }
+        verifyNoInteractions(orderQueryService);
+
+        when(orderQueryService.search(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderQueryService.Result(List.of(), 0, 20, 0, 0));
+        call(get("/api/v1/orders"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.orders").isEmpty()).andExpect(jsonPath("$.totalElements").value(0));
+        // la validación corre después de autorizar: un estado desconocido da 400 al administrador
+        call(get("/api/v1/orders?status=NOPE"), as("ADMIN"), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Fase 7A cuentas: ADMIN y CASHIER consultan; abrir, solicitar cierre, reabrir y enviar comandas siguen siendo solo del mesero")
+    void accountsReadForAdminAndCashierWritesForWaiterOnly() throws Exception {
+        for (String role : List.of("ADMIN", "CASHIER")) {
+            call(get(ACCOUNTS), as(role), null).andExpect(status().isOk());
+            assertDenied(call(post(ACCOUNTS), as(role), OPEN_ACCOUNT), false);
+            assertDenied(call(post(ACCOUNTS + "/1/request-close"), as(role), null), false);
+            assertDenied(call(post(ACCOUNTS + "/1/reopen"), as(role), null), false);
+            assertDenied(call(post(ACCOUNTS + "/1/commands").header("Idempotency-Key", "k-1"), as(role), "{}"), false);
+        }
+        // el administrador no cambia estados de cocina ni entrega: PATCH /items/*/status es de cocina y mesero
+        assertDenied(call(patch("/api/v1/items/1/status"), as("ADMIN"), "{\"from\":\"READY\",\"to\":\"DELIVERED\"}"), false);
+    }
+
+    @Test
+    @DisplayName("7B cajero: sigue cobrando y viendo los medios de pago, y no toca la caja ni los informes")
+    void cashierOnlyPaysAndSeesPaymentMethods() throws Exception {
+        when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any()))
+                .thenThrow(BusinessException.conflict(CONFLICT));
+        when(paymentMethodRepository.findByActiveTrueOrderBySortOrderAscCodeAsc()).thenReturn(List.of());
+
+        // el cobro pasa la seguridad (409 simulado desde el servicio) y el administrador no cobra
+        call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("CASHIER"), PAY_BODY).andExpect(status().isConflict());
+        assertDenied(call(post(PAYMENT).header("Idempotency-Key", "k-1"), as("ADMIN"), PAY_BODY), false);
+        // los medios de pago los consultan ambos
+        for (String role : List.of("CASHIER", "ADMIN")) {
+            call(get("/api/v1/payment-methods"), as(role), null).andExpect(status().isOk());
+        }
+        // las cuentas por cobrar siguen siendo consultables por el cajero
+        call(get(ACCOUNTS + "?status=PAYMENT_REQUESTED"), as("CASHIER"), null).andExpect(status().isOk());
+        // ni caja ni informes
+        assertDenied(call(get(CASH + "/current"), as("CASHIER"), null), false);
+        assertDenied(call(get("/api/v1/reports/sales"), as("CASHIER"), null), false);
+        verifyNoInteractions(cashService, salesReportService);
+    }
+
+    @Test
+    @DisplayName("7C historial de caja: solo ADMIN lista y consulta el detalle; cajero, mesero y cocina 403 aun con parámetros inválidos; sin sesión 401")
+    void cashHistoryIsAdminOnly() throws Exception {
+        for (String url : List.of(CASH, CASH + "?from=2026-12-01&to=2026-12-31&page=0&size=20", CASH + "?from=x&size=999",
+                CASH + "/7", CASH + "/abc")) {
+            assertDenied(call(get(url), null, null), true);
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(url), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(cashHistoryService, cashService);
+
+        when(cashHistoryService.search(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new CashHistoryService.Result(List.of(), 0, 20, 0, 0));
+        call(get(CASH), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.sessions").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        // la validación corre después de autorizar: fechas ilegibles dan 400 al administrador
+        call(get(CASH + "?from=x"), as("ADMIN"), null).andExpect(status().isBadRequest());
+        // /current sigue siendo "la caja abierta", no un turno con id
+        when(cashService.current()).thenReturn(java.util.Optional.empty());
+        call(get(CASH + "/current"), as("ADMIN"), null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CASH_NOT_OPEN"));
+    }
+
+    @Test
+    @DisplayName("7C historial de caja: el detalle de un turno inexistente es 404 para ADMIN")
+    void cashSessionDetailForAdmin() throws Exception {
+        when(cashService.detailOf(anyLong())).thenThrow(BusinessException.notFound("No existe el turno de caja."));
+
+        call(get(CASH + "/99"), as("ADMIN"), null).andExpect(status().isNotFound());
+    }
+
+    private static final String MOVEMENT_URL = CASH + "/current/movements";
+
+    private org.mockito.stubbing.OngoingStubbing<IdempotencyService.Outcome> stubIdempotency() {
+        return when(idempotencyService.execute(any(), anyLong(), any(), any(), any(), any(), any()));
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: primera solicitud con clave; la acción registra el movimiento y responde 201 con el resultado")
+    void movementFirstRequestIsRegistered() throws Exception {
+        when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenReturn(
+                new co.mongui.gestion.cash.domain.CashMovement(1L, co.mongui.gestion.cash.domain.CashMovementType.IN, 1000,
+                        "Base", 7L, java.time.Instant.parse("2026-12-06T15:00:00Z")));
+        stubIdempotency().thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return new IdempotencyService.Outcome(201, "{\"id\":1,\"type\":\"IN\",\"amount\":1000}", false);
+        });
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Idempotency-Replayed")).andExpect(jsonPath("$.amount").value(1000));
+
+        verify(idempotencyService).execute(org.mockito.ArgumentMatchers.eq("k-1"), anyLong(),
+                org.mockito.ArgumentMatchers.eq("cash.movement"), org.mockito.ArgumentMatchers.eq("current"), any(),
+                org.mockito.ArgumentMatchers.eq(org.springframework.http.HttpStatus.CREATED), any());
+        verify(cashService).addMovement(org.mockito.ArgumentMatchers.eq(co.mongui.gestion.cash.domain.CashMovementType.IN),
+                org.mockito.ArgumentMatchers.eq(1000L), org.mockito.ArgumentMatchers.eq("Base"), anyLong());
+    }
+
+    static Stream<String> tamperedCashBodies() {
+        return Stream.of(
+                // arqueo: cantidad negativa, texto, decimal, nula, desbordada, denominación no positiva
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":-1}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":\"abc\"}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":2.5}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":null}]}",
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":99999999999}]}",
+                "{\"counts\":[{\"denomination\":-1000,\"quantity\":1}]}",
+                "{\"counts\":null}",
+                // conciliación por medio: negativo, texto, decimal, nulo, sobre el tope, código vacío
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":-5}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":\"abc\"}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":10.5}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":null}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":1000000000000}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":1e999}]}",
+                "{\"counts\":[],\"methodReports\":[{\"methodCode\":\" \",\"reportedAmount\":5}]}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedCashBodies")
+    @DisplayName("Arqueo: un cuerpo HTTP manipulado (negativo, texto, decimal, nulo, infinito o sobre el tope) es 400 y el servicio no se invoca")
+    void tamperedCountIsRejectedBeforeTheService(String body) throws Exception {
+        call(put(CASH + "/current/count"), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService);
+    }
+
+    static Stream<String> tamperedOpenBodies() {
+        return Stream.of("{\"openingAmount\":-1}", "{\"openingAmount\":\"abc\"}", "{\"openingAmount\":1.5}",
+                "{\"openingAmount\":null}", "{}", "{\"openingAmount\":1000000000000}", "{\"openingAmount\":1e999}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedOpenBodies")
+    @DisplayName("Apertura: la base negativa, texto, decimal, nula, ausente, infinita o sobre el tope es 400 y el servicio no se invoca")
+    void tamperedOpeningIsRejectedBeforeTheService(String body) throws Exception {
+        call(post(CASH), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService);
+    }
+
+    static Stream<String> tamperedMovementBodies() {
+        return Stream.of("{\"type\":\"IN\",\"amount\":-1,\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":0,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":\"abc\",\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":2.5,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":null,\"reason\":\"x\"}", "{\"type\":\"IN\",\"amount\":1e999,\"reason\":\"x\"}",
+                "{\"type\":\"IN\",\"amount\":1000000000000,\"reason\":\"x\"}", "{\"type\":\"BAD\",\"amount\":5,\"reason\":\"x\"}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("tamperedMovementBodies")
+    @DisplayName("Movimiento de caja: valor negativo, cero, texto, decimal, nulo, infinito o sobre el tope es 400 y no se registra nada")
+    void tamperedMovementIsRejectedBeforeTheService(String body) throws Exception {
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-9"), as("ADMIN"), body).andExpect(status().isBadRequest());
+        verifyNoInteractions(cashService, idempotencyService);
+    }
+
+    @Test
+    @DisplayName("Arqueo: un cuerpo válido con conciliación llega al servicio con los medios y sus valores")
+    void validCountWithMethodReportsReachesTheService() throws Exception {
+        when(cashService.saveCount(any(), any(), any())).thenThrow(BusinessException.coded(
+                org.springframework.http.HttpStatus.CONFLICT, "CASH_NOT_OPEN", CashService.NOT_OPEN));
+
+        call(put(CASH + "/current/count"), as("ADMIN"),
+                "{\"counts\":[{\"denomination\":1000,\"quantity\":2}],\"methodReports\":[{\"methodCode\":\"NEQUI\",\"reportedAmount\":3000}]}")
+                .andExpect(status().isConflict());
+
+        verify(cashService).saveCount(any(), any(), org.mockito.ArgumentMatchers.argThat(list ->
+                list != null && list.size() == 1 && "NEQUI".equals(list.get(0).methodCode()) && list.get(0).reportedAmount() == 3000L));
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: misma clave y mismo contenido es una réplica: 200, Idempotency-Replayed y no se registra otro movimiento")
+    void movementReplayDoesNotRegisterAgain() throws Exception {
+        stubIdempotency().thenReturn(new IdempotencyService.Outcome(201, "{\"id\":1,\"amount\":1000}", true));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isOk())
+                .andExpect(header().string("Idempotency-Replayed", "true")).andExpect(jsonPath("$.id").value(1));
+
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: misma clave con contenido distinto se rechaza con 422 y no se registra nada")
+    void movementKeyReusedWithOtherContent() throws Exception {
+        stubIdempotency().thenThrow(new BusinessException(org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
+                IdempotencyService.KEY_REUSED));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"),
+                "{\"type\":\"OUT\",\"amount\":9000,\"reason\":\"Otro\"}").andExpect(status().isUnprocessableContent());
+
+        verifyNoInteractions(cashService);
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: el mismo contenido con claves distintas son dos operaciones, cada una con su clave")
+    void movementDifferentKeysAreDifferentOperations() throws Exception {
+        stubIdempotency().thenReturn(new IdempotencyService.Outcome(201, "{\"id\":1}", false))
+                .thenReturn(new IdempotencyService.Outcome(201, "{\"id\":2}", false));
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1));
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-2"), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(2));
+
+        var keys = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(idempotencyService, org.mockito.Mockito.times(2)).execute(keys.capture(), anyLong(), any(), any(), any(), any(), any());
+        org.assertj.core.api.Assertions.assertThat(keys.getAllValues()).containsExactly("k-1", "k-2");
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: un movimiento rechazado por las reglas de caja responde su error y no devuelve un resultado guardado")
+    void movementRejectedByTheCashRules() throws Exception {
+        when(cashService.addMovement(any(), anyLong(), any(), anyLong())).thenThrow(BusinessException.coded(
+                org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT, "OUT_ABOVE_EXPECTED", "La salida supera el efectivo."));
+        stubIdempotency().thenAnswer(inv -> {
+            ((java.util.function.Supplier<?>) inv.getArgument(6)).get();
+            return null;
+        });
+
+        call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as("ADMIN"),
+                "{\"type\":\"OUT\",\"amount\":999999,\"reason\":\"Compra\"}").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("OUT_ABOVE_EXPECTED"));
+    }
+
+    @Test
+    @DisplayName("P1 movimiento: ADMIN sin Idempotency-Key recibe 400; cajero, mesero y cocina 403 con o sin clave; sin sesión 401")
+    void movementKeyIsRequiredAndOnlyAdminCan() throws Exception {
+        call(post(MOVEMENT_URL), as("ADMIN"), MOVEMENT_BODY).andExpect(status().isBadRequest());
+        assertDenied(call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), null, MOVEMENT_BODY), true);
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            assertDenied(call(post(MOVEMENT_URL).header("Idempotency-Key", "k-1"), as(role), MOVEMENT_BODY), false);
+            assertDenied(call(post(MOVEMENT_URL), as(role), MOVEMENT_BODY), false);
+        }
+        verifyNoInteractions(idempotencyService, cashService);
+    }
+
+    private static final String SUPPLIERS = "/api/v1/suppliers";
+    private static final String PURCHASES = "/api/v1/purchases";
+    private static final String SUPPLIER_BODY = "{\"name\":\"Plaza Mayorista\",\"taxId\":\"900123456-1\",\"phone\":\"300 123 4567\"}";
+    private static final String PURCHASE_BODY = "{\"supplierId\":3,\"date\":\"2026-12-07\",\"documentNumber\":\"FAC-1\","
+            + "\"lines\":[{\"inventoryItemId\":10,\"quantity\":5,\"unit\":\"KG\",\"unitCost\":3000}]}";
+
+    private List<MockHttpServletRequestBuilder> procurementRequests() {
+        return List.of(get(SUPPLIERS), get(SUPPLIERS + "/3"),
+                post(SUPPLIERS).contentType(MediaType.APPLICATION_JSON).content(SUPPLIER_BODY),
+                put(SUPPLIERS + "/3").contentType(MediaType.APPLICATION_JSON).content(SUPPLIER_BODY),
+                patch(SUPPLIERS + "/3/active").contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"),
+                get(PURCHASES), get(PURCHASES + "/9"),
+                post(PURCHASES).contentType(MediaType.APPLICATION_JSON).content(PURCHASE_BODY),
+                put(PURCHASES + "/9").contentType(MediaType.APPLICATION_JSON).content(PURCHASE_BODY),
+                post(PURCHASES + "/9/receive"), post(PURCHASES + "/9/cancel"));
+    }
+
+    @Test
+    @DisplayName("Proveedores y compras: sin sesión 401 en cada endpoint, y los servicios no se invocan")
+    void procurementRequiresASession() throws Exception {
+        for (var request : procurementRequests()) {
+            assertDenied(call(request, null, null), true);
+        }
+        verifyNoInteractions(supplierService, purchaseService);
+    }
+
+    @Test
+    @DisplayName("Proveedores y compras: cajero, mesero y cocina reciben 403 en cada endpoint, y los servicios no se invocan")
+    void procurementIsAdminOnly() throws Exception {
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            for (var request : procurementRequests()) {
+                assertDenied(call(request, as(role), null), false);
+            }
+        }
+        verifyNoInteractions(supplierService, purchaseService);
+    }
+
+    @Test
+    @DisplayName("Proveedores: el ADMIN lista con página, crea, edita y activa; valida el cuerpo; no existe DELETE")
+    void adminManagesSuppliers() throws Exception {
+        var supplier = new co.mongui.gestion.purchasing.domain.Supplier("Plaza Mayorista", "900123456-1", null, null, null,
+                null, 5L, Instant.parse("2026-12-07T15:00:00Z"));
+        org.springframework.test.util.ReflectionTestUtils.setField(supplier, "id", 3L);
+        when(supplierService.list(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(supplier),
+                        org.springframework.data.domain.PageRequest.of(1, 20), 41));
+        when(supplierService.create(any(), anyLong())).thenReturn(supplier);
+        when(supplierService.update(anyLong(), any(), anyLong())).thenReturn(supplier);
+        when(supplierService.setActive(anyLong(), anyBoolean(), anyLong())).thenReturn(supplier);
+
+        call(get(SUPPLIERS + "?q=plaza&active=true&page=1&size=20"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Plaza Mayorista"))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.totalElements").value(41))
+                .andExpect(jsonPath("$.totalPages").value(3));
+        verify(supplierService).list("plaza", true, 1, 20);
+        call(post(SUPPLIERS), as("ADMIN"), SUPPLIER_BODY).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.taxId").value("900123456-1"));
+        call(put(SUPPLIERS + "/3"), as("ADMIN"), SUPPLIER_BODY).andExpect(status().isOk());
+        call(patch(SUPPLIERS + "/3/active"), as("ADMIN"), "{\"active\":false}").andExpect(status().isOk());
+        verify(supplierService).setActive(3L, false, 5L); // the actor is the token's user
+
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"  \"}").andExpect(status().isBadRequest());
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"X\",\"email\":\"sin-arroba\"}").andExpect(status().isBadRequest());
+        call(post(SUPPLIERS), as("ADMIN"), "{\"name\":\"X\",\"phone\":\"llámanos\"}").andExpect(status().isBadRequest());
+        call(patch(SUPPLIERS + "/3/active"), as("ADMIN"), "{}").andExpect(status().isBadRequest());
+        // a supplier with history is never deleted: there is no DELETE
+        mockMvc.perform(delete(SUPPLIERS + "/3").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("Compras: el ADMIN crea borradores válidos, recibe y cancela; el cuerpo se valida; no existe DELETE")
+    void adminManagesPurchases() throws Exception {
+        var purchase = new co.mongui.gestion.purchasing.domain.Purchase(3L, java.time.LocalDate.of(2026, 12, 7), "FAC-1", null,
+                15000, 5L, Instant.parse("2026-12-07T15:00:00Z"));
+        org.springframework.test.util.ReflectionTestUtils.setField(purchase, "id", 9L);
+        var detail = new co.mongui.gestion.purchasing.application.PurchaseService.Detail(purchase, "Plaza Mayorista",
+                List.of(), "Administrador demo", null, null);
+        when(purchaseService.create(any(), anyLong())).thenReturn(detail);
+        when(purchaseService.update(anyLong(), any(), anyLong())).thenReturn(detail);
+        when(purchaseService.receive(anyLong(), anyLong())).thenReturn(detail);
+        when(purchaseService.cancel(anyLong(), anyLong())).thenReturn(detail);
+        when(purchaseService.get(9L)).thenReturn(detail);
+        when(purchaseService.list(any(), anyInt(), anyInt())).thenReturn(new org.springframework.data.domain.PageImpl<>(
+                List.of(new co.mongui.gestion.purchasing.application.PurchaseService.Summary(purchase, "Plaza Mayorista", 2)),
+                org.springframework.data.domain.PageRequest.of(0, 20), 1));
+
+        call(get(PURCHASES + "?status=DRAFT&supplierId=3&from=2026-12-01&to=2026-12-07&q=fac&page=0&size=20"), as("ADMIN"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].lineCount").value(2))
+                .andExpect(jsonPath("$.content[0].status").value("DRAFT"));
+        call(get(PURCHASES + "/9"), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(15000));
+        call(post(PURCHASES), as("ADMIN"), PURCHASE_BODY).andExpect(status().isCreated());
+        call(put(PURCHASES + "/9"), as("ADMIN"), PURCHASE_BODY).andExpect(status().isOk());
+        call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isOk());
+        verify(purchaseService).receive(9L, 5L);
+        call(post(PURCHASES + "/9/cancel"), as("ADMIN"), null).andExpect(status().isOk());
+
+        String noLines = PURCHASE_BODY.replaceAll("\"lines\":\\[.*\\]", "\"lines\":[]");
+        call(post(PURCHASES), as("ADMIN"), noLines).andExpect(status().isBadRequest());
+        for (String badLine : List.of("{\"inventoryItemId\":10,\"quantity\":-1,\"unit\":\"KG\",\"unitCost\":3000}",
+                "{\"inventoryItemId\":10,\"quantity\":0,\"unit\":\"KG\",\"unitCost\":3000}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":0}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":-4}",
+                "{\"inventoryItemId\":10,\"quantity\":1,\"unit\":\"KG\",\"unitCost\":100000001}",
+                "{\"quantity\":1,\"unit\":\"KG\",\"unitCost\":3000}")) {
+            call(post(PURCHASES), as("ADMIN"),
+                    "{\"supplierId\":3,\"date\":\"2026-12-07\",\"lines\":[" + badLine + "]}").andExpect(status().isBadRequest());
+        }
+        call(post(PURCHASES), as("ADMIN"), "{\"date\":\"2026-12-07\",\"lines\":[]}").andExpect(status().isBadRequest());
+        mockMvc.perform(delete(PURCHASES + "/9").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(delete(PURCHASES + "/9/receive").with(as("ADMIN"))).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("Compras: la segunda recepción responde 409 ALREADY_RECEIVED con su código")
+    void doubleReceptionAnswers409() throws Exception {
+        when(purchaseService.receive(anyLong(), anyLong())).thenThrow(co.mongui.gestion.shared.error.BusinessException.coded(
+                org.springframework.http.HttpStatus.CONFLICT, "ALREADY_RECEIVED", "La compra ya fue recibida: no se registró ningún movimiento nuevo."));
+        call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_RECEIVED"));
+    }
+
+    private static final String COSTING = "/api/v1/costing/products";
+
+    @Test
+    @DisplayName("Costos: sin sesión 401 y cajero, mesero y cocina 403, y el servicio no se invoca")
+    void costingIsAdminOnly() throws Exception {
+        for (String url : List.of(COSTING, COSTING + "/7", COSTING + "?sort=margin&direction=desc")) {
+            assertDenied(call(get(url), null, null), true);
+            for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+                assertDenied(call(get(url), as(role), null), false);
+            }
+        }
+        verifyNoInteractions(costingService);
+    }
+
+    @Test
+    @DisplayName("Costos: el ADMIN lista con filtros, orden y página; el detalle trae el desglose; es solo lectura")
+    void adminReadsCosting() throws Exception {
+        var cost = new co.mongui.gestion.costing.application.CostingService.ProductCost(7, "Arepa", "Platos", true,
+                co.mongui.gestion.menu.domain.StockMode.RECIPE, 8000,
+                co.mongui.gestion.costing.application.CostingService.Status.COMPLETE, new java.math.BigDecimal("950.00"),
+                new java.math.BigDecimal("7050.00"), new java.math.BigDecimal("88.13"),
+                List.of(new co.mongui.gestion.costing.application.CostingService.Ingredient(10, "Harina", 200, "g",
+                        new java.math.BigDecimal("3.4000"), new java.math.BigDecimal("680.00"), 4L,
+                        Instant.parse("2026-12-07T15:00:00Z"))));
+        when(costingService.list(any(), any(), anyBoolean(), anyInt(), anyInt()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(cost),
+                        org.springframework.data.domain.PageRequest.of(1, 20), 41));
+        when(costingService.get(7L)).thenReturn(cost);
+
+        call(get(COSTING + "?q=are&status=COMPLETE&active=true&sort=marginPercent&direction=desc&page=1&size=20"), as("ADMIN"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Arepa"))
+                .andExpect(jsonPath("$.content[0].status").value("COMPLETE"))
+                .andExpect(jsonPath("$.content[0].estimated").value(true))
+                .andExpect(jsonPath("$.content[0].cost").value(950.00))
+                .andExpect(jsonPath("$.content[0].marginPercent").value(88.13))
+                .andExpect(jsonPath("$.content[0].ingredients").doesNotExist())
+                .andExpect(jsonPath("$.content[0].ingredientCount").value(1))
+                .andExpect(jsonPath("$.totalElements").value(41))
+                .andExpect(jsonPath("$.page").value(1));
+        org.mockito.Mockito.verify(costingService).list(
+                new co.mongui.gestion.costing.application.CostingService.Filter("are",
+                        co.mongui.gestion.costing.application.CostingService.Status.COMPLETE, true),
+                co.mongui.gestion.costing.application.CostingService.SortKey.MARGIN_PERCENT, true, 1, 20);
+
+        call(get(COSTING + "/7"), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0].itemName").value("Harina"))
+                .andExpect(jsonPath("$.ingredients[0].unitCost").value(3.4))
+                .andExpect(jsonPath("$.ingredients[0].lineCost").value(680.00))
+                .andExpect(jsonPath("$.ingredients[0].costStatus").value("COSTED"))
+                .andExpect(jsonPath("$.ingredients[0].purchaseId").value(4));
+
+        // Solo lectura: ningún verbo de escritura existe en este recurso.
+        for (var write : List.of(post(COSTING), put(COSTING + "/7"), patch(COSTING + "/7"), delete(COSTING + "/7"))) {
+            call(write, as("ADMIN"), null).andExpect(status().isMethodNotAllowed());
+        }
+        // Parámetros inválidos: 422 con mensaje, y estado desconocido: 400.
+        call(get(COSTING + "?sort=precio"), as("ADMIN"), null).andExpect(status().isUnprocessableContent());
+        call(get(COSTING + "?direction=up"), as("ADMIN"), null).andExpect(status().isUnprocessableContent());
+        call(get(COSTING + "?status=BOGUS"), as("ADMIN"), null).andExpect(status().isBadRequest());
     }
 }

@@ -1,0 +1,91 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Abastecimiento</div>
+    <h1>Proveedores</h1>
+    <p class="muted">A quién le compras. Un proveedor con historial no se borra: se desactiva.</p>
+  </div>
+  <button type="button" class="btn primary" data-testid="new-supplier" (click)="editing.set('new')">Nuevo proveedor</button>
+</div>
+
+<section class="card" aria-labelledby="suppliers-title">
+  <h2 id="suppliers-title" class="section-title">Listado</h2>
+
+  <form class="filters" role="search" (submit)="onSearch($event)">
+    <div class="field grow">
+      <label for="sp-search">Buscar</label>
+      <input id="sp-search" type="search" maxlength="60" autocomplete="off" placeholder="Nombre, identificación, contacto o teléfono"
+        data-testid="sp-search" [value]="search()" (input)="search.set($any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="sp-status">Estado</label>
+      <select id="sp-status" data-testid="sp-status" [value]="status()" (change)="onStatus($any($event.target).value)">
+        @for (s of statuses; track s) {
+          <option [value]="s" [selected]="s === status()">{{ statusLabels[s] }}</option>
+        }
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn" data-testid="sp-apply">Buscar</button>
+      @if (search()) {
+        <button type="button" class="btn" data-testid="sp-clear" (click)="clearSearch()">Limpiar</button>
+      }
+    </div>
+  </form>
+
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="sp-error">No se pudo cargar el listado de proveedores.</p>
+    <button type="button" class="btn small" data-testid="sp-retry" (click)="load()">Reintentar</button>
+  }
+  @if (data(); as page) {
+    @if (page.content.length === 0) {
+      <p class="muted" data-testid="sp-empty">
+        {{ search() || status() !== 'ALL' ? 'Ningún proveedor coincide con la búsqueda.' : 'Aún no hay proveedores. Registra el primero.' }}
+      </p>
+    } @else {
+      <div class="table-wrap" [class.loading]="loading()">
+        <table class="data-table">
+          <caption class="sr-only">Proveedores</caption>
+          <thead>
+            <tr>
+              <th scope="col">Proveedor</th>
+              <th scope="col">Identificación</th>
+              <th scope="col">Contacto</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of page.content; track s.id) {
+              <tr data-testid="supplier-row">
+                <td class="cell-name"><b data-testid="supplier-name">{{ s.name }}</b></td>
+                <td data-label="Identificación" class="break-anywhere" data-testid="supplier-tax">{{ s.taxId || '—' }}</td>
+                <td data-label="Contacto" class="break-anywhere">
+                  <span>{{ s.contactName || '—' }}</span>
+                  @if (s.phone) { <small class="muted block">{{ s.phone }}</small> }
+                  @if (s.email) { <small class="muted block">{{ s.email }}</small> }
+                </td>
+                <td data-label="Estado">
+                  <span [class]="s.active ? 'pill' : 'pill danger'" data-testid="supplier-status">{{ s.active ? 'Activo' : 'Inactivo' }}</span>
+                </td>
+                <td class="cell-actions">
+                  <button type="button" class="btn small" data-testid="edit-supplier" [attr.aria-label]="'Editar a ' + s.name" (click)="editing.set(s)">Editar</button>
+                  <button type="button" class="btn small" data-testid="toggle-supplier" [disabled]="busyId() === s.id"
+                    [attr.aria-label]="(s.active ? 'Desactivar a ' : 'Activar a ') + s.name" (click)="toggleActive(s)">
+                    {{ s.active ? 'Desactivar' : 'Activar' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pager [total]="page.totalElements" [page]="page.page" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+    }
+  } @else if (loading()) {
+    <p class="muted" data-testid="sp-loading">Cargando proveedores…</p>
+  }
+</section>
+
+@if (editing(); as target) {
+  <app-supplier-form [supplier]="target === 'new' ? null : target" (saved)="onSaved($event)" (closed)="editing.set(null)" />
+}

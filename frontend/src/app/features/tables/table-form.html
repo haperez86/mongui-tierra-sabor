@@ -1,6 +1,6 @@
 <app-dialog [title]="table() ? 'Editar mesa ' + table()!.number : 'Nueva mesa'" [busy]="submitting()" (closed)="onClose()">
   <form id="table-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
-    <div class="field">
+    <div class="field short">
       <label for="tf-number">Número de mesa *</label>
       <input
         id="tf-number"
@@ -15,7 +15,7 @@
       }
     </div>
 
-    <div class="field">
+    <div class="field short">
       <label for="tf-capacity">Capacidad (personas) *</label>
       <input
         id="tf-capacity"

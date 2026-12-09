@@ -1,0 +1,101 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Abastecimiento</div>
+    <h1>Compras</h1>
+    <p class="muted">Registra lo que compras; al recibir la compra, las cantidades entran al inventario.</p>
+  </div>
+  <a class="btn primary" routerLink="/compras/nueva" data-testid="new-purchase">Nueva compra</a>
+</div>
+
+<section class="card" aria-labelledby="purchases-title">
+  <h2 id="purchases-title" class="section-title">Listado</h2>
+
+  <form class="filters" role="search" (submit)="apply($event)">
+    <div class="field grow">
+      <label for="pc-search">Buscar</label>
+      <input id="pc-search" type="search" maxlength="60" autocomplete="off" placeholder="Documento o proveedor" data-testid="pc-search"
+        [value]="search()" (input)="search.set($any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="pc-status">Estado</label>
+      <select id="pc-status" data-testid="pc-status" (change)="setStatus($any($event.target).value)">
+        <option value="" [selected]="status() === ''">Todos</option>
+        @for (s of statuses; track s) {
+          <option [value]="s" [selected]="s === status()">{{ statusLabels[s] }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="pc-supplier">Proveedor</label>
+      <select id="pc-supplier" data-testid="pc-supplier" (change)="setSupplier($any($event.target).value)">
+        <option value="" [selected]="supplierId() === null">Todos</option>
+        @for (s of suppliers(); track s.id) {
+          <option [value]="s.id" [selected]="s.id === supplierId()">{{ s.name }}{{ s.active ? '' : ' (inactivo)' }}</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="pc-from">Desde</label>
+      <input id="pc-from" type="date" data-testid="pc-from" [value]="from()" (change)="from.set($any($event.target).value); apply()" />
+    </div>
+    <div class="field">
+      <label for="pc-to">Hasta</label>
+      <input id="pc-to" type="date" data-testid="pc-to" [value]="to()" (change)="to.set($any($event.target).value); apply()" />
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn" data-testid="pc-apply">Buscar</button>
+      @if (filtered) {
+        <button type="button" class="btn" data-testid="pc-clear" (click)="clear()">Limpiar</button>
+      }
+    </div>
+  </form>
+
+  @if (failed()) {
+    <p class="form-error" role="alert" data-testid="pc-error">No se pudo cargar el listado de compras.</p>
+    <button type="button" class="btn small" data-testid="pc-retry" (click)="load()">Reintentar</button>
+  }
+  @if (data(); as page) {
+    @if (page.content.length === 0) {
+      <p class="muted" data-testid="pc-empty">{{ filtered ? 'Ninguna compra coincide con los filtros.' : 'Aún no hay compras. Registra la primera.' }}</p>
+    } @else {
+      <div class="table-wrap" [class.loading]="loading()">
+        <table class="data-table">
+          <caption class="sr-only">Compras</caption>
+          <thead>
+            <tr>
+              <th scope="col">Compra</th>
+              <th scope="col">Proveedor</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Estado</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col"><span class="sr-only">Abrir</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of page.content; track p.id) {
+              <tr data-testid="purchase-row">
+                <td class="cell-name">
+                  <b>#{{ p.id }}</b>
+                  <small class="muted block" data-testid="purchase-document">{{ p.documentNumber || 'Sin documento' }}</small>
+                </td>
+                <td data-label="Proveedor" class="break-anywhere" data-testid="purchase-supplier">{{ p.supplierName }}</td>
+                <td data-label="Fecha">{{ formatDate(p.date) }}</td>
+                <td data-label="Estado">
+                  <span [class]="p.status === 'CANCELLED' ? 'pill danger' : 'pill'" data-testid="purchase-status">{{ statusLabels[p.status] }}</span>
+                  <small class="muted block">{{ p.lineCount }} {{ p.lineCount === 1 ? 'línea' : 'líneas' }}</small>
+                </td>
+                <td data-label="Total" class="num" data-testid="purchase-total">{{ p.total | cop }}</td>
+                <td class="cell-actions">
+                  <a class="btn small" [routerLink]="['/compras', p.id]" data-testid="open-purchase" [attr.aria-label]="'Abrir la compra ' + p.id">Abrir</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pager [total]="page.totalElements" [page]="page.page" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+    }
+  } @else if (loading()) {
+    <p class="muted" data-testid="pc-loading">Cargando compras…</p>
+  }
+</section>

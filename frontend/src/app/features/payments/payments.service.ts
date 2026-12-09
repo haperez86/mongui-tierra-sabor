@@ -3,9 +3,10 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Account, AccountDetail } from '../accounts/accounts.model';
 import { ACCOUNTS_URL, IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
-import { PaymentLine, PaymentMethod, PaymentResult } from './payments.model';
+import { ActivityPage, ActivitySummary, PaymentLine, PaymentMethod, PaymentReceipt, PaymentResult } from './payments.model';
 
 export const PAYMENT_METHODS_URL = '/api/v1/payment-methods';
+export const CASHIER_ME_URL = '/api/v1/cashier/me';
 
 /** The cashier's side of the accounts: what is waiting to be paid, the methods and the payment itself (E7). */
 @Service()
@@ -33,6 +34,23 @@ export class PaymentsService {
       this.#http.post<PaymentResult>(`${ACCOUNTS_URL}/${accountId}/payment`, { expectedVersion, lines }, {
         headers: { [IDEMPOTENCY_KEY_HEADER]: key },
       }),
+    );
+  }
+
+  /** Receipt of the registered payment of an account, as saved (references included). */
+  receipt(accountId: number): Promise<PaymentReceipt> {
+    return firstValueFrom(this.#http.get<PaymentReceipt>(`${ACCOUNTS_URL}/${accountId}/payment`));
+  }
+
+  /** The cashier's own totals for the day range. The server takes the identity from the session: no cashier id is sent. */
+  activitySummary(from: string, to: string): Promise<ActivitySummary> {
+    return firstValueFrom(this.#http.get<ActivitySummary>(`${CASHIER_ME_URL}/summary`, { params: { from, to } }));
+  }
+
+  /** The cashier's own payments, newest first, paged by the server. */
+  activityPayments(from: string, to: string, page: number, size: number): Promise<ActivityPage> {
+    return firstValueFrom(
+      this.#http.get<ActivityPage>(`${CASHIER_ME_URL}/payments`, { params: { from, to, page, size } }),
     );
   }
 }

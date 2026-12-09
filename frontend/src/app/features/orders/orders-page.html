@@ -1,0 +1,88 @@
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Administrador</p>
+    <h1>Pedidos</h1>
+  </div>
+</header>
+
+<form class="card filters" novalidate (submit)="load(); $event.preventDefault()">
+  <div class="field">
+    <label for="od-from">Desde</label>
+    <input id="od-from" type="date" data-testid="od-from" [value]="from()" (input)="onInput('from', $event)" />
+  </div>
+  <div class="field">
+    <label for="od-to">Hasta</label>
+    <input id="od-to" type="date" data-testid="od-to" [value]="to()" (input)="onInput('to', $event)" />
+  </div>
+  <div class="field short">
+    <label for="od-table">Mesa</label>
+    <input id="od-table" type="text" inputmode="numeric" data-testid="od-table" placeholder="Todas" [value]="table()" (input)="onInput('table', $event)" />
+  </div>
+  <div class="field">
+    <label for="od-status">Estado del plato</label>
+    <select id="od-status" data-testid="od-status" [value]="status()" (change)="onStatus($event)">
+      <option value="">Todos</option>
+      @for (s of statuses; track s) {
+        <option [value]="s" [selected]="status() === s">{{ itemLabels[s] }}</option>
+      }
+    </select>
+  </div>
+  @if (formError()) {
+    <p class="form-error" role="alert" data-testid="od-form-error">{{ formError() }}</p>
+  }
+  <div class="actions">
+    <button type="submit" class="btn primary" data-testid="od-apply" [disabled]="loading()">Consultar</button>
+  </div>
+</form>
+
+@if (error()) {
+  <p class="form-error" role="alert" data-testid="od-error">{{ error() }}</p>
+} @else if (loading() && orders().length === 0) {
+  <p class="muted">Cargando pedidos…</p>
+} @else if (orders().length === 0) {
+  <p class="muted" data-testid="od-empty">No hay pedidos con estos filtros.</p>
+} @else {
+  <p class="muted" data-testid="od-total">{{ total() }} {{ total() === 1 ? 'comanda' : 'comandas' }}</p>
+  <ul class="list">
+    @for (o of orders(); track o.commandId) {
+      <li class="card order" data-testid="order">
+        <div class="order-head">
+          <b>Comanda {{ o.sequence }} · Mesa {{ o.tableNumber }}</b>
+          <span class="muted">{{ when(o.sentAt) }}</span>
+          <span class="muted">Ticket {{ o.ticketNumber }} · {{ accountLabel(o.accountStatus) }}</span>
+          <span class="muted">Mesero: {{ o.waiterName }}</span>
+        </div>
+        <div class="order-actions">
+          <button type="button" class="btn small" data-testid="order-toggle" [attr.aria-expanded]="expanded().has(o.commandId)" (click)="toggle(o.commandId)">
+            {{ expanded().has(o.commandId) ? 'Ocultar detalle' : 'Ver detalle' }}
+          </button>
+          <a class="btn small" data-testid="order-account" [routerLink]="['/cuentas', o.accountId]">Ver cuenta</a>
+        </div>
+        @if (expanded().has(o.commandId)) {
+          <ul class="items" data-testid="order-detail">
+            @for (i of o.items; track i.id) {
+              <li class="item" data-testid="order-item">
+                <div class="item-main">
+                  <b>{{ i.product }} ×{{ i.quantity }}</b>
+                  @if (i.note) {
+                    <span class="muted">Observación: {{ i.note }}</span>
+                  }
+                </div>
+                <span class="pill" [class.info]="i.status === 'READY'" data-testid="order-item-status">{{ itemLabels[i.status] }}</span>
+                <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
+                @if (canCancel(o, i)) {
+                  <button type="button" class="btn small" data-testid="cancel-item" (click)="askCancel(o, i)">Cancelar plato</button>
+                }
+              </li>
+            }
+          </ul>
+          <p class="order-total">Total de la comanda <b data-testid="order-total">{{ money(orderTotal(o)) }}</b></p>
+        }
+      </li>
+    }
+  </ul>
+  @if (cancelTarget(); as t) {
+    <app-cancel-item-dialog [target]="t" (cancelled)="onCancelled()" (closed)="cancelTarget.set(null)" />
+  }
+  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+}

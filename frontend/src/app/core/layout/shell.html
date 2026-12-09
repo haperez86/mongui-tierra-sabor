@@ -56,6 +56,7 @@
         <a
           [routerLink]="item.path"
           routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: !!item.exact }"
           ariaCurrentWhenActive="page"
           data-testid="nav-link"
           [attr.title]="collapsed() ? item.label : null"
@@ -84,15 +85,45 @@
   </aside>
 
   <main class="content" id="main">
-    <app-alert-banner />
+    @if (isWaiter()) {
+      <app-alert-banner />
+    }
     <router-outlet />
   </main>
 
+  @if (moreOpen()) {
+    <div class="backdrop more-backdrop" data-testid="more-backdrop" (click)="closeMore(true)" aria-hidden="true"></div>
+    <div class="more-sheet" id="more-sheet" role="dialog" aria-modal="true" aria-label="Más secciones" data-testid="more-sheet" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+      <div class="more-head">
+        <b>Más secciones</b>
+        <button type="button" class="icon-btn" data-testid="more-close" aria-label="Cerrar" (click)="closeMore(true)">
+          <app-icon name="close" [size]="22" />
+        </button>
+      </div>
+      <div class="more-grid">
+        @for (item of bottom().more; track item.path) {
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: !!item.exact }"
+            ariaCurrentWhenActive="page"
+            data-testid="more-link"
+            (click)="closeMore()"
+          >
+            <app-icon [name]="item.icon" [size]="24" />
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      </div>
+    </div>
+  }
+
   <nav class="bottom-nav" data-testid="bottom-nav" aria-label="Navegación principal">
-    @for (item of items(); track item.path) {
+    @for (item of bottom().bar; track item.path) {
       <a
         [routerLink]="item.path"
         routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: !!item.exact }"
         ariaCurrentWhenActive="page"
         data-testid="bottom-nav-link"
       >
@@ -102,6 +133,22 @@
           <span class="badge" data-testid="bottom-ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
         }
       </a>
+    }
+    @if (bottom().more.length) {
+      <button
+        #moreBtn
+        type="button"
+        class="more-btn"
+        [class.active]="moreActive()"
+        data-testid="bottom-more"
+        aria-haspopup="dialog"
+        aria-controls="more-sheet"
+        [attr.aria-expanded]="moreOpen()"
+        (click)="toggleMore()"
+      >
+        <span class="bn-icon"><app-icon name="more" [size]="22" /></span>
+        <span class="bn-label">Más</span>
+      </button>
     }
   </nav>
 </div>

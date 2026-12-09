@@ -1,0 +1,126 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 16px;
+}
+.grid .wide,
+.facts .wide {
+  grid-column: 1 / -1;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px 24px;
+  margin: 0;
+}
+.facts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lines {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.line {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 12px);
+  background: var(--white);
+}
+.line .item {
+  grid-column: 1 / -1;
+}
+.line .subtotal {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--tap-min);
+}
+.line .remove {
+  grid-column: 1 / -1;
+  justify-self: end;
+  min-height: var(--tap-min);
+  margin-top: 8px;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 16px 0 4px;
+  font-size: 18px;
+}
+.total b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.cost-note {
+  margin: 0;
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 32px;
+}
+.actions .btn {
+  min-height: var(--tap-min);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pill {
+  vertical-align: middle;
+  margin-left: 8px;
+  font-size: 13px;
+}
+@media (min-width: 640px) {
+  .grid {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .line {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 0.9fr) minmax(0, 1.4fr) minmax(0, 1.2fr) auto auto;
+    align-items: start;
+  }
+  .line .item {
+    grid-column: auto;
+  }
+  .line .remove {
+    grid-column: auto;
+    margin-top: 28px;
+  }
+  .line .subtotal {
+    margin-top: 24px;
+    min-width: 110px;
+    text-align: right;
+  }
+}
+
+// The back link is a tap target: at least 44 px tall, like every other control.
+[data-testid='back-to-purchases'] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline-end: 12px;
+  color: var(--accent-ink);
+  text-decoration: none;
+}

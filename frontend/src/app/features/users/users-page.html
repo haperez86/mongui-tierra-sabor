@@ -29,7 +29,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (u of rows(); track u.id) {
+          @for (u of paging.slice(); track u.id) {
             <tr data-testid="user-row">
               <td class="cell-name">
                 <b>{{ u.fullName }}</b>
@@ -59,7 +59,7 @@
                   class="btn small"
                   data-testid="toggle-active"
                   [disabled]="busyId() === u.id || (u.id === myId() && u.active)"
-                  (click)="toggleActive(u)"
+                  (click)="requestToggle(u)"
                   [attr.aria-label]="(u.active ? 'Desactivar a ' : 'Activar a ') + u.username"
                 >
                   {{ u.active ? 'Desactivar' : 'Activar' }}
@@ -72,6 +72,7 @@
           }
         </tbody>
       </table>
+      <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
     </div>
   }
 </section>
@@ -81,4 +82,7 @@
 }
 @if (resetting(); as u) {
   <app-password-dialog [user]="u" (saved)="onPasswordReset()" (closed)="resetting.set(null)" />
+}
+@if (deactivating(); as u) {
+  <app-deactivate-dialog [user]="u" (changed)="onDeactivated($event)" (closed)="deactivating.set(null)" />
 }

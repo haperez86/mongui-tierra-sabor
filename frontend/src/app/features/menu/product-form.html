@@ -30,7 +30,7 @@
       </select>
     </div>
 
-    <div class="field">
+    <div class="field short">
       <label for="pf-price">Precio (COP) *</label>
       <input
         id="pf-price"
@@ -89,7 +89,7 @@
           }
         </div>
         @if (model().inventoryItemId) {
-        <div class="field">
+        <div class="field short">
           <label for="pf-units">Unidades por venta ({{ selectedUnit() }}) *</label>
           <input
             id="pf-units"

@@ -77,10 +77,10 @@ Escala 4 px: 4 · 8 · 12 · 16 · 24 · 32. Radio 12 px en tarjetas, 10 px en b
 
 | Rol | Dispositivo principal | Navegación | Secciones |
 |---|---|---|---|
-| Administrador | PC / tablet | Barra lateral | Dashboard · Mesas y QR · Menú e inventario · Usuarios y permisos · (Medios de pago, Reportes, Caja: ver §5) |
+| Administrador | PC / tablet | Barra lateral | Dashboard · Cuentas · Pedidos · Caja · Arqueo de caja · Historial de caja · Menú · Inventario · Informes · Usuarios (Fase 7; Mesas y Cocina son accesos del Dashboard) |
 | Mesero | **Celular** | Barra inferior de 3 pestañas | Mesas · Cuenta · Listos (con contador) |
 | Cocina | Tablet / pantalla fija | Barra superior | Tablero · Historial |
-| Cajero | PC / tablet | Barra superior | Cuentas · Caja |
+| Cajero | PC / tablet | Barra superior | Inicio · Menú · Mesas · Cobros (la caja la opera el administrador desde la Fase 7B) |
 
 Justificación de la organización (el prompt pide justificarla): se integran funciones afines para reducir pantallas.
 - *Mesero*: "Selección de productos", "Observaciones" y "Creación de comanda" viven en **una sola vista** (la cuenta) porque se hacen en secuencia y cambiar de pantalla ralentiza al mesero. "Seguimiento de comandas" y "consumo de la mesa" son la misma lista de platos con estado.
@@ -168,7 +168,7 @@ Cuentas │ Caja                         Caja: ABIERTA  Efectivo esperado $ 120.
 | Admin: Caja / Arqueo / Historial | Reutiliza vistas del cajero en modo consulta | ✘ |
 | Mesero: Dashboard, mesas, QR, cuenta, selección, comanda, observaciones, seguimiento, notificaciones, consumo | Pestañas Mesas · Cuenta · Listos | ✔ |
 | Cocina: tablero, detalle, pendientes/en prep./listos, historial | Tablero con filtros + Historial | ✔ (el "detalle" es el propio ticket) |
-| Cajero: dashboard, cuentas, detalle, pago, comprobante, caja, movimientos, arqueo, historial | Cuentas · Caja | ✔ (historial = comprobantes del día) |
+| Cajero: dashboard, cuentas por cobrar, detalle, pago (caja, movimientos, arqueo e historial pasaron al administrador en la Fase 7) | Cobros | ✔ (sin comprobante impreso) |
 
 `✘` = solo texto/wireframe, **no** hay pantalla funcional en la demo. Se declara en `09`.
 

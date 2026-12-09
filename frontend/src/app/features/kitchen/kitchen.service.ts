@@ -31,6 +31,11 @@ export class KitchenService {
   readonly #connection = signal<Connection>('offline');
   readonly #offsetMs = signal(0);
 
+  /** The last board load failed (the screen offers Reintentar); what was on screen stays. */
+  readonly #loadError = signal(false);
+  readonly loadError = this.#loadError.asReadonly();
+  #inflight: Promise<void> | null = null;
+
   readonly tickets = this.#tickets.asReadonly();
   readonly connection = this.#connection.asReadonly();
   /** Server clock minus device clock, taken at the last refresh. */
@@ -57,11 +62,17 @@ export class KitchenService {
     this.#wake?.();
     this.#attempt = 0;
     this.#tickets.set([]);
+    this.#loadError.set(false);
     this.#connection.set('offline');
   }
 
-  /** Rebuilds the board from the server. A failure keeps what is on screen. */
-  async refresh(): Promise<void> {
+  /** Rebuilds the board from the server. Concurrent calls share one request; a failure keeps what is on screen and is reported by `loadError`. */
+  refresh(): Promise<void> {
+    this.#inflight ??= this.#load().finally(() => (this.#inflight = null));
+    return this.#inflight;
+  }
+
+  async #load(): Promise<void> {
     try {
       const board = await firstValueFrom(this.#http.get<KitchenBoard>(KITCHEN_BOARD_URL));
       if (!this.#running) {
@@ -69,8 +80,12 @@ export class KitchenService {
       }
       this.#offsetMs.set(Date.parse(board.serverTime) - Date.now());
       this.#tickets.set(board.tickets);
+      this.#loadError.set(false);
     } catch {
-      // Offline or a transient error: the next reconnection tries again.
+      // Offline or a transient error: the screen says so and offers Reintentar; the next reconnection tries again.
+      if (this.#running) {
+        this.#loadError.set(true);
+      }
     }
   }
 

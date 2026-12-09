@@ -46,6 +46,8 @@ public class SaleStockService {
 
     public static final String INSUFFICIENT_STOCK = "INSUFFICIENT_STOCK";
     public static final String ITEM_INACTIVE = "ITEM_INACTIVE";
+    /** Índice único parcial de V12 contra el doble descuento y la doble reposición. */
+    static final String SALE_UNIQUE_KEY = "uq_movement_command_item_item_type";
 
     /** Un plato vendido: el plato de la comanda, su producto y cuántas porciones. */
     public record Sale(long commandItemId, long productId, int quantity) {
@@ -183,9 +185,20 @@ public class SaleStockService {
         try {
             movements.saveAllAndFlush(written);
         } catch (DataIntegrityViolationException e) {
+            if (!violatesSaleUniqueKey(e)) {
+                // Cualquier otro error de integridad (p. ej. un valor que no cabe en la columna) no es un duplicado:
+                // se propaga tal cual para que no se confunda con "ya registrado" y quede su causa real en el log.
+                throw e;
+            }
             // Solo ocurre si alguien se saltó los bloqueos: ganó la clave única y esta operación se deshace entera.
             throw BusinessException.conflict("El inventario de este plato ya se registró.");
         }
+    }
+
+    /** {@code true} solo si la violación es de la clave única de V12 (plato, artículo y tipo de movimiento). */
+    static boolean violatesSaleUniqueKey(DataIntegrityViolationException error) {
+        String cause = error.getMostSpecificCause().getMessage();
+        return cause != null && cause.contains(SALE_UNIQUE_KEY);
     }
 
     private static String reason(String prefix, String name) {

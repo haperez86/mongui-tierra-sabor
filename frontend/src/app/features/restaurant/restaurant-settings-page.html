@@ -1,0 +1,135 @@
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Administrador</p>
+    <h1>Configuración del restaurante</h1>
+    <p class="muted">Esta información sale en los comprobantes y tickets de tu restaurante.</p>
+  </div>
+</header>
+
+@if (loadError()) {
+  <p class="form-error" role="alert" data-testid="rs-error">{{ loadError() }}</p>
+  <button type="button" class="btn small" data-testid="rs-retry" (click)="load()">Reintentar</button>
+} @else if (loading()) {
+  <p class="muted" data-testid="rs-loading">Cargando la configuración…</p>
+} @else {
+  <div class="layout">
+    <form class="stack" novalidate (submit)="save(); $event.preventDefault()" data-testid="rs-form">
+      <section class="card" aria-labelledby="rs-identity">
+        <h2 id="rs-identity">Identidad del negocio</h2>
+
+        <div class="logo-box">
+          <div class="logo-frame" data-testid="rs-logo-frame">
+            @if (previewLogo(); as logo) {
+              <img [src]="logo" alt="Logo del restaurante" data-testid="rs-logo-preview" />
+            } @else {
+              <span class="muted" data-testid="rs-logo-empty">Sin logo</span>
+            }
+          </div>
+          <div class="logo-actions">
+            <input #fileInput type="file" hidden accept="image/png,image/jpeg" data-testid="rs-logo-input" aria-label="Archivo del logo" (change)="onFile($event)" />
+            @if (pendingFile(); as file) {
+              <p class="muted" data-testid="rs-logo-pending">{{ file.name }} · listo para subir</p>
+              <div class="row">
+                <button type="button" class="btn primary small" data-testid="rs-logo-apply" [disabled]="uploading()" (click)="uploadLogo()">
+                  {{ uploading() ? 'Subiendo…' : 'Usar este logo' }}
+                </button>
+                <button type="button" class="btn small" data-testid="rs-logo-cancel" [disabled]="uploading()" (click)="cancelLogo()">Cancelar</button>
+              </div>
+            } @else {
+              <div class="row">
+                <button type="button" class="btn small" data-testid="rs-logo-choose" [disabled]="deleting()" (click)="chooseLogo()">
+                  {{ hasLogo() ? 'Reemplazar logo' : 'Subir logo' }}
+                </button>
+                @if (hasLogo() && !confirmingDelete()) {
+                  <button type="button" class="btn small danger" data-testid="rs-logo-delete" (click)="askDelete()">Eliminar logo</button>
+                }
+              </div>
+            }
+            @if (confirmingDelete()) {
+              <div class="confirm" role="alertdialog" aria-label="Confirmar eliminación del logo" data-testid="rs-logo-confirm">
+                <p>¿Quitar el logo? Los comprobantes dejarán de mostrarlo.</p>
+                <div class="row">
+                  <button type="button" class="btn small danger" data-testid="rs-logo-delete-confirm" [disabled]="deleting()" (click)="deleteLogo()">
+                    {{ deleting() ? 'Eliminando…' : 'Sí, eliminar' }}
+                  </button>
+                  <button type="button" class="btn small" data-testid="rs-logo-delete-cancel" [disabled]="deleting()" (click)="cancelDelete()">Conservar</button>
+                </div>
+              </div>
+            }
+            <p class="hint muted">PNG o JPEG, máximo 1 MB y 2000 × 2000 píxeles.</p>
+            @if (logoError()) {
+              <p class="form-error" role="alert" data-testid="rs-logo-error">{{ logoError() }}</p>
+            }
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="rs-name">Nombre comercial</label>
+          <input id="rs-name" type="text" autocomplete="off" data-testid="rs-name" [attr.maxlength]="limits.name + 20" [value]="name()" [attr.aria-invalid]="attempted() && errors().name ? 'true' : null" (input)="onInput('name', $event)" />
+          @if (attempted() && errors().name) {
+            <p class="field-error" data-testid="rs-name-error">{{ errors().name }}</p>
+          }
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rs-contact">
+        <h2 id="rs-contact">Contacto</h2>
+        <p class="muted">Todo es opcional.</p>
+        <div class="field">
+          <label for="rs-address">Dirección</label>
+          <input id="rs-address" type="text" autocomplete="off" data-testid="rs-address" [value]="address()" [attr.aria-invalid]="attempted() && errors().address ? 'true' : null" (input)="onInput('address', $event)" />
+          @if (attempted() && errors().address) {
+            <p class="field-error" data-testid="rs-address-error">{{ errors().address }}</p>
+          }
+        </div>
+        <div class="field short">
+          <label for="rs-phone">Teléfono</label>
+          <input id="rs-phone" type="tel" inputmode="tel" autocomplete="off" data-testid="rs-phone" [value]="phone()" [attr.aria-invalid]="attempted() && errors().phone ? 'true' : null" (input)="onInput('phone', $event)" />
+          @if (attempted() && errors().phone) {
+            <p class="field-error" data-testid="rs-phone-error">{{ errors().phone }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="rs-email">Correo electrónico de contacto</label>
+          <input id="rs-email" type="email" inputmode="email" autocomplete="off" data-testid="rs-email" [value]="email()" [attr.aria-invalid]="attempted() && errors().email ? 'true' : null" (input)="onInput('email', $event)" />
+          @if (attempted() && errors().email) {
+            <p class="field-error" data-testid="rs-email-error">{{ errors().email }}</p>
+          }
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rs-receipts">
+        <h2 id="rs-receipts">Comprobantes</h2>
+        <div class="field">
+          <label for="rs-footer">Mensaje al pie del comprobante</label>
+          <textarea id="rs-footer" rows="2" data-testid="rs-footer" [value]="footer()" [attr.aria-invalid]="attempted() && errors().receiptFooter ? 'true' : null" (input)="onInput('footer', $event)"></textarea>
+          <p class="hint muted" data-testid="rs-footer-count">{{ footer().trim().length }} / {{ limits.footer }}</p>
+          @if (attempted() && errors().receiptFooter) {
+            <p class="field-error" data-testid="rs-footer-error">{{ errors().receiptFooter }}</p>
+          }
+        </div>
+      </section>
+
+      <div class="save-bar">
+        @if (saveError()) {
+          <p class="form-error" role="alert" data-testid="rs-save-error">{{ saveError() }}</p>
+        }
+        @if (savedMessage()) {
+          <p class="saved" role="status" data-testid="rs-saved">{{ savedMessage() }}</p>
+        }
+        <p class="muted" data-testid="rs-updated">{{ updatedInfo() }}</p>
+        <button type="submit" class="btn primary" data-testid="rs-save" [disabled]="saving() || !dirty()">
+          {{ saving() ? 'Guardando…' : 'Guardar cambios' }}
+        </button>
+      </div>
+    </form>
+
+    <aside class="preview" aria-labelledby="rs-preview-title">
+      <h2 id="rs-preview-title">Vista previa del comprobante</h2>
+      <p class="muted">Impresión térmica de 80 mm con datos de ejemplo. Se actualiza mientras escribes.</p>
+      <div class="paper" data-testid="rs-receipt-preview">
+        <app-payment-receipt [receipt]="sample" [preview]="true" [identity]="previewIdentity()" />
+      </div>
+    </aside>
+  </div>
+}

@@ -35,7 +35,8 @@ Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedi
 | Ver mapa de mesas libres/ocupadas | ✔ | ✔ | — | ◐ solo la mesa de cada cuenta |
 | Identificar mesa por QR | — | ✔ | — | — |
 | Abrir cuenta | — | ✔ | — | — |
-| Ver cuenta | ✔ | ◐ solo las propias (RP-01) | — | ✔ |
+| Ver cuenta (el administrador solo supervisa: `/cuentas`) | ✔ | ◐ solo las propias (RP-01) | — | ✔ |
+| Supervisar pedidos del día o de un rango (`/pedidos`, Fase 7A) | ✔ | — | — | — |
 | Agregar comandas a cuenta OPEN | — | ◐ responsable | — | — |
 | Observación por plato | — | ✔ | lectura | lectura |
 | Cancelar plato en `PENDING` (solo con la cuenta `OPEN`) | ✔ | ◐ responsable | — | — |
@@ -47,11 +48,13 @@ Sistema web para operar un restaurante con servicio en mesa: el mesero toma pedi
 | Solicitar cierre de cuenta | — | ◐ responsable | — | — |
 | Registrar pago y cerrar cuenta | — | — | — | ✔ |
 | Configurar medios de pago | ✔ | — | — | — |
-| Abrir caja / movimientos / arqueo | ◐ consulta | — | — | ✔ |
-| Historial de caja | ✔ | — | — | ✔ |
-| Reportes | ✔ | — | — | ◐ solo caja del día |
+| Abrir caja / movimientos / arqueo / cierre | ✔ | — | — | — |
+| Historial de caja (`/arqueo/historial`, Fase 7C) | ✔ | — | — | — |
+| Reportes | ✔ | — | — | — |
 
 Regla transversal: la cocina **nunca ve precios ni datos de pago**.
+
+**Paridad del administrador (Fase 7).** El menú del ADMIN tiene diez módulos: Dashboard, Cuentas, Pedidos, Caja, Arqueo de caja, Historial de caja, Menú, Inventario, Informes y Usuarios. Mesas y Cocina no están en su menú lateral: el ADMIN llega a ellas desde dos accesos del Dashboard (las rutas `/mesas` y `/cocina` siguen existiendo). El ADMIN supervisa cuentas, pedidos y el tablero de cocina, y administra la caja de principio a fin, pero **no** realiza acciones de mesero ni de cocina (abrir cuentas, solicitar cierre o reabrir, marcar entregado, cambiar estados de cocina) ni cobra. El CASHIER solo consulta las cuentas por cobrar y registra pagos, y su cobro exige una caja abierta por el ADMIN.
 
 ## 5. Módulos
 
@@ -65,7 +68,7 @@ Regla transversal: la cocina **nunca ve precios ni datos de pago**.
 | M6 Comandas | Crear, agregar, cancelar plato, estados por plato | WAITER, KITCHEN |
 | M7 Alertas | Eventos SSE, notificaciones, recuperación | WAITER (destino), KITCHEN (origen), CASHIER/ADMIN (cierre) |
 | M8 Pagos | Registro, medios, comprobante | CASHIER |
-| M9 Caja | Apertura, movimientos, arqueo, historial | CASHIER, ADMIN |
+| M9 Caja | Apertura, movimientos, arqueo, cierre, historial | ADMIN |
 | M10 Reportes | Ventas, productos, medios de pago, tiempos de cocina | ADMIN |
 
 ## 6. Conceptos clave: cuenta, comanda, plato

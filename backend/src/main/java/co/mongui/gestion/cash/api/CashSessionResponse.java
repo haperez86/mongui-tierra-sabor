@@ -13,9 +13,16 @@ import co.mongui.gestion.cash.domain.CashMovement;
 public record CashSessionResponse(Long id, String status, long openingAmount, Instant openedAt, String openedBy,
         Instant closedAt, String closedBy, long cashSales, long cashIn, long cashOut, long expectedCash,
         Long countedCash, Long difference, String result, List<CountRef> counts, List<MovementResponse> movements,
-        String observations, Instant countSavedAt, boolean countStale) {
+        String observations, Instant countSavedAt, boolean countStale, List<MethodResponse> electronic) {
 
     public record CountRef(int denomination, int quantity) {
+    }
+
+    /**
+     * Conciliación de un medio electrónico: ventas registradas, valor verificado y diferencia (verificado - ventas).
+     * {@code reported} y {@code difference} son nulos si el medio no se verificó. No son efectivo del cajón.
+     */
+    public record MethodResponse(String code, String name, long sales, Long reported, Long difference) {
     }
 
     public record MovementResponse(Long id, String type, long amount, String reason, String userName,
@@ -36,6 +43,7 @@ public record CashSessionResponse(Long id, String status, long openingAmount, In
                 d.result() == null ? null : d.result().name(),
                 d.counts().stream().map(c -> new CountRef(c.getDenomination(), c.getQuantity())).toList(),
                 d.movements().stream().map(m -> MovementResponse.from(m, d.names().getOrDefault(m.getUserId(), ""))).toList(),
-                s.getObservations(), s.getCountSavedAt(), d.countStale());
+                s.getObservations(), s.getCountSavedAt(), d.countStale(),
+                d.methods().stream().map(m -> new MethodResponse(m.code(), m.name(), m.sales(), m.reported(), m.difference())).toList());
     }
 }

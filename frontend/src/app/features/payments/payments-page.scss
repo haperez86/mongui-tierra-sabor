@@ -104,6 +104,11 @@
   .btn {
     justify-self: end;
   }
+
+  // The reference sits on its own row below method and amount, full width, so a long transaction number fits at 360 px.
+  .reference-field {
+    grid-column: 1 / -1;
+  }
 }
 
 .sums {
@@ -129,10 +134,6 @@
   margin-top: 12px;
 }
 
-.open-cash {
-  margin-bottom: 4px;
-}
-
 .result {
   display: grid;
   gap: 8px;
@@ -155,9 +156,21 @@
 
   li {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 12px;
+    gap: 2px 12px;
   }
+
+  .reference {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 @media (min-width: 768px) {
@@ -167,5 +180,41 @@
 
   .submit {
     width: auto;
+  }
+}
+
+.handover-field {
+  margin-top: 12px;
+}
+
+.change-due {
+  margin: 6px 0 0;
+  font-size: 1.05rem;
+
+  b {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.handover {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .change dd {
+    color: var(--terra);
+    font-size: 1.2rem;
   }
 }

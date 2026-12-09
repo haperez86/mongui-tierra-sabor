@@ -1,21 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CashSession } from './cash.model';
-import { CASH_CLOSE_URL, CASH_COUNT_URL, CASH_CURRENT_URL, CASH_MOVEMENTS_URL, CASH_URL } from './cash.service';
+import { provideRouter } from '@angular/router';
+import { CashMovement, CashSession } from './cash.model';
+import { CASH_CURRENT_URL, CASH_MOVEMENTS_URL, CASH_URL } from './cash.service';
 import { CashPage } from './cash-page';
 
 const OPEN: CashSession = {
   id: 1, status: 'OPEN', openingAmount: 100000, openedAt: '2026-12-06T13:00:00Z', openedBy: 'Carla Gómez',
   closedAt: null, closedBy: null, cashSales: 45000, cashIn: 10000, cashOut: 5000, expectedCash: 150000,
   countedCash: null, difference: null, result: null, counts: [], movements: [], observations: null,
-  countSavedAt: null, countStale: false,
+  countSavedAt: null, countStale: false, electronic: [],
 };
-const COUNTED: CashSession = {
-  ...OPEN, countedCash: 145000, difference: -5000, result: 'SHORTAGE', countSavedAt: '2026-12-06T20:00:00Z',
-  counts: [{ denomination: 100000, quantity: 1 }, { denomination: 20000, quantity: 2 }, { denomination: 5000, quantity: 1 }],
-};
-const CLOSED: CashSession = { ...COUNTED, status: 'CLOSED', closedAt: '2026-12-06T21:00:00Z', closedBy: 'Carla Gómez' };
 
 describe('CashPage', () => {
   let fixture: ComponentFixture<CashPage>;
@@ -39,7 +35,7 @@ describe('CashPage', () => {
   }
 
   async function create(current: CashSession | 'closed' | { status: number; code: string | null }): Promise<void> {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(CashPage);
     root = fixture.nativeElement;
@@ -201,147 +197,111 @@ describe('CashPage', () => {
     expect($('[data-testid="open-cash"]')).not.toBeNull();
   });
 
-  describe('count and close', () => {
-    async function count(quantities: Record<number, string>): Promise<void> {
-      const inputs = all('[data-testid="count-qty"]');
-      for (const [i, el] of inputs.entries()) {
-        const denomination = Number(el.id.replace('qty-', ''));
-        if (quantities[denomination] !== undefined) await type('[data-testid="count-qty"]', quantities[denomination], i);
-      }
-    }
+  describe('idempotency of the movements (P1)', () => {
+    const CREATED: CashMovement = { id: 7, type: 'OUT', amount: 2500, reason: 'Hielo', userName: 'Carla Gómez', createdAt: '2026-12-06T14:00:00Z' };
+    const keyOf = (req: { request: { headers: { get(name: string): string | null } } }) => req.request.headers.get('Idempotency-Key');
 
-    it('lists the 11 denominations with subtotals and computes counted, difference and result live', async () => {
+    it('the first request carries an Idempotency-Key (1 to 80 characters)', async () => {
       await create(OPEN);
-      expect(all('[data-testid="count-row"]')).toHaveLength(11);
-      expect(text('[data-testid="count-counted"]')).toMatch(/^\$ 0$/);
-      await count({ 100000: '1', 20000: '2', 5000: '1' });
-      expect(all('[data-testid="count-subtotal"]').map((e) => e.textContent?.trim())).toContain('$ 40.000');
-      expect(text('[data-testid="count-counted"]')).toMatch(/145\.000/);
-      expect(text('[data-testid="count-expected"]')).toMatch(/150\.000/);
-      expect(text('[data-testid="count-difference"]')).toContain('5.000');
-      expect(text('[data-testid="count-result"]')).toBe('Faltante');
-      await count({ 5000: '3' });
-      expect(text('[data-testid="count-result"]')).toBe('Sobrante');
-      expect(text('[data-testid="count-difference"]')).toContain('+');
-      await count({ 5000: '2' });
-      expect(text('[data-testid="count-counted"]')).toMatch(/150\.000/);
-      expect(text('[data-testid="count-result"]')).toBe('Exacto');
+      await addMovement('OUT', '2500', 'Hielo');
+      const req = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(req);
+      expect(key).toBeTruthy();
+      expect(key!.length).toBeGreaterThan(0);
+      expect(key!.length).toBeLessThanOrEqual(80);
+      req.flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
     });
 
-    it('rejects invalid quantities and an observation over 500 characters', async () => {
+    it('retrying the same body after a network failure reuses the key; the form keeps its data', async () => {
       await create(OPEN);
-      await count({ 100000: '-1' });
-      expect(text('[data-testid="error-quantity"]')).toContain('entera mayor o igual que cero');
-      expect(btn('[data-testid="save-count"]').disabled).toBe(true);
-      await count({ 100000: '1.5' });
-      expect(btn('[data-testid="save-count"]').disabled).toBe(true);
-      await count({ 100000: '1' });
-      expect($('[data-testid="error-quantity"]')).toBeNull();
-      await type('[data-testid="count-observations"]', 'x'.repeat(501));
-      expect(text('[data-testid="error-observations"]')).toContain('Máximo 500');
-      expect(btn('[data-testid="save-count"]').disabled).toBe(true);
+      await addMovement('OUT', '2500', 'Hielo');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.error(new ProgressEvent('error'));
+      await settle();
+      expect(text('[data-testid="mv-error"]')).not.toBe('');
+      expect((root.querySelector('[data-testid="mv-amount"]') as HTMLInputElement).value).toBe('2500');
+
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const retry = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(retry)).toBe(key);
+      // the server answers the replay with 200 and the original movement: it is a success
+      retry.flush(CREATED, { status: 200, statusText: 'OK' });
+      await settle();
+      answerCurrent({ ...OPEN, movements: [CREATED] });
+      await settle();
+      expect(all('[data-testid="mv-row"]')).toHaveLength(1);
+      expect((root.querySelector('[data-testid="mv-amount"]') as HTMLInputElement).value).toBe('');
     });
 
-    it('saves the count: only non-zero lines and trimmed observations, then enables closing', async () => {
+    it('a rejected movement keeps its key; editing the body starts a new one', async () => {
       await create(OPEN);
-      expect(btn('[data-testid="close-cash"]').disabled).toBe(true);
-      expect(text('[data-testid="close-hint"]')).toContain('Guarda el conteo');
-      await count({ 100000: '1', 20000: '2', 5000: '1' });
-      await type('[data-testid="count-observations"]', '  Todo bien  ');
-      btn('[data-testid="save-count"]').click();
-      const req = http.expectOne(CASH_COUNT_URL);
-      expect(req.request.method).toBe('PUT');
-      expect(req.request.body).toEqual({
-        counts: [{ denomination: 100000, quantity: 1 }, { denomination: 20000, quantity: 2 }, { denomination: 5000, quantity: 1 }],
-        observations: 'Todo bien',
-      });
-      req.flush({ ...COUNTED, observations: 'Todo bien' });
+      await addMovement('OUT', '999999', 'Pago');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.flush({ status: 422, code: 'OUT_ABOVE_EXPECTED', detail: 'x' }, { status: 422, statusText: 'Unprocessable' });
       await settle();
-      expect(btn('[data-testid="close-cash"]').disabled).toBe(false);
-      expect($('[data-testid="close-hint"]')).toBeNull();
-      expect($('[data-testid="count-stale"]')).toBeNull();
+
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const same = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(same)).toBe(key);
+      same.flush({ status: 422, code: 'OUT_ABOVE_EXPECTED', detail: 'x' }, { status: 422, statusText: 'Unprocessable' });
+      await settle();
+
+      await type('[data-testid="mv-amount"]', '1000');
+      btn('[data-testid="save-movement"]').click();
+      await settle();
+      const edited = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(edited)).not.toBe(key);
+      edited.flush({ ...CREATED, amount: 1000 }, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
     });
 
-    it('countStale shows the notice and blocks closing until the count is saved again', async () => {
-      await create({ ...COUNTED, countStale: true });
-      expect(text('[data-testid="count-stale"]')).toBe('Hubo movimientos después del conteo: vuelve a guardarlo.');
-      expect(btn('[data-testid="close-cash"]').disabled).toBe(true);
-      expect(text('[data-testid="close-hint"]')).toContain('Vuelve a guardar');
-      btn('[data-testid="save-count"]').click();
-      http.expectOne(CASH_COUNT_URL).flush(COUNTED);
+    it('after a confirmed movement, the same content entered again is a new operation with another key', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const first = http.expectOne(CASH_MOVEMENTS_URL);
+      const key = keyOf(first);
+      first.flush(CREATED, { status: 201, statusText: 'Created' });
       await settle();
-      expect($('[data-testid="count-stale"]')).toBeNull();
-      expect(btn('[data-testid="close-cash"]').disabled).toBe(false);
+      answerCurrent(OPEN);
+      await settle();
+
+      await addMovement('OUT', '2500', 'Hielo');
+      const second = http.expectOne(CASH_MOVEMENTS_URL);
+      expect(keyOf(second)).not.toBe(key);
+      expect(second.request.body).toEqual({ type: 'OUT', amount: 2500, reason: 'Hielo' });
+      second.flush({ ...CREATED, id: 8 }, { status: 201, statusText: 'Created' });
+      await settle();
+      answerCurrent(OPEN);
+      await settle();
     });
 
-    it('confirms the close showing expected, counted and difference; cancelling sends nothing', async () => {
-      await create(COUNTED);
-      btn('[data-testid="close-cash"]').click();
+    it('while a request is in flight a second click sends nothing', async () => {
+      await create(OPEN);
+      await addMovement('OUT', '2500', 'Hielo');
+      const req = http.expectOne(CASH_MOVEMENTS_URL);
+      btn('[data-testid="save-movement"]').click();
       await settle();
-      expect(text('[data-testid="close-expected"]')).toMatch(/150\.000/);
-      expect(text('[data-testid="close-counted"]')).toMatch(/145\.000/);
-      expect(text('[data-testid="close-difference"]')).toContain('Faltante');
-      btn('[data-testid="close-cancel"]').click();
+      http.expectNone(CASH_MOVEMENTS_URL);
+      req.flush(CREATED, { status: 201, statusText: 'Created' });
       await settle();
-      expect($('[data-testid="close-confirm"]')).toBeNull();
-      http.expectNone(CASH_CLOSE_URL);
+      answerCurrent(OPEN);
+      await settle();
     });
+  });
 
-    it('closes with no body and shows the closed summary with the open form again', async () => {
-      await create(COUNTED);
-      btn('[data-testid="close-cash"]').click();
-      await settle();
-      btn('[data-testid="close-confirm"]').click();
-      const req = http.expectOne(CASH_CLOSE_URL);
-      expect(req.request.method).toBe('POST');
-      expect(req.request.body).toBeNull();
-      req.flush(CLOSED);
-      await settle();
-      expect(text('[data-testid="closed-expected"]')).toMatch(/150\.000/);
-      expect(text('[data-testid="closed-counted"]')).toMatch(/145\.000/);
-      expect(text('[data-testid="closed-difference"]')).toContain('5.000');
-      expect(text('[data-testid="closed-result"]')).toBe('Faltante');
-      expect($('[data-testid="open-cash"]')).not.toBeNull();
-      expect($('[data-testid="sum-expected"]')).toBeNull();
-    });
-
-    it.each([
-      ['COUNT_REQUIRED', 'Realiza el arqueo antes de cerrar la caja.'],
-      ['COUNT_STALE', 'vuelve a guardarlo para cerrar'],
-    ])('%s shows its Spanish message, closes the dialog and reloads the session', async (code, message) => {
-      await create(COUNTED);
-      btn('[data-testid="close-cash"]').click();
-      await settle();
-      btn('[data-testid="close-confirm"]').click();
-      http.expectOne(CASH_CLOSE_URL).flush({ status: 409, code, detail: 'x' }, { status: 409, statusText: 'Conflict' });
-      await settle();
-      answerCurrent({ ...COUNTED, countStale: code === 'COUNT_STALE' });
-      await settle();
-      expect(text('[data-testid="close-error"]')).toContain(message);
-      expect($('[data-testid="close-confirm"]')).toBeNull();
-      expect($('[data-testid="sum-expected"]')).not.toBeNull();
-    });
-
-    it('CASH_NOT_OPEN on close reloads into the closed register', async () => {
-      await create(COUNTED);
-      btn('[data-testid="close-cash"]').click();
-      await settle();
-      btn('[data-testid="close-confirm"]').click();
-      http.expectOne(CASH_CLOSE_URL).flush({ status: 409, code: 'CASH_NOT_OPEN', detail: 'x' }, { status: 409, statusText: 'Conflict' });
-      await settle();
-      answerCurrent('closed');
-      await settle();
-      expect($('[data-testid="open-cash"]')).not.toBeNull();
-    });
-
-    it('a double tap on confirm sends one request', async () => {
-      await create(COUNTED);
-      btn('[data-testid="close-cash"]').click();
-      await settle();
-      btn('[data-testid="close-confirm"]').click();
-      btn('[data-testid="close-confirm"]').click();
-      http.expectOne(CASH_CLOSE_URL).flush(CLOSED);
-      await settle();
-    });
+  it('links to the count and close, which now live in Arqueo', async () => {
+    await create(OPEN);
+    expect($('[data-testid="go-count"]')?.getAttribute('href')).toBe('/arqueo');
+    expect($('[data-testid="count-row"]')).toBeNull();
+    expect($('[data-testid="close-cash"]')).toBeNull();
   });
 });

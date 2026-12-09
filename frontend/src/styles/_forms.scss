@@ -39,9 +39,23 @@
     }
   }
 
+  input[inputmode='numeric'],
+  input[inputmode='decimal'] {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
   textarea {
     min-height: 96px;
     resize: vertical;
+  }
+
+  // A field sized to its data: amounts and quantities are short, they must not stretch like a description.
+  &.short {
+    max-width: 220px;
+  }
+
+  &.narrow {
+    max-width: 140px;
   }
 }
 

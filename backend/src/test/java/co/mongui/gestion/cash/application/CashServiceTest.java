@@ -29,6 +29,10 @@ import co.mongui.gestion.cash.domain.CashResult;
 import co.mongui.gestion.cash.domain.CashSession;
 import co.mongui.gestion.cash.domain.CashSessionStatus;
 import co.mongui.gestion.cash.infrastructure.CashCountRepository;
+import co.mongui.gestion.cash.infrastructure.CashMethodReportRepository;
+import co.mongui.gestion.cash.domain.CashMethodReport;
+import co.mongui.gestion.payments.domain.PaymentMethod;
+import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
 import co.mongui.gestion.cash.infrastructure.CashMovementRepository;
 import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.shared.error.BusinessException;
@@ -46,6 +50,8 @@ class CashServiceTest {
     private CashSessionRepository sessions;
     private CashMovementRepository movements;
     private CashCountRepository counts;
+    private CashMethodReportRepository methodReports;
+    private PaymentMethodRepository paymentMethods;
     private AppUserRepository users;
     private CashSession session;
     private CashService service;
@@ -56,7 +62,15 @@ class CashServiceTest {
         movements = mock(CashMovementRepository.class);
         counts = mock(CashCountRepository.class);
         users = mock(AppUserRepository.class);
-        service = new CashService(sessions, movements, counts, users, Clock.fixed(NOW, ZoneOffset.UTC));
+        methodReports = mock(CashMethodReportRepository.class);
+        paymentMethods = mock(PaymentMethodRepository.class);
+        when(paymentMethods.findAll()).thenReturn(List.of(method("CASH", "Efectivo", true, true, 1),
+                method("NEQUI", "Nequi", true, false, 2), method("DAVIPLATA", "Daviplata", true, false, 3),
+                method("CARD", "Tarjeta", false, false, 5)));
+        when(paymentMethods.findByCodeIn(any())).thenAnswer(inv -> paymentMethods.findAll().stream()
+                .filter(m -> ((java.util.Collection<?>) inv.getArgument(0)).contains(m.getCode())).toList());
+        service = new CashService(sessions, movements, counts, methodReports, paymentMethods, users,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         session = CashSession.open(100_000, CASHIER, NOW.minusSeconds(3600));
         ReflectionTestUtils.setField(session, "id", 1L);
         when(sessions.lockOpen()).thenReturn(Optional.of(session));
@@ -74,6 +88,18 @@ class CashServiceTest {
                 assertThat(e.getProperties()).containsEntry("code", code);
             }
         });
+    }
+
+    private static PaymentMethod method(String code, String name, boolean active, boolean cash, int order) {
+        return new PaymentMethod(code, name, active, cash, order);
+    }
+
+    private static List<CashService.MethodReportLine> reports(Object... pairs) {
+        var list = new java.util.ArrayList<CashService.MethodReportLine>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            list.add(new CashService.MethodReportLine((String) pairs[i], ((Number) pairs[i + 1]).longValue()));
+        }
+        return list;
     }
 
     private static List<CashService.CountLine> count(int... pairs) {
@@ -185,7 +211,7 @@ class CashServiceTest {
         when(sessions.lockOpen()).thenReturn(Optional.empty());
         assertRejected(() -> service.addMovement(CashMovementType.IN, 1000, "Algo", CASHIER), HttpStatus.CONFLICT,
                 "CASH_NOT_OPEN");
-        assertRejected(() -> service.saveCount(count(1000, 1), null), HttpStatus.CONFLICT, "CASH_NOT_OPEN");
+        assertRejected(() -> service.saveCount(count(1000, 1), null, null), HttpStatus.CONFLICT, "CASH_NOT_OPEN");
         assertRejected(() -> service.close(CASHIER), HttpStatus.CONFLICT, "CASH_NOT_OPEN");
     }
 
@@ -195,7 +221,7 @@ class CashServiceTest {
     @DisplayName("arqueo: cuenta por denominación, guarda las 11 y calcula contado, diferencia y resultado")
     void saveCount() {
         // 1×100.000 + 3×20.000 = 160.000 contra 155.000 esperados: sobrante de 5.000
-        CashService.Detail detail = service.saveCount(count(100_000, 1, 20_000, 3), "  Billete extra ");
+        CashService.Detail detail = service.saveCount(count(100_000, 1, 20_000, 3), "  Billete extra ", null);
 
         ArgumentCaptor<List<CashCount>> saved = ArgumentCaptor.forClass(List.class);
         verify(counts).saveAll(saved.capture());
@@ -217,10 +243,10 @@ class CashServiceTest {
     @Test
     @DisplayName("arqueo: faltante y exacto")
     void shortageAndExact() {
-        CashService.Detail shortage = service.saveCount(count(100_000, 1, 50_000, 1), null); // 150.000 contra 155.000
+        CashService.Detail shortage = service.saveCount(count(100_000, 1, 50_000, 1), null, null); // 150.000 contra 155.000
         assertThat(shortage.difference()).isEqualTo(-5_000);
         assertThat(shortage.result()).isEqualTo(CashResult.SHORTAGE);
-        CashService.Detail exact = service.saveCount(count(100_000, 1, 50_000, 1, 5_000, 1), null); // 155.000
+        CashService.Detail exact = service.saveCount(count(100_000, 1, 50_000, 1, 5_000, 1), null, null); // 155.000
         assertThat(exact.difference()).isZero();
         assertThat(exact.result()).isEqualTo(CashResult.EXACT);
     }
@@ -230,7 +256,7 @@ class CashServiceTest {
     void saveCountReplaces() {
         CashCount old = new CashCount(1L, 20_000, 7);
         when(counts.findByCashSessionIdOrderByDenominationDesc(1L)).thenReturn(List.of(old));
-        service.saveCount(count(20_000, 2), null);
+        service.saveCount(count(20_000, 2), null, null);
         assertThat(old.getQuantity()).isEqualTo(2);
         ArgumentCaptor<List<CashCount>> saved = ArgumentCaptor.forClass(List.class);
         verify(counts).saveAll(saved.capture());
@@ -240,10 +266,10 @@ class CashServiceTest {
     @Test
     @DisplayName("arqueo: denominación inválida, repetida, cantidad negativa y observaciones largas son 400")
     void saveCountValidation() {
-        assertRejected(() -> service.saveCount(count(7_000, 1), null), HttpStatus.BAD_REQUEST, null);
-        assertRejected(() -> service.saveCount(count(1_000, 1, 1_000, 2), null), HttpStatus.BAD_REQUEST, null);
-        assertRejected(() -> service.saveCount(count(1_000, -1), null), HttpStatus.BAD_REQUEST, null);
-        assertRejected(() -> service.saveCount(count(1_000, 1), "x".repeat(501)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(7_000, 1), null, null), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1, 1_000, 2), null, null), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, -1), null, null), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), "x".repeat(501), null), HttpStatus.BAD_REQUEST, null);
         verify(counts, never()).saveAll(any());
         assertThat(session.getCountSavedAt()).isNull();
     }
@@ -293,5 +319,116 @@ class CashServiceTest {
         service.close(CASHIER);
         assertThat(session.getStatus()).isEqualTo(CashSessionStatus.CLOSED);
         assertThat(session.getDifference()).isEqualTo(-55_000);
+    }
+
+    // ---- detalle de un turno (historial, Fase 7C)
+
+    @Test
+    @DisplayName("detalle de un turno cerrado: esperado, contado y diferencia son los guardados al cerrar, con sus movimientos")
+    void detailOfAClosedSessionUsesTheStoredFigures() {
+        session.recordCount("Todo bien", NOW.minusSeconds(60), 155_000);
+        session.close(CASHIER, NOW, 155_000, 150_000);
+        when(sessions.findById(1L)).thenReturn(Optional.of(session));
+        when(counts.findByCashSessionIdOrderByDenominationDesc(1L)).thenReturn(List.of());
+        when(movements.findByCashSessionIdOrderByCreatedAtAscIdAsc(1L)).thenReturn(List.of());
+
+        var detail = service.detailOf(1L);
+
+        assertThat(detail.expectedCash()).isEqualTo(155_000);
+        assertThat(detail.countedCash()).isEqualTo(150_000);
+        assertThat(detail.difference()).isEqualTo(-5_000);
+        assertThat(detail.result()).isEqualTo(co.mongui.gestion.cash.domain.CashResult.SHORTAGE);
+        assertThat(detail.cashSales()).isEqualTo(50_000);
+        assertThat(detail.countStale()).isFalse();
+    }
+
+    @Test
+    @DisplayName("detalle de un turno que no existe: 404")
+    void detailOfAnUnknownSession() {
+        when(sessions.findById(99L)).thenReturn(Optional.empty());
+
+        assertRejected(() -> service.detailOf(99L), HttpStatus.NOT_FOUND, null);
+    }
+
+    // ---- conciliación de medios electrónicos
+
+    @Test
+    @DisplayName("conciliación: las ventas Nequi/Daviplata NO se suman al efectivo esperado ni al contado")
+    void electronicSalesNeverEnterTheCashDrawer() {
+        when(sessions.sumElectronicPaymentsByMethod(1L)).thenReturn(List.<Object[]>of(
+                new Object[] { "NEQUI", 30_000L }, new Object[] { "DAVIPLATA", 20_000L }));
+
+        CashService.Detail detail = service.saveCount(count(100_000, 1, 50_000, 1, 5_000, 1), null, null);
+
+        assertThat(detail.expectedCash()).isEqualTo(155_000); // la fórmula de efectivo no cambia
+        assertThat(detail.countedCash()).isEqualTo(155_000);
+        assertThat(detail.difference()).isZero();
+        assertThat(detail.methods()).extracting(CashService.MethodReconciliation::code)
+                .containsExactly("NEQUI", "DAVIPLATA"); // CASH es efectivo y CARD está inactivo sin ventas
+        assertThat(detail.methods()).extracting(CashService.MethodReconciliation::sales).containsExactly(30_000L, 20_000L);
+        assertThat(detail.methods()).allSatisfy(m -> assertThat(m.reported()).isNull());
+        assertThat(detail.methods()).allSatisfy(m -> assertThat(m.difference()).isNull());
+    }
+
+    @Test
+    @DisplayName("conciliación: el valor verificado se guarda por medio y la diferencia es verificado - ventas")
+    void savesReportedAmountPerMethod() {
+        when(sessions.sumElectronicPaymentsByMethod(1L)).thenReturn(List.<Object[]>of(
+                new Object[] { "NEQUI", 28_000L }, new Object[] { "DAVIPLATA", 20_000L }));
+        var nequi = new CashMethodReport(1L, "NEQUI", 30_000);
+        when(methodReports.findByCashSessionId(1L)).thenReturn(List.of(nequi));
+
+        CashService.Detail detail = service.saveCount(count(100_000, 1), null, reports("NEQUI", 30_000));
+
+        ArgumentCaptor<CashMethodReport> saved = ArgumentCaptor.forClass(CashMethodReport.class);
+        verify(methodReports, never()).save(saved.capture()); // NEQUI ya existía: se actualiza, no se duplica
+        var byCode = detail.methods().stream().collect(java.util.stream.Collectors.toMap(CashService.MethodReconciliation::code, m -> m));
+        assertThat(byCode.get("NEQUI").reported()).isEqualTo(30_000);
+        assertThat(byCode.get("NEQUI").difference()).isEqualTo(2_000); // sobrante de 2.000 en Nequi
+        assertThat(byCode.get("DAVIPLATA").reported()).isNull();       // sin verificar: no es 0
+        assertThat(byCode.get("DAVIPLATA").difference()).isNull();
+    }
+
+    @Test
+    @DisplayName("conciliación: un medio nuevo se inserta y el que ya no viene se borra; sin lista no se toca nada")
+    void replacesTheSavedSetOfReports() {
+        var nequi = new CashMethodReport(1L, "NEQUI", 30_000);
+        when(methodReports.findByCashSessionId(1L)).thenReturn(List.of(nequi));
+
+        service.saveCount(count(100_000, 1), null, reports("DAVIPLATA", 10_000));
+        verify(methodReports).delete(nequi);
+        ArgumentCaptor<CashMethodReport> saved = ArgumentCaptor.forClass(CashMethodReport.class);
+        verify(methodReports).save(saved.capture());
+        assertThat(saved.getValue().getMethodCode()).isEqualTo("DAVIPLATA");
+        assertThat(saved.getValue().getReportedAmount()).isEqualTo(10_000);
+
+        org.mockito.Mockito.clearInvocations(methodReports);
+        service.saveCount(count(100_000, 1), null, null);
+        verify(methodReports, never()).delete(any());
+        verify(methodReports, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("conciliación: rechaza valor negativo o sobre el tope, efectivo, medio inactivo o desconocido y repetidos; no guarda nada")
+    void rejectsInvalidReports() {
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("NEQUI", -1)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("NEQUI", CashService.MAX_AMOUNT + 1)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("CASH", 5_000)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("CARD", 5_000)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("PAYPAL", 5_000)), HttpStatus.BAD_REQUEST, null);
+        assertRejected(() -> service.saveCount(count(1_000, 1), null, reports("NEQUI", 1, "NEQUI", 2)), HttpStatus.BAD_REQUEST, null);
+        verify(methodReports, never()).save(any());
+        verify(methodReports, never()).delete(any());
+        verify(counts, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("conciliación: un medio que hoy está inactivo pero vendió en el turno sigue apareciendo")
+    void inactiveMethodWithSalesStillAppears() {
+        when(sessions.sumElectronicPaymentsByMethod(1L)).thenReturn(List.<Object[]>of(new Object[] { "CARD", 12_000L }));
+
+        CashService.Detail detail = service.current().orElseThrow();
+
+        assertThat(detail.methods()).extracting(CashService.MethodReconciliation::code).contains("CARD");
     }
 }

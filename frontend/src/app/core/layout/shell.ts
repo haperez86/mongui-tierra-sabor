@@ -20,7 +20,7 @@ import { lockScroll } from '../../shared/scroll-lock';
 import { AuthService } from '../auth/auth.service';
 import { ROLE_LABELS } from '../auth/role';
 import { DESKTOP_QUERY } from './breakpoints';
-import { navItemsFor, navLabel } from './nav-items';
+import { bottomBarFor, isNavActive, navItemsFor, navLabel } from './nav-items';
 
 const COLLAPSE_KEY = 'mongui.sidebar';
 /** Persistent sidebar starts as an icon rail below this width (tablet landscape) unless the user chose otherwise. */
@@ -59,10 +59,13 @@ export class Shell {
   readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
   readonly #alerts = inject(AlertsService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly readyCount = this.#alerts.readyCount;
 
   protected readonly user = this.#auth.user;
+  /** Only waiters receive the real-time "order ready" alerts, so only they get the alert banner and its sound controls. */
+  protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
   protected readonly roleLabel = computed(() => ROLE_LABELS[this.#auth.role() ?? 'ADMIN']);
   protected readonly initials = computed(() =>
     (this.user()?.fullName ?? '')
@@ -75,6 +78,14 @@ export class Shell {
   protected readonly items = computed(() =>
     navItemsFor(this.#auth.role()).map((item) => ({ ...item, label: navLabel(item, this.#auth.role()) })),
   );
+  /** Phone bar: the role's main entries; what does not fit goes to the "Más" panel (nothing is dropped). */
+  protected readonly bottom = computed(() => bottomBarFor(this.items(), this.#auth.role()));
+  /** The "Más" panel (phones and tablets). */
+  readonly moreOpen = signal(false);
+  protected readonly moreBtn = viewChild<ElementRef<HTMLButtonElement>>('moreBtn');
+  /** "Más" is the active tab when the current page is one of the entries it holds. */
+  protected readonly moreActive = computed(() => this.bottom().more.some((i) => isNavActive(i, this.#url())));
+  protected readonly isActive = (item: { path: string; exact?: boolean }) => isNavActive(item, this.#url());
 
   /** The drawer only exists below the desktop breakpoint; `true` means it is open. */
   readonly drawerOpen = signal(false);
@@ -111,7 +122,7 @@ export class Shell {
     // Scroll lock follows the drawer; released if the shell is destroyed while open.
     let release: (() => void) | null = null;
     effect(() => {
-      if (this.drawerOpen()) {
+      if (this.drawerOpen() || this.moreOpen()) {
         release ??= lockScroll();
       } else {
         release?.();
@@ -121,7 +132,10 @@ export class Shell {
     inject(DestroyRef).onDestroy(() => release?.());
 
     // Navigating closes the drawer. Choosing the page already open does not navigate, so the links also close it on click.
-    this.#router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.drawerOpen.set(false));
+    this.#router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.drawerOpen.set(false);
+      this.moreOpen.set(false);
+    });
 
     // Growing past the desktop breakpoint (rotation, resize) turns the drawer into the sidebar: drop its state.
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -130,6 +144,7 @@ export class Shell {
         this.#desktop.set(event.matches);
         if (event.matches) {
           this.drawerOpen.set(false);
+          this.moreOpen.set(false);
         }
       };
       query.addEventListener('change', onChange);
@@ -137,7 +152,20 @@ export class Shell {
     }
   }
 
+  protected toggleMore(): void {
+    this.drawerOpen.set(false);
+    this.moreOpen.update((open) => !open);
+  }
+
+  protected closeMore(restoreFocus = false): void {
+    this.moreOpen.set(false);
+    if (restoreFocus) {
+      this.moreBtn()?.nativeElement.focus();
+    }
+  }
+
   protected toggleDrawer(): void {
+    this.moreOpen.set(false);
     if (this.drawerOpen()) {
       this.closeDrawer();
       return;
@@ -164,6 +192,10 @@ export class Shell {
 
   /** Escape closes the drawer and returns focus to the hamburger. */
   protected onEscape(): void {
+    if (this.moreOpen()) {
+      this.closeMore(true);
+      return;
+    }
     if (this.drawerOpen()) {
       this.closeDrawer(true);
     }

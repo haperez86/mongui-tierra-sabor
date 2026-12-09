@@ -33,4 +33,37 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
             where p.cash_session_id = :sessionId and m.is_cash
             """, nativeQuery = true)
     long sumCashPayments(@Param("sessionId") Long sessionId);
+
+    /**
+     * Ventas del turno por medio que NO es efectivo (Nequi, Daviplata, transferencia, tarjeta...): {@code [methodCode,
+     * total]}. Nunca se suman al efectivo del cajón.
+     */
+    @Query(value = """
+            select pl.method_code, coalesce(sum(pl.amount), 0)
+            from payment_line pl
+            join payment p on p.id = pl.payment_id
+            join payment_method m on m.code = pl.method_code
+            where p.cash_session_id = :sessionId and not m.is_cash
+            group by pl.method_code
+            """, nativeQuery = true)
+    java.util.List<Object[]> sumElectronicPaymentsByMethod(@Param("sessionId") Long sessionId);
+
+    /** Turnos cerrados abiertos en el rango [from, to), el más reciente primero (historial del administrador). */
+    @Query(value = "select s from CashSession s where s.status = co.mongui.gestion.cash.domain.CashSessionStatus.CLOSED"
+            + " and s.openedAt >= :from and s.openedAt < :to order by s.openedAt desc, s.id desc",
+            countQuery = "select count(s) from CashSession s where s.status = co.mongui.gestion.cash.domain.CashSessionStatus.CLOSED"
+                    + " and s.openedAt >= :from and s.openedAt < :to")
+    org.springframework.data.domain.Page<CashSession> findClosedOpenedBetween(@Param("from") java.time.Instant from,
+            @Param("to") java.time.Instant to, org.springframework.data.domain.Pageable pageable);
+
+    /** Efectivo cobrado por turno (una sola consulta para varios turnos): {@code [sessionId, total]}. */
+    @Query(value = """
+            select p.cash_session_id, coalesce(sum(pl.amount), 0)
+            from payment_line pl
+            join payment p on p.id = pl.payment_id
+            join payment_method m on m.code = pl.method_code
+            where p.cash_session_id in (:sessionIds) and m.is_cash
+            group by p.cash_session_id
+            """, nativeQuery = true)
+    java.util.List<Object[]> sumCashPaymentsBySession(@Param("sessionIds") java.util.Collection<Long> sessionIds);
 }

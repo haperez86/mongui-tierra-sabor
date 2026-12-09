@@ -79,21 +79,30 @@ describe('ReportsPage', () => {
     expect(text('[data-testid="rp-period"]')).toBe('Del 2026-12-01 al 2026-12-31');
   });
 
-  it('lists every payment method, including the unused ones, with their totals', async () => {
+  it('shows the methods that collected, with proportional bars, and one muted line for those without payments', async () => {
     await create();
     const rows = all('[data-testid="rp-method"]');
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2); // the card, with 0 payments, is not a row of zeros
     expect(rows[0].textContent).toContain('Efectivo');
     expect(rows[0].textContent).toContain('2 pagos');
     expect(rows[0].textContent).toContain('60.000');
     expect(rows[1].textContent).toContain('1 pago');
-    expect(rows[2].textContent).toContain('0 pagos');
+    const widths = rows.map((r) => (r.querySelector('.fill') as HTMLElement).style.width);
+    expect(widths).toEqual(['100%', '67%']); // 40.000 / 60.000, relative to the largest
+    expect(text('[data-testid="rp-methods-unused"]')).toBe('Sin pagos: Tarjeta.');
+    expect(text('[data-testid="rp-methods"]')).not.toContain('Tarjeta');
+  });
+
+  it('with no payments at all it says so instead of listing zeros', async () => {
+    await create({ ...REPORT, accounts: 0, collected: 0, averageTicket: 0, paymentMethods: REPORT.paymentMethods.map((m) => ({ ...m, payments: 0, total: 0 })) });
+    expect($('[data-testid="rp-methods"]')).toBeNull();
+    expect(text('[data-testid="rp-methods-empty"]')).toBe('Sin pagos en este periodo.');
   });
 
   it('shows the top products and the kitchen times', async () => {
     await create();
     expect(text('[data-testid="rp-product"]')).toContain('Bandeja paisa');
-    expect(text('[data-testid="rp-product"]')).toContain('5 unidades');
+    expect(text('[data-testid="rp-product"]')).toMatch(/Bandeja paisa\s*5\s*\$\s*75\.000/);
     expect(text('[data-testid="rp-kitchen-dishes"]')).toBe('4');
     expect(text('[data-testid="rp-kitchen-avg"]')).toBe('12.3 min');
     expect(text('[data-testid="rp-kitchen-max"]')).toBe('30 min');
@@ -149,5 +158,110 @@ describe('ReportsPage', () => {
     await create({ status: 500 });
     expect($('[data-testid="rp-error"]')).not.toBeNull();
     expect($('[data-testid="rp-accounts"]')).toBeNull();
+  });
+
+  describe('downloads', () => {
+    let saved: { name: string; text: Promise<string> }[];
+    beforeEach(() => {
+      saved = [];
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+        saved.push({ name: '', text: (blob as Blob).arrayBuffer().then((b) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(b)) });
+        return 'blob:test';
+      });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        saved[saved.length - 1].name = this.download;
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('offers the five reports and downloads the sales one with the data on screen, headers and totals', async () => {
+      await create();
+      expect(all('[data-testid="rp-downloads"] button')).toHaveLength(5);
+      $('[data-testid="rp-dl-sales"]')?.click();
+      await settle();
+      expect(saved[0].name).toBe('ventas_2026-12-01_a_2026-12-31.csv');
+      const csv = await saved[0].text;
+      expect(csv.charCodeAt(0)).toBe(0xfeff); // UTF-8 BOM for Excel
+      expect(csv).toContain('Cuentas cobradas;Total recaudado (COP);Ticket promedio (COP)');
+      expect(csv).toContain('3;100000;33333');
+      expect(csv).toContain('Efectivo;2;60000');
+      expect(csv).toContain('Total;3;100000'); // payments and collected add up
+      expect(csv).toContain('Bandeja paisa;5;75000');
+      expect(csv).toContain('4;12,3;30');
+    });
+
+    it('the inventory download reads the real articles and totals them', async () => {
+      await create();
+      $('[data-testid="rp-dl-inventory"]')?.click();
+      await settle();
+      http.expectOne((r) => r.url === '/api/v1/inventory/items').flush([
+        { id: 1, name: 'Papa', itemType: 'INGREDIENT', unitType: 'GRAM', unit: 'g', active: true, quantityOnHand: 5000, linkedProductCount: 2, minStock: 1000, lowLevel: null },
+        { id: 2, name: 'Gaseosa', itemType: 'BEVERAGE', unitType: 'UNIT', unit: 'botella', active: true, quantityOnHand: 0, linkedProductCount: 1, minStock: 6, lowLevel: 'OUT' },
+      ]);
+      await settle();
+      const csv = await saved[0].text;
+      expect(saved[0].name).toMatch(/^inventario_\d{4}-\d{2}-\d{2}\.csv$/);
+      expect(csv).toContain('Artículo;Tipo;Unidad base;Existencias;Mínimo;Estado;Activo;Productos vinculados');
+      expect(csv).toContain('Papa;Ingrediente;g;5000;1000;Normal;Sí;2');
+      expect(csv).toContain('Gaseosa;Bebida;botella;0;6;Agotado;Sí;1');
+      expect(csv).toContain('Total de artículos;2');
+    });
+
+    it('inventory movements respect the period of the screen and walk every page', async () => {
+      await create();
+      $('[data-testid="rp-dl-inventory-movements"]')?.click();
+      await settle();
+      const move = (id: number) => ({ id, itemId: 1, itemName: 'Papa', type: 'ENTRY', quantityChange: 100, quantityAfter: 100 + id, reason: null, reasonCode: 'PURCHASE', userId: 1, userName: 'Ana', createdAt: '2026-12-02T15:00:00Z' });
+      const first = http.expectOne((r) => r.url === '/api/v1/inventory/movements');
+      expect(first.request.params.get('from')).toBe('2026-12-01');
+      expect(first.request.params.get('to')).toBe('2026-12-31');
+      expect(first.request.params.get('page')).toBe('0');
+      first.flush({ content: [move(1)], page: 0, size: 50, totalElements: 2, totalPages: 2 });
+      await settle();
+      http.expectOne((r) => r.url === '/api/v1/inventory/movements' && r.params.get('page') === '1').flush({ content: [move(2)], page: 1, size: 50, totalElements: 2, totalPages: 2 });
+      await settle();
+      const csv = await saved[0].text;
+      expect(saved[0].name).toBe('movimientos-inventario_2026-12-01_a_2026-12-31.csv');
+      expect(csv.match(/Papa;Entrada;Compra/g)).toHaveLength(2);
+      expect(csv).toContain('Total de movimientos;2');
+    });
+
+    it('a range too large is refused with a message, never cut silently', async () => {
+      await create();
+      $('[data-testid="rp-dl-inventory-movements"]')?.click();
+      await settle();
+      http.expectOne((r) => r.url === '/api/v1/inventory/movements').flush({ content: [], page: 0, size: 50, totalElements: 10_001, totalPages: 201 });
+      await settle();
+      expect(saved).toHaveLength(0);
+      expect(text('[data-testid="rp-dl-error"]')).toContain('Acorta las fechas');
+    });
+
+    it('cash history and cash movements use the closed sessions of the period, with totals', async () => {
+      await create();
+      const row = { id: 7, openedAt: '2026-12-02T13:00:00Z', openedBy: 'Ana', closedAt: '2026-12-02T23:00:00Z', closedBy: 'Ana', openingAmount: 50000, cashSales: 100000, cashIn: 0, cashOut: 20000, expectedCash: 130000, countedCash: 130000, difference: 0, result: 'EXACT', observations: null };
+      $('[data-testid="rp-dl-cash-history"]')?.click();
+      await settle();
+      const req = http.expectOne((r) => r.url === '/api/v1/cash-sessions');
+      expect(req.request.params.get('from')).toBe('2026-12-01');
+      req.flush({ sessions: [row], page: 0, size: 50, totalElements: 1, totalPages: 1 });
+      await settle();
+      let csv = await saved[0].text;
+      expect(csv).toContain('7;02/12/2026 08:00;Ana;02/12/2026 18:00;Ana;50000;100000;0;20000;130000;130000;0;Exacto');
+      expect(csv).toContain('Total;;;;;50000;100000;0;20000;130000;130000;0');
+
+      $('[data-testid="rp-dl-cash-movements"]')?.click();
+      await settle();
+      http.expectOne((r) => r.url === '/api/v1/cash-sessions').flush({ sessions: [row], page: 0, size: 50, totalElements: 1, totalPages: 1 });
+      await settle();
+      http.expectOne('/api/v1/cash-sessions/7').flush({ ...row, status: 'CLOSED', counts: [], countStale: false, countSavedAt: null, movements: [
+        { id: 1, type: 'OUT', amount: 20000, reason: 'Compra de hielo', userName: 'Ana', createdAt: '2026-12-02T16:00:00Z' },
+        { id: 2, type: 'IN', amount: 5000, reason: 'Ajuste', userName: 'Ana', createdAt: '2026-12-02T17:00:00Z' },
+      ] });
+      await settle();
+      csv = await saved[1].text;
+      expect(saved[1].name).toBe('movimientos-caja_2026-12-01_a_2026-12-31.csv');
+      expect(csv).toContain('7;02/12/2026 11:00;Egreso;Compra de hielo;Ana;-20000');
+      expect(csv).toContain('Total neto;;;;;-15000');
+    });
   });
 });

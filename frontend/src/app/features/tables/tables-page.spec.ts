@@ -168,21 +168,91 @@ describe('TablesPage', () => {
       await reloaded([{ ...T1, capacity: 8 }]);
     });
 
-    it('deactivating and activating send the flag; a 409 on reactivation is reported', async () => {
+    it('deactivating asks first, warning that the printed QR stops working, and sends nothing until confirmed', async () => {
       await create('ADMIN');
       await click('[data-testid="toggle-table"]');
+      http.expectNone((r) => r.method === 'PATCH');
+      expect(text('[data-testid="toggle-warning"]')).toContain('QR impreso dejará de funcionar');
+      expect(text('[data-testid="toggle-warning"]')).toContain('El PIN no cambia');
+
+      await click('[data-testid="cancel-toggle"]');
+      http.expectNone((r) => r.method === 'PATCH');
+      expect($('app-table-toggle-dialog')).toBeNull();
+
+      await click('[data-testid="toggle-table"]');
+      await click('[data-testid="confirm-toggle"]');
       const off = http.expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/1/active`);
       expect(off.request.body).toEqual({ active: false });
       off.flush({ ...T1, active: false, status: 'INACTIVE' });
       await settle();
       await reloaded([{ ...T1, active: false, status: 'INACTIVE' }, T2, OFF]);
+      expect($('app-table-toggle-dialog')).toBeNull();
+      expect($('app-table-access-dialog')).toBeNull();
+    });
 
+    it('activating warns about the new QR, sends the flag once and opens the current QR with a reprint notice', async () => {
+      await create('ADMIN');
       all('[data-testid="toggle-table"]')[2].click();
       await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="toggle-warning"]')).toContain('QR nuevo');
+      expect(text('[data-testid="toggle-warning"]')).toContain('reemplazar el anterior');
+
+      await click('[data-testid="confirm-toggle"]');
       const on = http.expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/3/active`);
       expect(on.request.body).toEqual({ active: true });
-      on.flush({ status: 409, detail: 'Ya hay otra mesa activa con ese número.' }, { status: 409, statusText: 'Conflict' });
+      on.flush({ ...OFF, active: true, status: 'FREE' });
       await settle();
+      await reloaded([T2, T1, { ...OFF, active: true, status: 'FREE' }]);
+      fixture.detectChanges();
+
+      http.expectOne((r) => r.method === 'GET' && r.url === `${TABLES_URL}/3/qr`).flush({ ...ACCESS, id: 3, number: 3 });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="reprint-notice"]')).toContain('QR nuevo');
+      expect($('[data-testid="reprint-sheet"]')?.getAttribute('href')).toBe('/mesas/hoja-qr');
+      expect(text('[data-testid="qr-content"]')).toContain('MONGUI:MESA:');
+    });
+
+    it('a 409 on reactivation stays inside the dialog with the server message', async () => {
+      await create('ADMIN');
+      all('[data-testid="toggle-table"]')[2].click();
+      await settle();
+      fixture.detectChanges();
+      await click('[data-testid="confirm-toggle"]');
+      http
+        .expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/3/active`)
+        .flush({ status: 409, detail: 'Ya existe una mesa activa con ese número.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="toggle-error"]')).toBe('Ya existe una mesa activa con ese número.');
+      expect($('app-table-access-dialog')).toBeNull();
+    });
+
+    it('a table the list shows as occupied cannot be deactivated: the reason is visible and confirm is disabled', async () => {
+      const busy: DiningTable = { ...T1, status: 'OCCUPIED' };
+      await create('ADMIN', [T2, busy, OFF]);
+      await click('[data-testid="toggle-table"]');
+      expect(text('[data-testid="toggle-blocked"]')).toContain('cuenta activa (abierta o en proceso de cobro)');
+      expect(($('[data-testid="confirm-toggle"]') as HTMLButtonElement).disabled).toBe(true);
+      http.expectNone((r) => r.method === 'PATCH');
+    });
+
+    it('if the list is stale and the server rejects the deactivation, its reason is shown and nothing is reloaded as changed', async () => {
+      await create('ADMIN');
+      await click('[data-testid="toggle-table"]');
+      await click('[data-testid="confirm-toggle"]');
+      http
+        .expectOne((r) => r.method === 'PATCH' && r.url === `${TABLES_URL}/1/active`)
+        .flush(
+          { status: 409, code: 'TABLE_HAS_OPEN_ACCOUNT', detail: 'No se puede desactivar la mesa: tiene una cuenta activa (abierta o en proceso de cobro). Cobra o cierra la cuenta primero.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await settle();
+      fixture.detectChanges();
+      expect(text('[data-testid="toggle-error"]')).toContain('cuenta activa (abierta o en proceso de cobro)');
+      expect($('app-table-toggle-dialog')).not.toBeNull();
+      expect(($('[data-testid="confirm-toggle"]') as HTMLButtonElement).disabled).toBe(false);
     });
   });
 

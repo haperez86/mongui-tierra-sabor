@@ -153,12 +153,45 @@ describe('UsersPage', () => {
     expect($('app-user-form')).not.toBeNull();
   });
 
-  it('deactivating sends PATCH /users/{id}/active with active=false and reloads', async () => {
+  const toggle = (index: number) => rows()[index].querySelector('[data-testid="toggle-active"]') as HTMLElement;
+
+  async function openDeactivate(index: number): Promise<void> {
+    toggle(index).click();
+    await settle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('deactivating asks for confirmation first, naming the user and warning about losing access, and sends nothing yet', async () => {
+    await create();
+
+    await openDeactivate(1);
+
+    expect($('app-deactivate-dialog')).not.toBeNull();
+    expect(text('[data-testid="deactivate-target"]')).toContain('Laura Gómez');
+    expect(text('[data-testid="deactivate-target"]')).toContain('laura');
+    expect(text('[data-testid="deactivate-warning"]')).toContain('Perderá el acceso al sistema');
+    http.expectNone((r) => r.method === 'PATCH');
+  });
+
+  it('cancelling the deactivation dialog closes it and modifies nothing', async () => {
+    await create();
+
+    await openDeactivate(1);
+    await click('[data-testid="cancel-deactivate"]');
+    fixture.detectChanges();
+
+    expect($('app-deactivate-dialog')).toBeNull();
+    http.expectNone((r) => r.method === 'PATCH');
+    http.expectNone((r) => r.method === 'GET');
+  });
+
+  it('confirming sends PATCH /users/{id}/active with active=false, toasts and reloads', async () => {
     await create();
     const success = vi.spyOn(toast, 'success');
 
-    (rows()[1].querySelector('[data-testid="toggle-active"]') as HTMLElement).click();
-    await settle();
+    await openDeactivate(1);
+    await click('[data-testid="confirm-deactivate"]');
     const request = http.expectOne((r) => r.method === 'PATCH');
     expect(request.request.url).toBe(`${USERS_URL}/2/active`);
     expect(request.request.body).toEqual({ active: false });
@@ -167,7 +200,29 @@ describe('UsersPage', () => {
     fixture.detectChanges();
 
     expect(success).toHaveBeenCalledWith('Usuario laura desactivado.');
-    http.expectOne((r) => r.method === 'GET').flush([ADMIN, LAURA, BETO]);
+    expect($('app-deactivate-dialog')).toBeNull();
+    http.expectOne((r) => r.method === 'GET').flush([ADMIN, { ...LAURA, active: false }, BETO]);
+    await settle();
+    await fixture.whenStable();
+  });
+
+  it('a double click on confirm sends a single request and disables the buttons meanwhile', async () => {
+    await create();
+
+    await openDeactivate(1);
+    const confirmButton = $('[data-testid="confirm-deactivate"]') as HTMLButtonElement;
+    confirmButton.click();
+    confirmButton.click();
+    await settle();
+    fixture.detectChanges();
+
+    const request = http.expectOne((r) => r.method === 'PATCH');
+    expect(($('[data-testid="confirm-deactivate"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('[data-testid="cancel-deactivate"]') as HTMLButtonElement).disabled).toBe(true);
+    request.flush({ ...LAURA, active: false });
+    await settle();
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'GET').flush([ADMIN, { ...LAURA, active: false }, BETO]);
     await settle();
     await fixture.whenStable();
   });
@@ -182,6 +237,7 @@ describe('UsersPage', () => {
     expect(rows()[1].querySelector('[data-testid="self-hint"]')).toBeNull();
     own.click();
     await settle();
+    expect($('app-deactivate-dialog')).toBeNull();
     http.expectNone((r) => r.method === 'PATCH');
     expect(error).not.toHaveBeenCalled();
   });
@@ -202,12 +258,11 @@ describe('UsersPage', () => {
     await fixture.whenStable();
   });
 
-  it('a 409 from the backend is shown in a toast and the list is not reloaded', async () => {
+  it('a 409 from the backend is shown inside the deactivation dialog, which stays open, and the list is not reloaded', async () => {
     await create();
-    const error = vi.spyOn(toast, 'error');
 
-    (rows()[1].querySelector('[data-testid="toggle-active"]') as HTMLElement).click();
-    await settle();
+    await openDeactivate(1);
+    await click('[data-testid="confirm-deactivate"]');
     http
       .expectOne((r) => r.method === 'PATCH')
       .flush(
@@ -216,9 +271,26 @@ describe('UsersPage', () => {
       );
     await settle();
     await fixture.whenStable();
+    fixture.detectChanges();
 
-    expect(error).toHaveBeenCalledWith('No se puede desactivar el último administrador activo.');
+    expect(text('[data-testid="deactivate-error"]')).toBe('No se puede desactivar el último administrador activo.');
+    expect($('app-deactivate-dialog')).not.toBeNull();
+    expect(($('[data-testid="confirm-deactivate"]') as HTMLButtonElement).disabled).toBe(false);
     http.expectNone((r) => r.method === 'GET');
+  });
+
+  it('activating does not ask for confirmation', async () => {
+    await create();
+
+    toggle(2).click();
+    await settle();
+    expect($('app-deactivate-dialog')).toBeNull();
+    http.expectOne((r) => r.method === 'PATCH').flush({ ...BETO, active: true });
+    await settle();
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'GET').flush([ADMIN, LAURA, { ...BETO, active: true }]);
+    await settle();
+    await fixture.whenStable();
   });
 
   it('resetting the password validates 8 to 72 characters and sends POST /users/{id}/password', async () => {
@@ -278,11 +350,11 @@ describe('/usuarios route', () => {
     }
   });
 
-  it.each<Role>(['CASHIER', 'WAITER', 'KITCHEN'])('%s is redirected from /usuarios to /inicio', async (role) => {
+  it.each<[Role, string]>([['CASHIER', '/cobros'], ['WAITER', '/mesas'], ['KITCHEN', '/cocina']])('%s is redirected from /usuarios to %s', async (role, home) => {
     storeTestSession(role);
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/usuarios');
 
-    expect(TestBed.inject(Router).url).toBe('/inicio');
+    expect(TestBed.inject(Router).url).toBe(home);
   });
 });

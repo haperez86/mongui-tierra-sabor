@@ -219,11 +219,43 @@ class SaleStockServiceTest {
     void aDuplicateDeductionLosesToTheUniqueKeyAndIsReportedAsConflict() {
         item(1, "Papa", 1000, true);
         recipeProduct(30, "Papas", line(30, 1, 100));
-        when(movements.saveAllAndFlush(any())).thenThrow(new DataIntegrityViolationException("uq_movement"));
+        when(movements.saveAllAndFlush(any())).thenThrow(integrity(
+                "ERROR: duplicate key value violates unique constraint \"uq_movement_command_item_item_type\""));
 
         assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 30, 1)), USER, NOW))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getMessage()).isEqualTo("El inventario de este plato ya se registró.");
+                });
+    }
+
+    @Test
+    void anIntegrityErrorThatIsNotTheDuplicateKeyIsNotReportedAsAlreadyRegistered() {
+        item(1, "Papa", 1000, true);
+        recipeProduct(30, "Papas", line(30, 1, 100));
+        DataIntegrityViolationException tooLong = integrity("ERROR: value too long for type character varying(12)");
+        when(movements.saveAllAndFlush(any())).thenThrow(tooLong);
+
+        assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 30, 1)), USER, NOW)).isSameAs(tooLong);
+    }
+
+    @Test
+    void restoreAlsoKeepsTheRealCauseOfAnIntegrityErrorThatIsNotTheDuplicateKey() {
+        item(1, "Papa", 700, true);
+        InventoryMovement sold = InventoryMovement.forCommandItem(item(1, "Papa", 700, true), MovementType.SALE, -300,
+                700, "Venta: Papas", 100L, USER, NOW);
+        when(movements.findByCommandItem(100L, MovementType.SALE)).thenReturn(List.of(sold));
+        when(movements.findByCommandItem(100L, MovementType.SALE_REVERSAL)).thenReturn(List.of());
+        DataIntegrityViolationException tooLong = integrity("ERROR: value too long for type character varying(12)");
+        when(movements.saveAllAndFlush(any())).thenThrow(tooLong);
+
+        assertThatThrownBy(() -> service.restore(100L, USER, NOW)).isSameAs(tooLong);
+    }
+
+    /** Como llega de Spring: la excepción de integridad envuelve la de PostgreSQL con el mensaje real. */
+    private static DataIntegrityViolationException integrity(String postgresMessage) {
+        return new DataIntegrityViolationException("could not execute statement",
+                new java.sql.SQLException(postgresMessage));
     }
 
     @Test

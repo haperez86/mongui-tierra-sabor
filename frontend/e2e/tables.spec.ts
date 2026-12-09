@@ -159,14 +159,35 @@ test.describe('/mesas/hoja-qr (ADMIN)', () => {
 });
 
 test.describe('/mesas by profile', () => {
-  test('WAITER identifies a table by number and PIN; a wrong PIN says nothing about which part failed', async ({ page }, testInfo) => {
-    await open(page, 'WAITER', '/mesas', 'identify-submit');
-    await expectNoHorizontalOverflow(page, 'identify');
-    await expectTouchTargets(page, 'identify');
+  test('WAITER sees the salon first, with the tables in view and the identification as a secondary action', async ({ page }, testInfo) => {
+    await open(page, 'WAITER', '/mesas', 'table-tile');
+    await expect(page.getByTestId('table-tile')).toHaveCount(ACTIVE_TABLES);
+    await expect(page.getByTestId('identify-submit')).toBeHidden();
+    await expect(page.getByTestId('toggle-identify')).toBeVisible();
+    // Mobile first: the first table is inside the first screen, no scrolling past a form.
+    await expect(page.getByTestId('table-tile').first()).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalOverflow(page, 'waiter salon');
+    await expectTouchTargets(page, 'waiter salon');
     await expect(page.getByTestId('new-table')).toHaveCount(0);
     await expect(page.getByTestId('table-access')).toHaveCount(0);
-    await expect(page.getByTestId('table-row')).toHaveCount(ACTIVE_TABLES);
     await snap(page, testInfo, 'tables-waiter');
+  });
+
+  test('WAITER taps a table: the identification opens with its number filled in and the PIN focused', async ({ page }, testInfo) => {
+    await open(page, 'WAITER', '/mesas', 'table-tile');
+    await page.getByTestId('table-tile').nth(1).click();
+    await expect(page.getByTestId('identify-number')).toHaveValue('2');
+    await expect(page.getByTestId('identify-pin')).toBeFocused();
+    await expect(page.getByTestId('identify-pin')).toHaveAttribute('inputmode', 'numeric');
+    await expectNoHorizontalOverflow(page, 'identify opened');
+    await expectTouchTargets(page, 'identify opened');
+    await snap(page, testInfo, 'tables-waiter-identify-open');
+  });
+
+  test('WAITER identifies a table by number and PIN; a wrong PIN says nothing about which part failed', async ({ page }, testInfo) => {
+    await open(page, 'WAITER', '/mesas', 'table-tile');
+    await page.getByTestId('toggle-identify').click();
+    await expect(page.getByTestId('identify-submit')).toBeVisible();
 
     await page.getByTestId('identify-number').fill('2');
     await page.getByTestId('identify-pin').fill('9999');
@@ -184,7 +205,8 @@ test.describe('/mesas by profile', () => {
   });
 
   test('WAITER identifies a table by QR content', async ({ page }) => {
-    await open(page, 'WAITER', '/mesas', 'identify-submit');
+    await open(page, 'WAITER', '/mesas', 'table-tile');
+    await page.getByTestId('toggle-identify').click();
     await page.getByTestId('mode-qr').click();
     await expectTouchTargets(page, 'identify by qr');
     await page.getByTestId('identify-qr').fill(QR_TABLE_2);
@@ -202,13 +224,13 @@ test.describe('/mesas by profile', () => {
   });
 
   test('KITCHEN and a signed-out visit cannot reach the page', async ({ page }) => {
-    await open(page, 'KITCHEN', '/menu', 'product-row');
+    await open(page, 'KITCHEN', '/cocina', 'ticket');
     await page.goto('/mesas');
     await expect(page).not.toHaveURL(/\/mesas/);
   });
 
   test('WAITER cannot open the QR sheet', async ({ page }) => {
-    await open(page, 'WAITER', '/mesas', 'identify-submit');
+    await open(page, 'WAITER', '/mesas', 'table-tile');
     await page.goto('/mesas/hoja-qr');
     await expect(page).not.toHaveURL(/hoja-qr/);
   });

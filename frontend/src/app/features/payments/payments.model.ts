@@ -5,10 +5,49 @@ export interface PaymentMethod {
   readonly isCash: boolean;
 }
 
-/** One line of the payment: whole pesos, at least 1. */
+/**
+ * One line of the payment: whole pesos, at least 1, and the reference of THAT line's transaction (never shared with
+ * another line). Cash has none; the server rejects a missing required one and a reference on cash.
+ */
 export interface PaymentLine {
   readonly method: string;
   readonly amount: number;
+  readonly reference?: string;
+  /**
+   * Cash only. In a request: what the customer handed over (optional; without it the payment is exact). In an answer or a
+   * receipt: what was saved. `amount` is always what was applied to the account; the change is `cashChange`, computed by the
+   * server and never counted as a sale. Absent for digital methods and for payments made before this was stored.
+   */
+  readonly cashReceivedAmount?: number;
+  readonly cashChange?: number;
+}
+
+/** Whether a method asks for the transaction reference (docs/14 §5): Nequi, Daviplata and transfer require it, card allows it. */
+export type ReferenceRule = 'required' | 'optional' | 'none';
+
+export const REFERENCE_MAX = 60;
+const REFERENCE_REQUIRED = new Set(['NEQUI', 'DAVIPLATA', 'TRANSFER']);
+
+export function referenceRule(method: PaymentMethod | undefined): ReferenceRule {
+  if (!method || method.isCash) return 'none';
+  return REFERENCE_REQUIRED.has(method.code) ? 'required' : 'optional';
+}
+
+/** Receipt of a registered payment (`GET /accounts/{id}/payment`, CASHIER): only what was saved. */
+export interface PaymentReceipt {
+  readonly paymentId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly paidAt: string;
+  readonly lines: readonly {
+    readonly method: string;
+    readonly methodName: string;
+    readonly amount: number;
+    readonly reference?: string;
+    readonly cashReceivedAmount?: number;
+    readonly cashChange?: number;
+  }[];
 }
 
 /** Body of `POST /accounts/{id}/payment`. For an account with total 0 the lines are empty. */
@@ -34,9 +73,48 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   UNDELIVERED_ITEMS: 'No se puede cobrar: hay platos que aún no se han entregado. La cuenta sigue abierta; espera la entrega e inténtalo de nuevo.',
   ACCOUNT_NOT_OPEN: 'Esta cuenta ya estaba cerrada. Actualizamos la lista.',
   CLOSE_NOT_REQUESTED: 'El mesero ya no tiene solicitado el cierre de esta cuenta. Actualizamos la lista.',
-  CASH_CLOSED: 'No hay caja abierta: abre la caja para cobrar.',
+  CASH_CLOSED: 'No hay caja abierta: pide al administrador que la abra para poder cobrar.',
   PAYMENT_METHOD_INVALID: 'Uno de los medios de pago no está disponible. Elige otro medio.',
+  PAYMENT_REFERENCE_REQUIRED: 'Falta la referencia de la transacción de un medio digital. Escríbela para poder cobrar.',
+  PAYMENT_REFERENCE_NOT_ALLOWED: 'El efectivo no lleva referencia. Quítala e inténtalo de nuevo.',
+  PAYMENT_CASH_RECEIVED_INSUFFICIENT: 'El efectivo recibido no puede ser menor que el valor aplicado. Corrígelo e inténtalo de nuevo.',
+  PAYMENT_CASH_RECEIVED_NOT_ALLOWED: 'Solo el efectivo admite efectivo recibido y cambio. Quítalo e inténtalo de nuevo.',
 };
 
 export const PAYMENT_FORBIDDEN_MESSAGE = 'No tienes permiso para registrar este cobro.';
 export const PAYMENT_FAILED_MESSAGE = 'No se pudo registrar el cobro. Revisa los datos y reintenta: no se cobrará dos veces.';
+
+/** "Mi actividad": the signed-in cashier's own payments. Amounts are applied amounts; change is never income. */
+export interface ActivityMethod {
+  readonly method: string;
+  readonly methodName: string;
+  readonly payments: number;
+  readonly amount: number;
+}
+
+export interface ActivitySummary {
+  readonly from: string;
+  readonly to: string;
+  readonly payments: number;
+  readonly total: number;
+  readonly average: number;
+  readonly methods: readonly ActivityMethod[];
+}
+
+export interface ActivityPayment {
+  readonly paymentId: number;
+  readonly paidAt: string;
+  readonly accountId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly lines: PaymentReceipt['lines'];
+}
+
+export interface ActivityPage {
+  readonly content: readonly ActivityPayment[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}

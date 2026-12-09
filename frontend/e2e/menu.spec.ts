@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import {
   INVENTORY,
   Role,
+  reachableDestinations,
   expect,
   expectNoHorizontalOverflow,
   expectTouchTargets,
@@ -262,17 +263,6 @@ test.describe('/menu stock modes, recipes and availability', () => {
     await snap(page, testInfo, 'menu-availability-admin');
   });
 
-  for (const role of ['WAITER', 'CASHIER', 'KITCHEN'] as const) {
-    test(`${role} sees only the "Agotado" badge, no portions, no recipes`, async ({ page }) => {
-      await openMenu4A(page, role);
-      // Product 12 is retired, so the staff does not even list it.
-      await expect(page.getByTestId('product-unavailable')).toHaveText(['Agotado']);
-      await expect(page.getByTestId('product-portions')).toHaveCount(0);
-      await expect(page.getByTestId('edit-recipe')).toHaveCount(0);
-      await expect(page.getByTestId('product-link')).toHaveCount(0);
-      await expectNoHorizontalOverflow(page, `menu availability ${role}`);
-    });
-  }
 
   test('the recipe editor creates a recipe (unit kg), the product becomes "Receta" and removing it goes back to "No controlado"', async ({ page }, testInfo) => {
     const control = await openMenu4A(page, 'ADMIN');
@@ -385,40 +375,18 @@ test.describe('/menu categories (ADMIN)', () => {
   });
 });
 
-test.describe('/menu by profile', () => {
-  test('WAITER reads the active menu with prices and no management controls', async ({ page }, testInfo) => {
-    await openMenu(page, 'WAITER');
-    await expect(page.getByTestId('product-row')).toHaveCount(2);
-    await expect(page.getByTestId('product-price').first()).toContainText('38.500');
-    await expect(page.getByTestId('new-product')).toHaveCount(0);
-    await expect(page.getByTestId('edit-product')).toHaveCount(0);
-    await expect(page.getByTestId('tab-categories')).toHaveCount(0);
-    await expectNoHorizontalOverflow(page, 'menu waiter');
-    await expectTouchTargets(page, 'menu waiter');
-    await snap(page, testInfo, 'menu-waiter');
-  });
-
-  test('non-administrators never request inventory data nor see the control pills', async ({ page }) => {
-    const inventoryCalls: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().includes('/inventory')) inventoryCalls.push(request.url());
+test.describe('/menu by profile (administrator only)', () => {
+  for (const role of ['WAITER', 'CASHIER', 'KITCHEN'] as const) {
+    test(`${role} has no Menú entry and /menu does not open (the route is guarded, not just hidden)`, async ({ page }) => {
+      await mockApi(page, role);
+      await signInAs(page, role);
+      await page.goto(role === 'KITCHEN' ? '/cocina' : role === 'CASHIER' ? '/cobros' : '/mesas');
+      expect(await reachableDestinations(page)).not.toContain('/menu');
+      await expect(page.getByRole('link', { name: 'Menú', exact: true })).toHaveCount(0);
+      await page.goto('/menu');
+      await expect(page).not.toHaveURL(/\/menu$/);
+      await expect(page.getByTestId('product-row')).toHaveCount(0);
+      await expect(page.getByTestId('new-product')).toHaveCount(0);
     });
-    await openMenu(page, 'WAITER');
-    await expect(page.getByTestId('product-link')).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByTestId('product-row').first()).toBeVisible();
-    expect(inventoryCalls).toEqual([]);
-  });
-
-  test('KITCHEN gets no prices: no amount and no price column on screen', async ({ page }, testInfo) => {
-    await openMenu(page, 'KITCHEN');
-    await expect(page.getByTestId('product-link')).toHaveCount(0);
-    await expect(page.getByTestId('product-row')).toHaveCount(2);
-    await expect(page.getByTestId('product-price')).toHaveCount(0);
-    await expect(page.getByRole('columnheader', { name: 'Precio' })).toHaveCount(0);
-    await expect(page.locator('body')).not.toContainText('$');
-    await expect(page.getByTestId('new-product')).toHaveCount(0);
-    await expectNoHorizontalOverflow(page, 'menu kitchen');
-    await snap(page, testInfo, 'menu-kitchen');
-  });
+  }
 });

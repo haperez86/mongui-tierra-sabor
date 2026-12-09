@@ -7,8 +7,9 @@
 
 .tickets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+  // One column on a phone, two on a tablet, two or three on a desktop: the cards share the whole width.
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
   align-items: start;
 }
 
@@ -31,6 +32,12 @@
   &.age-critical {
     border-left-color: #b3261e;
   }
+
+  // Every dish is ready: the clock has stopped.
+  &.age-done {
+    border-left-color: #1f7a3a;
+    background: #f4faf5;
+  }
 }
 
 .ticket-head {
@@ -41,9 +48,49 @@
   font-size: 18px;
 }
 
-.timer {
-  font-variant-numeric: tabular-nums;
+.timer,
+.item-timer {
+  font-variant-numeric: lining-nums tabular-nums;
   font-weight: 700;
+}
+
+.item-timer {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+
+  &.frozen {
+    color: #1f7a3a;
+  }
+}
+
+.timer.frozen {
+  color: #1f7a3a;
+}
+
+.count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 10%);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: center;
+}
+
+.primary .count {
+  background: rgb(255 255 255 / 30%);
+}
+
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .lines {

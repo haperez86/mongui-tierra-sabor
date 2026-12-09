@@ -14,21 +14,30 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.mongui.gestion.cash.domain.CashCount;
+import co.mongui.gestion.cash.domain.CashMethodReport;
 import co.mongui.gestion.cash.domain.CashMovement;
 import co.mongui.gestion.cash.domain.CashMovementType;
 import co.mongui.gestion.cash.domain.CashResult;
 import co.mongui.gestion.cash.domain.CashSession;
 import co.mongui.gestion.cash.domain.CashSessionStatus;
 import co.mongui.gestion.cash.infrastructure.CashCountRepository;
+import co.mongui.gestion.cash.infrastructure.CashMethodReportRepository;
 import co.mongui.gestion.cash.infrastructure.CashMovementRepository;
 import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
+import co.mongui.gestion.payments.domain.PaymentMethod;
+import co.mongui.gestion.payments.infrastructure.PaymentMethodRepository;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.users.domain.AppUser;
 import co.mongui.gestion.users.infrastructure.AppUserRepository;
 
 /**
  * Apertura, movimientos, arqueo y cierre del turno de caja, portado de {@code CashService} de La Cava con importes en
- * pesos enteros y sin conciliación por medio, historial ni confirmación de cuentas abiertas.
+ * pesos enteros y sin confirmación de cuentas abiertas.
+ *
+ * <p>Conciliación por medio: los medios que no son efectivo (Nequi, Daviplata, transferencia, tarjeta...) se concilian
+ * aparte del cajón. Las ventas salen de las líneas de pago del turno y el administrador registra el valor que verificó
+ * en cada medio; la diferencia es verificado - ventas. Nada de esto entra en el efectivo esperado, el contado ni la
+ * diferencia de efectivo, y no bloquea el cierre. Un medio sin verificar queda "sin verificar" (nulo), no en cero.
  *
  * <p>Efectivo esperado = base + cobros en efectivo del turno + ingresos - egresos. Todas las operaciones sobre el
  * turno lo bloquean (FOR UPDATE), como el cobro: se serializan entre sí. El cierre exige un arqueo guardado y vigente:
@@ -48,6 +57,9 @@ public class CashService {
     public static final String DUPLICATE_DENOMINATION = "El arqueo tiene denominaciones repetidas.";
     public static final String NEGATIVE_QUANTITY = "La cantidad contada no puede ser negativa.";
     public static final String OBSERVATIONS_TOO_LONG = "Las observaciones admiten máximo 500 caracteres.";
+    public static final String INVALID_METHOD = "El medio de pago no es un medio electrónico activo que se pueda conciliar.";
+    public static final String DUPLICATE_METHOD = "El arqueo tiene medios electrónicos repetidos.";
+    public static final String INVALID_REPORTED = "El valor verificado debe ser un entero de 0 en adelante.";
     public static final int OBSERVATIONS_MAX = 500;
     public static final int REASON_MAX = 120;
     /** Tope de importes en pesos, el mismo de los pagos. */
@@ -67,20 +79,33 @@ public class CashService {
      */
     public record Detail(CashSession session, long cashSales, long cashIn, long cashOut, long expectedCash,
             Long countedCash, Long difference, CashResult result, boolean countStale, List<CashCount> counts,
-            List<CashMovement> movements, Map<Long, String> names) {
+            List<CashMovement> movements, Map<Long, String> names, List<MethodReconciliation> methods) {
+    }
+
+    /** Valor que el administrador verificó de un medio electrónico (código del medio y pesos enteros). */
+    public record MethodReportLine(String methodCode, long reportedAmount) {
+    }
+
+    /** Conciliación de un medio electrónico. {@code reported} y {@code difference} son nulos si no se verificó. */
+    public record MethodReconciliation(String code, String name, long sales, Long reported, Long difference) {
     }
 
     private final CashSessionRepository sessions;
     private final CashMovementRepository movements;
     private final CashCountRepository counts;
+    private final CashMethodReportRepository methodReports;
+    private final PaymentMethodRepository paymentMethods;
     private final AppUserRepository users;
     private final Clock clock;
 
     public CashService(CashSessionRepository sessions, CashMovementRepository movements, CashCountRepository counts,
-            AppUserRepository users, Clock clock) {
+            CashMethodReportRepository methodReports, PaymentMethodRepository paymentMethods, AppUserRepository users,
+            Clock clock) {
         this.sessions = sessions;
         this.movements = movements;
         this.counts = counts;
+        this.methodReports = methodReports;
+        this.paymentMethods = paymentMethods;
         this.users = users;
         this.clock = clock;
     }
@@ -130,12 +155,15 @@ public class CashService {
 
     /**
      * Guarda (o reemplaza) el conteo por denominación del turno abierto y registra el efectivo esperado de ese
-     * momento. Devuelve contado, esperado y diferencia. Las denominaciones no indicadas quedan en 0.
+     * momento. Devuelve contado, esperado y diferencia. Las denominaciones no indicadas quedan en 0. {@code reports}
+     * es el valor verificado por medio electrónico: {@code null} no toca los guardados; una lista reemplaza el conjunto
+     * (un medio ausente queda "sin verificar"). Todo se valida antes de guardar algo.
      */
     @Transactional
-    public Detail saveCount(List<CountLine> lines, String rawObservations) {
+    public Detail saveCount(List<CountLine> lines, String rawObservations, List<MethodReportLine> reports) {
         CashSession session = lockOpen();
         String observations = observations(rawObservations);
+        Map<String, Long> reported = reports == null ? null : validReports(reports);
         Map<Integer, Integer> quantities = new HashMap<>();
         for (CountLine line : lines) {
             if (!DENOMINATIONS.contains(line.denomination())) {
@@ -166,6 +194,9 @@ public class CashService {
             saved.add(row);
         }
         counts.saveAll(saved);
+        if (reported != null) {
+            replaceReports(session.getId(), reported);
+        }
         session.recordCount(observations, clock.instant(), expectedCash(session));
         return detail(session, saved);
     }
@@ -188,6 +219,77 @@ public class CashService {
         }
         session.close(userId, clock.instant(), expected, counted(saved));
         return detail(session, saved);
+    }
+
+    /** Valida el valor verificado por medio: medio electrónico activo, sin repetir, entero de 0 al tope. */
+    private Map<String, Long> validReports(List<MethodReportLine> reports) {
+        Map<String, Long> out = new HashMap<>();
+        for (MethodReportLine line : reports) {
+            if (line.reportedAmount() < 0 || line.reportedAmount() > MAX_AMOUNT) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, INVALID_REPORTED);
+            }
+            if (out.putIfAbsent(line.methodCode(), line.reportedAmount()) != null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, DUPLICATE_METHOD);
+            }
+        }
+        Map<String, PaymentMethod> known = paymentMethods.findByCodeIn(out.keySet()).stream()
+                .collect(Collectors.toMap(PaymentMethod::getCode, m -> m));
+        for (String code : out.keySet()) {
+            PaymentMethod method = known.get(code);
+            if (method == null || !method.isActive() || method.isCash()) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, INVALID_METHOD);
+            }
+        }
+        return out;
+    }
+
+    private void replaceReports(Long sessionId, Map<String, Long> reported) {
+        Map<String, CashMethodReport> existing = methodReports.findByCashSessionId(sessionId).stream()
+                .collect(Collectors.toMap(CashMethodReport::getMethodCode, r -> r));
+        existing.forEach((code, row) -> {
+            if (!reported.containsKey(code)) {
+                methodReports.delete(row);
+            }
+        });
+        reported.forEach((code, amount) -> {
+            CashMethodReport row = existing.get(code);
+            if (row == null) {
+                methodReports.save(new CashMethodReport(sessionId, code, amount));
+            } else {
+                row.setReportedAmount(amount);
+            }
+        });
+    }
+
+    /**
+     * Conciliación por medio electrónico: los medios activos que no son efectivo más los que tuvieron ventas en el
+     * turno aunque hoy estén inactivos. Ventas de las líneas de pago (inmutables), verificado de lo guardado.
+     */
+    private List<MethodReconciliation> reconciliation(Long sessionId) {
+        if (sessionId == null) {
+            return List.of();
+        }
+        Map<String, Long> sales = new HashMap<>();
+        sessions.sumElectronicPaymentsByMethod(sessionId)
+                .forEach(r -> sales.put((String) r[0], ((Number) r[1]).longValue()));
+        Map<String, Long> reported = new HashMap<>();
+        methodReports.findByCashSessionId(sessionId).forEach(r -> reported.put(r.getMethodCode(), r.getReportedAmount()));
+        List<PaymentMethod> methods = paymentMethods.findAll().stream()
+                .filter(m -> !m.isCash() && (m.isActive() || sales.containsKey(m.getCode()) || reported.containsKey(m.getCode())))
+                .sorted(java.util.Comparator.comparingInt(PaymentMethod::getSortOrder).thenComparing(PaymentMethod::getCode))
+                .toList();
+        return methods.stream().map(m -> {
+            long sold = sales.getOrDefault(m.getCode(), 0L);
+            Long rep = reported.get(m.getCode());
+            return new MethodReconciliation(m.getCode(), m.getName(), sold, rep, rep == null ? null : rep - sold);
+        }).toList();
+    }
+
+    /** Un turno (abierto o cerrado) con sus movimientos y conteo; 404 si no existe. */
+    @Transactional(readOnly = true)
+    public Detail detailOf(long id) {
+        CashSession session = sessions.findById(id).orElseThrow(() -> BusinessException.notFound("No existe el turno de caja."));
+        return detail(session, counts.findByCashSessionIdOrderByDenominationDesc(id));
     }
 
     private CashSession lockOpen() {
@@ -232,7 +334,8 @@ public class CashService {
                 && (session.getCountExpected() == null || session.getCountExpected() != expected);
         List<CashMovement> moves = id == null ? List.of() : movements.findByCashSessionIdOrderByCreatedAtAscIdAsc(id);
         return new Detail(session, cashSales, cashIn, cashOut, expected, countedCash, difference,
-                difference == null ? null : CashResult.of(difference), stale, savedCounts, moves, names(session, moves));
+                difference == null ? null : CashResult.of(difference), stale, savedCounts, moves, names(session, moves),
+                reconciliation(id));
     }
 
     private Map<Long, String> names(CashSession session, List<CashMovement> moves) {

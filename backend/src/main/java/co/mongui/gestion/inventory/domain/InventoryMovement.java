@@ -29,7 +29,7 @@ public class InventoryMovement {
     private InventoryItem item;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 12, updatable = false)
+    @Column(nullable = false, length = 16, updatable = false)
     private MovementType type;
 
     /** Con signo: entrada +, salida -, ajuste = conteo - existencia anterior. */
@@ -57,6 +57,23 @@ public class InventoryMovement {
     /** Plato de comanda que originó una venta o su reposición (4B); nulo en los movimientos manuales. */
     @Column(name = "command_item_id", updatable = false)
     private Long commandItemId;
+
+    /** Trazabilidad de una entrada por compra recibida; todo nulo en los demás movimientos. */
+    @Column(name = "purchase_id", updatable = false)
+    private Long purchaseId;
+
+    @Column(name = "purchase_line_id", updatable = false)
+    private Long purchaseLineId;
+
+    @Column(name = "supplier_id", updatable = false)
+    private Long supplierId;
+
+    /** Costo de adquisición por la unidad o presentación comprada (pesos). No es el precio de venta. */
+    @Column(name = "unit_cost", updatable = false)
+    private Long unitCost;
+
+    @Column(name = "line_cost", updatable = false)
+    private Long lineCost;
 
     @Column(name = "user_id", nullable = false, updatable = false)
     private long userId;
@@ -89,6 +106,36 @@ public class InventoryMovement {
                 reason, null, null, userId, createdAt);
         movement.commandItemId = commandItemId;
         return movement;
+    }
+
+    /** Entrada por la recepción de una compra: motivo PURCHASE y con su compra, línea, proveedor y costo. */
+    public static InventoryMovement forPurchase(InventoryItem item, long quantityChange, long quantityAfter,
+            String reason, BigDecimal inputQuantity, String inputLabel, long purchaseId, long purchaseLineId,
+            long supplierId, long unitCost, long lineCost, long userId, Instant createdAt) {
+        InventoryMovement movement = new InventoryMovement(item, MovementType.ENTRY, quantityChange, quantityAfter,
+                ReasonCode.PURCHASE, reason, inputQuantity, inputLabel, userId, createdAt);
+        movement.purchaseId = purchaseId;
+        movement.purchaseLineId = purchaseLineId;
+        movement.supplierId = supplierId;
+        movement.unitCost = unitCost;
+        movement.lineCost = lineCost;
+        return movement;
+    }
+
+    public Long getPurchaseId() {
+        return purchaseId;
+    }
+
+    public Long getSupplierId() {
+        return supplierId;
+    }
+
+    public Long getUnitCost() {
+        return unitCost;
+    }
+
+    public Long getLineCost() {
+        return lineCost;
     }
 
     public Long getId() {

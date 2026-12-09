@@ -1,0 +1,183 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a routerLink="/compras" data-testid="back-to-purchases">← Compras</a></div>
+    <h1>
+      @if (purchase(); as p) { Compra #{{ p.id }} } @else { Nueva compra }
+      @if (purchase(); as p) {
+        <span [class]="p.status === 'CANCELLED' ? 'pill danger' : 'pill'" data-testid="pd-status">{{ statusLabels[p.status] }}</span>
+      }
+    </h1>
+    @if (editable()) {
+      <p class="muted">Un borrador no mueve el inventario: las cantidades entran cuando recibes la compra.</p>
+    }
+  </div>
+</div>
+
+@if (loadError()) {
+  <p class="form-error" role="alert" data-testid="pd-load-error">{{ loadError() }}</p>
+  <button type="button" class="btn small" data-testid="pd-retry" (click)="load()">Reintentar</button>
+} @else if (loading()) {
+  <p class="muted" data-testid="pd-loading">Cargando la compra…</p>
+} @else {
+  <!-- Header -->
+  <section class="card" aria-labelledby="pd-head">
+    <h2 id="pd-head" class="section-title">Datos de la compra</h2>
+    @if (editable()) {
+      <div class="grid">
+        <div class="field">
+          <label for="pd-supplier">Proveedor *</label>
+          <select id="pd-supplier" data-testid="pd-supplier" [attr.aria-invalid]="attempted() && !!headerErrors().supplier" (change)="setSupplier($any($event.target).value)">
+            <option value="" [selected]="supplierId() === null">Selecciona…</option>
+            @for (s of suppliers(); track s.id) {
+              <option [value]="s.id" [selected]="s.id === supplierId()">{{ s.name }}{{ s.active ? '' : ' (inactivo)' }}</option>
+            }
+          </select>
+          @if (attempted() && headerErrors().supplier; as e) { <p class="field-error" data-testid="pd-supplier-error">{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="pd-date">Fecha *</label>
+          <input id="pd-date" type="date" [max]="today" data-testid="pd-date" [value]="date()" (input)="setText('date', $event)" [attr.aria-invalid]="attempted() && !!headerErrors().date" />
+          @if (attempted() && headerErrors().date; as e) { <p class="field-error" data-testid="pd-date-error">{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="pd-doc">Documento</label>
+          <input id="pd-doc" autocomplete="off" placeholder="Factura o remisión" data-testid="pd-document" [value]="documentNumber()" (input)="setText('documentNumber', $event)" />
+          @if (attempted() && headerErrors().document; as e) { <p class="field-error" data-testid="pd-document-error">{{ e }}</p> }
+        </div>
+        <div class="field wide">
+          <label for="pd-notes">Observaciones</label>
+          <textarea id="pd-notes" rows="2" data-testid="pd-notes" [value]="notes()" (input)="setText('notes', $event)"></textarea>
+          @if (attempted() && headerErrors().notes; as e) { <p class="field-error" data-testid="pd-notes-error">{{ e }}</p> }
+        </div>
+      </div>
+    } @else if (purchase(); as p) {
+      <dl class="facts">
+        <div><dt>Proveedor</dt><dd data-testid="pd-supplier-name">{{ p.supplierName }}</dd></div>
+        <div><dt>Fecha</dt><dd>{{ formatDate(p.date) }}</dd></div>
+        <div><dt>Documento</dt><dd>{{ p.documentNumber || '—' }}</dd></div>
+        @if (p.notes) { <div class="wide"><dt>Observaciones</dt><dd>{{ p.notes }}</dd></div> }
+        <div><dt>Registrada</dt><dd>{{ formatDateTime(p.createdAt) }} · {{ p.createdBy }}</dd></div>
+        @if (p.receivedAt) { <div><dt>Recibida</dt><dd data-testid="pd-received">{{ formatDateTime(p.receivedAt) }} · {{ p.receivedBy }}</dd></div> }
+        @if (p.cancelledAt) { <div><dt>Cancelada</dt><dd>{{ formatDateTime(p.cancelledAt) }} · {{ p.cancelledBy }}</dd></div> }
+      </dl>
+    }
+  </section>
+
+  <!-- Lines -->
+  <section class="card" aria-labelledby="pd-lines">
+    <h2 id="pd-lines" class="section-title">Productos e insumos</h2>
+    @if (editable()) {
+      <ul class="lines" data-testid="pd-lines">
+        @for (v of views(); track v.draft.key; let i = $index) {
+          <li class="line" data-testid="pd-line">
+            <div class="field item">
+              <label [for]="'pd-item-' + v.draft.key">Artículo *</label>
+              <select [id]="'pd-item-' + v.draft.key" data-testid="pd-item" (change)="setItem(v.draft.key, $any($event.target).value)">
+                <option value="" [selected]="v.draft.itemId === null">Selecciona…</option>
+                @for (a of activeArticles(); track a.id) {
+                  <option [value]="a.id" [selected]="a.id === v.draft.itemId">{{ a.name }}</option>
+                }
+              </select>
+              @if (attempted() && v.errors.item; as e) { <p class="field-error" data-testid="pd-item-error">{{ e }}</p> }
+            </div>
+            <div class="field qty">
+              <label [for]="'pd-qty-' + v.draft.key">Cantidad *</label>
+              <input [id]="'pd-qty-' + v.draft.key" inputmode="decimal" autocomplete="off" data-testid="pd-quantity" [value]="v.draft.quantity"
+                (input)="setField(v.draft.key, 'quantity', $any($event.target).value)" [attr.aria-invalid]="attempted() && !!v.errors.quantity" />
+              @if (attempted() && v.errors.quantity; as e) { <p class="field-error" data-testid="pd-quantity-error">{{ e }}</p> }
+            </div>
+            <div class="field unit">
+              <label [for]="'pd-unit-' + v.draft.key">Unidad</label>
+              <select [id]="'pd-unit-' + v.draft.key" data-testid="pd-unit" [disabled]="!v.article" (change)="setField(v.draft.key, 'choice', $any($event.target).value)">
+                @for (o of v.options; track o.value) {
+                  <option [value]="o.value" [selected]="o.value === v.draft.choice">{{ o.label }}</option>
+                }
+              </select>
+            </div>
+            <div class="field cost">
+              <label [for]="'pd-cost-' + v.draft.key">Costo unitario *</label>
+              <input [id]="'pd-cost-' + v.draft.key" inputmode="numeric" autocomplete="off" placeholder="$" data-testid="pd-cost" [value]="v.draft.unitCost"
+                (input)="setField(v.draft.key, 'unitCost', $any($event.target).value)" [attr.aria-invalid]="attempted() && !!v.errors.unitCost" />
+              @if (attempted() && v.errors.unitCost; as e) { <p class="field-error" data-testid="pd-cost-error">{{ e }}</p> }
+            </div>
+            <div class="subtotal">
+              <span class="muted">Subtotal</span>
+              <b data-testid="pd-subtotal">{{ v.subtotal === null ? '—' : (v.subtotal | cop) }}</b>
+            </div>
+            <button type="button" class="btn small remove" data-testid="pd-remove" [attr.aria-label]="'Quitar la línea ' + (i + 1)" (click)="removeLine(v.draft.key)">Quitar</button>
+          </li>
+        }
+      </ul>
+      @if (attempted() && headerErrors().lines; as e) { <p class="field-error" data-testid="pd-lines-error">{{ e }}</p> }
+      <button type="button" class="btn" data-testid="pd-add-line" [disabled]="lines().length >= limits.lines" (click)="addLine()">Agregar línea</button>
+    } @else if (purchase(); as p) {
+      <div class="table-wrap">
+        <table class="data-table">
+          <caption class="sr-only">Líneas de la compra</caption>
+          <thead>
+            <tr>
+              <th scope="col">Artículo</th>
+              <th scope="col">Comprado</th>
+              <th scope="col">Entró al inventario</th>
+              <th scope="col" class="num">Costo unitario</th>
+              <th scope="col" class="num">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of p.lines; track l.id) {
+              <tr data-testid="pd-read-line">
+                <td class="cell-name"><b>{{ l.itemName }}</b></td>
+                <td data-label="Comprado">{{ l.quantity }} {{ l.unitLabel }}</td>
+                <td data-label="Entró al inventario" data-testid="pd-entered">{{ entered(l) }}</td>
+                <td data-label="Costo unitario" class="num">{{ l.unitCost | cop }}</td>
+                <td data-label="Subtotal" class="num">{{ l.subtotal | cop }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <p class="total" data-testid="pd-total"><span>Total de la compra</span> <b>{{ (editable() ? total() : purchase()?.total) | cop }}</b></p>
+    <p class="muted cost-note">Los costos son de adquisición: no cambian el precio de venta del menú.</p>
+  </section>
+
+  @if (editable()) {
+    @if (saveError()) {
+      <p class="form-error" role="alert" data-testid="pd-save-error">{{ saveError() }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="btn" data-testid="pd-save" [disabled]="saving() || (!isNew() && !dirty())" (click)="save()">
+        {{ saving() ? 'Guardando…' : isNew() ? 'Guardar borrador' : 'Guardar cambios' }}
+      </button>
+      @if (!isNew()) {
+        <button type="button" class="btn primary" data-testid="pd-receive" [disabled]="saving() || dirty() || invalid()" (click)="ask('receive')">Recibir compra</button>
+        <button type="button" class="btn danger" data-testid="pd-cancel" [disabled]="saving()" (click)="ask('cancel')">Cancelar borrador</button>
+        @if (dirty()) { <small class="muted" data-testid="pd-save-first">Guarda los cambios antes de recibir la compra.</small> }
+      }
+    </div>
+  }
+}
+
+@if (confirming(); as action) {
+  <app-dialog [title]="action === 'receive' ? 'Recibir la compra' : 'Cancelar el borrador'" [busy]="acting()" (closed)="closeConfirm()">
+    @if (action === 'receive') {
+      <p data-testid="pd-confirm-text">
+        Vas a recibir la compra <b>#{{ purchase()?.id }}</b> de <b>{{ purchase()?.supplierName }}</b>:
+        {{ lines().length }} {{ lines().length === 1 ? 'línea entra' : 'líneas entran' }} al inventario por un total de <b>{{ purchase()?.total | cop }}</b>.
+      </p>
+      <p class="muted">Se recibe completa, de una vez. Después no se puede modificar ni cancelar; si algo salió mal se corrige con un ajuste de inventario.</p>
+    } @else {
+      <p data-testid="pd-confirm-text">El borrador se cancela y no mueve el inventario. No se puede reabrir.</p>
+    }
+    @if (actionError()) {
+      <p class="form-error" role="alert" data-testid="pd-confirm-error">{{ actionError() }}</p>
+    }
+    <div dialogActions>
+      <button type="button" class="btn" [disabled]="acting()" (click)="closeConfirm()">Volver</button>
+      <button type="button" [class]="action === 'receive' ? 'btn primary' : 'btn danger'" data-testid="pd-confirm" [disabled]="acting()" (click)="confirm()">
+        {{ acting() ? 'Procesando…' : action === 'receive' ? 'Confirmar recepción' : 'Cancelar borrador' }}
+      </button>
+    </div>
+  </app-dialog>
+}

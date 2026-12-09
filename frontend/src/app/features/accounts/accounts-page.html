@@ -1,6 +1,6 @@
 <header class="page-head">
   <div>
-    <p class="eyebrow">Mesero</p>
+    <p class="eyebrow">{{ supervising() ? 'Supervisión' : 'Mesero' }}</p>
     <h1>Cuentas</h1>
   </div>
   <button type="button" class="btn small" data-testid="refresh" (click)="load()">Actualizar</button>
@@ -11,18 +11,22 @@
 } @else if (loading()) {
   <p class="muted">Cargando cuentas…</p>
 } @else if (items().length === 0) {
-  <p class="muted" data-testid="accounts-empty">No tienes cuentas abiertas. Abre una desde Mesas.</p>
+  <p class="muted" data-testid="accounts-empty">{{ supervising() ? 'No hay cuentas abiertas ni con cierre solicitado.' : 'No tienes cuentas abiertas. Abre una desde Mesas.' }}</p>
 } @else {
   <ul class="list">
-    @for (a of items(); track a.id) {
+    @for (a of paging.slice(); track a.id) {
       <li>
         <a class="card account" data-testid="account-row" [routerLink]="['/cuentas', a.id]">
           <b>Mesa {{ a.tableNumber }}</b>
           <span class="muted">Ticket {{ a.ticketNumber }}</span>
+          @if (supervising()) {
+            <span class="muted" data-testid="account-waiter">Mesero: {{ a.waiterName }}</span>
+          }
           <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'">{{ labels[a.status] }}</span>
           <span class="total">{{ money(a.total) }}</span>
         </a>
       </li>
     }
   </ul>
+  <app-pager [total]="paging.total()" [page]="paging.page()" [size]="paging.size()" (pageChange)="paging.setPage($event)" (sizeChange)="paging.setSize($event)" />
 }

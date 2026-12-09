@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { storeTestSession } from '../../core/auth/testing';
 import { Account } from './accounts.model';
 import { ACCOUNTS_URL } from './accounts.service';
 import { AccountsPage } from './accounts-page';
@@ -17,6 +18,8 @@ const ACCOUNT: Account = {
 };
 
 describe('AccountsPage', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
   let root: HTMLElement;
   let fixture: ComponentFixture<AccountsPage>;
   let http: HttpTestingController;
@@ -62,5 +65,58 @@ describe('AccountsPage', () => {
     http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
     await settle();
     expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(1);
+  });
+
+  it('for the administrator: supervision wording, the responsible waiter and no waiter-only empty message', async () => {
+    storeTestSession('ADMIN');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect($('.eyebrow')?.textContent).toContain('Supervisión');
+    expect($('[data-testid="account-waiter"]')?.textContent).toContain('Laura Gómez');
+  });
+
+  it('for the administrator an empty list is not "abre una desde Mesas"', async () => {
+    storeTestSession('ADMIN');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([]);
+    await settle();
+    expect($('[data-testid="accounts-empty"]')?.textContent).not.toContain('Abre una desde Mesas');
+  });
+
+  it('for the waiter the responsible waiter is not repeated on every row', async () => {
+    storeTestSession('WAITER');
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect($('[data-testid="account-waiter"]')).toBeNull();
+  });
+
+  it('paginates a long list (20 per page by default, 10/20/50), showing "Mostrando X–Y de N"', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush(Array.from({ length: 45 }, (_, i) => ({ ...ACCOUNT, id: 100 + i, tableNumber: i + 1 })));
+    await settle();
+    expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(20);
+    expect($('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 1–20 de 45');
+    $('[data-testid="pager-next"]')!.click();
+    fixture.detectChanges();
+    $('[data-testid="pager-next"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(5);
+    expect($('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 41–45 de 45');
+    expect(($('[data-testid="pager-next"]') as HTMLButtonElement).disabled).toBe(true);
+    const select = $('[data-testid="pager-size"]') as HTMLSelectElement;
+    select.value = '10';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(10);
+    expect($('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 1–10 de 45');
+  });
+
+  it('a short list shows no pager', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect($('[data-testid="pager"]')).toBeNull();
   });
 });

@@ -16,16 +16,18 @@ export const routes: Routes = [
     canActivateChild: [roleGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: homeRedirect },
+      // Old bookmarks of the generic home land on the role's own start.
+      { path: 'inicio', pathMatch: 'full', redirectTo: homeRedirect },
       {
-        path: 'inicio',
-        title: 'Inicio · Monguí',
-        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
-        loadComponent: () => import('./features/home/home-page').then((m) => m.HomePage),
+        path: 'dashboard',
+        title: 'Dashboard · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/home/dashboard/admin-dashboard').then((m) => m.AdminDashboard),
       },
       {
         path: 'menu',
         title: 'Menú · Monguí',
-        data: { roles: ['ADMIN', 'CASHIER', 'WAITER', 'KITCHEN'] },
+        data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
       },
       {
@@ -43,14 +45,20 @@ export const routes: Routes = [
       {
         path: 'cuentas',
         title: 'Cuentas · Monguí',
-        data: { roles: ['WAITER'] },
+        data: { roles: ['WAITER', 'ADMIN'] },
         loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage),
       },
       {
         path: 'cuentas/:id',
         title: 'Cuenta · Monguí',
-        data: { roles: ['WAITER'] },
+        data: { roles: ['WAITER', 'ADMIN'] },
         loadComponent: () => import('./features/accounts/account-page').then((m) => m.AccountPage),
+      },
+      {
+        path: 'pedidos',
+        title: 'Pedidos · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/orders/orders-page').then((m) => m.OrdersPage),
       },
       {
         path: 'listos',
@@ -67,8 +75,20 @@ export const routes: Routes = [
       {
         path: 'caja',
         title: 'Caja · Monguí',
-        data: { roles: ['CASHIER'] },
+        data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/cash/cash-page').then((m) => m.CashPage),
+      },
+      {
+        path: 'arqueo',
+        title: 'Arqueo de caja · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/cash/arqueo-page').then((m) => m.ArqueoPage),
+      },
+      {
+        path: 'arqueo/historial',
+        title: 'Historial de caja · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/cash/cash-history-page').then((m) => m.CashHistoryPage),
       },
       {
         path: 'cocina',
@@ -87,6 +107,42 @@ export const routes: Routes = [
         title: 'Inventario · Monguí',
         data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
+      },
+      {
+        path: 'proveedores',
+        title: 'Proveedores · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/suppliers/suppliers-page').then((m) => m.SuppliersPage),
+      },
+      {
+        path: 'costos',
+        title: 'Costos · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/costing/costing-page').then((m) => m.CostingPage),
+      },
+      {
+        path: 'compras',
+        title: 'Compras · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchases-page').then((m) => m.PurchasesPage),
+      },
+      {
+        path: 'compras/nueva',
+        title: 'Nueva compra · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchase-detail-page').then((m) => m.PurchaseDetailPage),
+      },
+      {
+        path: 'compras/:id',
+        title: 'Compra · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/purchases/purchase-detail-page').then((m) => m.PurchaseDetailPage),
+      },
+      {
+        path: 'configuracion',
+        title: 'Configuración · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/restaurant/restaurant-settings-page').then((m) => m.RestaurantSettingsPage),
       },
       {
         path: 'usuarios',

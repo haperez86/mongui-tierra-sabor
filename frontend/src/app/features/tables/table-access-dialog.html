@@ -1,4 +1,10 @@
 <app-dialog [title]="'Acceso de la mesa ' + table().number" [busy]="busy()" (closed)="closed.emit()">
+  @if (reprintNotice()) {
+    <p class="notice" role="status" data-testid="reprint-notice">
+      Esta mesa tiene un <b>QR nuevo</b>. Imprímelo y reemplaza el anterior, que ya no funciona.
+      <a routerLink="/mesas/hoja-qr" data-testid="reprint-sheet">Abrir la hoja de QR</a>
+    </p>
+  }
   @if (access(); as a) {
     <div class="qr-box">
       <app-qr-code [content]="a.qr" [label]="'QR de la mesa ' + a.number" />

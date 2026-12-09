@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Dialog } from '../../shared/dialog/dialog';
@@ -15,7 +16,7 @@ type Pending = 'qr' | 'pin' | null;
  */
 @Component({
   selector: 'app-table-access-dialog',
-  imports: [Dialog, QrCode, DatePipe],
+  imports: [Dialog, QrCode, DatePipe, RouterLink],
   templateUrl: './table-access-dialog.html',
   styleUrl: './table-access-dialog.scss',
 })
@@ -24,6 +25,8 @@ export class TableAccessDialog implements OnInit {
   readonly #toast = inject(ToastService);
 
   readonly table = input.required<DiningTable>();
+  /** Set right after a table is activated: its QR is new, so the printed one must be replaced. */
+  readonly reprintNotice = input(false);
   readonly closed = output<void>();
 
   protected readonly access = signal<TableAccess | null>(null);

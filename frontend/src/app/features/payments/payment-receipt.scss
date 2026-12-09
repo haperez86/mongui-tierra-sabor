@@ -1,0 +1,113 @@
+:host {
+  display: none;
+}
+
+// Named page so only the receipt changes the paper size (the QR sheet keeps A4).
+@page receipt {
+  size: 80mm 297mm;
+  margin: 3mm;
+}
+
+// Thermal 80 mm: about 72 mm of printable width, black on white, monospace, no colors or boxes.
+// The same thermal layout is used to print and, with `preview`, to show it on screen (settings page).
+@mixin thermal {
+  .receipt {
+    page: receipt;
+    width: 72mm;
+    color: #000;
+    background: #fff;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 11pt;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .brand {
+    text-align: center;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .title {
+    margin-top: 1mm;
+    text-align: center;
+    font-size: 14pt;
+    font-weight: 700;
+  }
+
+  .meta {
+    text-align: center;
+    font-size: 10pt;
+  }
+
+  hr {
+    border: 0;
+    border-top: 0.4mm dashed #000;
+    margin: 2mm 0;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    margin-bottom: 2.5mm;
+    break-inside: avoid;
+  }
+
+  .method {
+    display: block;
+    font-weight: 700;
+    font-size: 12pt;
+  }
+
+  .row {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .total {
+    font-size: 14pt;
+    font-weight: 700;
+    text-align: right;
+  }
+}
+
+@media print {
+  :host {
+    display: block;
+  }
+
+  @include thermal;
+}
+
+:host(.preview) {
+  display: block;
+
+  .receipt {
+    padding: 4mm 3mm;
+    border: 1px solid var(--line, rgba(0, 0, 0, 0.15));
+    box-shadow: var(--shadow);
+  }
+
+  @include thermal;
+}
+
+.logo {
+  display: block;
+  margin: 0 auto 2mm;
+  max-width: 40mm;
+  max-height: 18mm;
+  object-fit: contain;
+}
+
+.footer {
+  text-align: center;
+  font-size: 10pt;
+  overflow-wrap: anywhere;
+}

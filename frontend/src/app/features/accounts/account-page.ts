@@ -1,16 +1,20 @@
 import { ApplicationRef, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { AlertsService } from '../../core/alerts/alerts.service';
-import { ACCOUNT_STATUS_LABELS, AccountDetail, ITEM_STATUS_LABELS, SendResult, formatCop } from './accounts.model';
+import {
+  ACCOUNT_STATUS_LABELS, ADMIN_CANCELLABLE, AccountDetail, AccountItem, CancelTarget, ITEM_STATUS_LABELS, ItemStatus, SendResult, formatCop,
+} from './accounts.model';
 import { AccountsService } from './accounts.service';
+import { CancelItemDialog } from './cancel-item-dialog';
 import { CommandTicket } from './command-ticket';
 import { OrderDialog } from './order-dialog';
 
 /** Account detail: commands and dishes with their state, deliver, request close / reopen, add dishes. */
 @Component({
   selector: 'app-account-page',
-  imports: [RouterLink, OrderDialog, CommandTicket],
+  imports: [RouterLink, OrderDialog, CommandTicket, CancelItemDialog],
   host: { '(window:afterprint)': 'printingId.set(null)' },
   templateUrl: './account-page.html',
   styleUrl: './account-page.scss',
@@ -21,6 +25,7 @@ export class AccountPage implements OnInit {
 
   readonly #accounts = inject(AccountsService);
   readonly #alerts = inject(AlertsService);
+  readonly #auth = inject(AuthService);
   readonly #app = inject(ApplicationRef);
 
   protected readonly account = signal<AccountDetail | null>(null);
@@ -35,7 +40,34 @@ export class AccountPage implements OnInit {
   protected readonly accountLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly money = formatCop;
-  protected readonly canOrder = computed(() => this.account()?.status === 'OPEN');
+  /** The administrator only supervises: ordering, delivering, closing and reopening stay with the waiter. */
+  protected readonly supervising = computed(() => this.#auth.role() === 'ADMIN');
+  protected readonly canOrder = computed(() => !this.supervising() && this.account()?.status === 'OPEN');
+  /** Dish awaiting the cancel confirmation. */
+  protected readonly cancelTarget = signal<CancelTarget | null>(null);
+
+  /**
+   * Only decides whether to show the action; the server is the authority. The waiter cancels `PENDING` dishes of
+   * their own account, the administrator `PENDING`, `IN_PREPARATION` and `READY`; always with the account `OPEN`.
+   */
+  protected canCancel(status: ItemStatus): boolean {
+    const account = this.account();
+    if (account?.status !== 'OPEN') return false;
+    const role = this.#auth.role();
+    if (role === 'ADMIN') return ADMIN_CANCELLABLE.includes(status);
+    return role === 'WAITER' && status === 'PENDING' && account.waiterId === this.#auth.user()?.id;
+  }
+
+  protected askCancel(item: AccountItem): void {
+    const table = this.account()?.table.number ?? 0;
+    this.cancelTarget.set({ id: item.id, product: item.product, quantity: item.quantity, tableNumber: table });
+  }
+
+  protected async onCancelled(): Promise<void> {
+    this.cancelTarget.set(null);
+    await this.#alerts.refresh();
+    await this.load();
+  }
 
   ngOnInit(): void {
     void this.load();
