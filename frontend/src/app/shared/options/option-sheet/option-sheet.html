@@ -37,7 +37,7 @@
                 [class.sold-out]="choice.soldOut"
                 (click)="pick(group, choice)"
               >
-                <span class="mark" aria-hidden="true">{{ isSelected(choice) ? '✓' : '' }}</span>
+                <span class="mark" aria-hidden="true">{{ isSelected(choice) ? '✓' : group.multiple ? '☐' : '○' }}</span>
                 <span class="choice-name">{{ choice.name }}</span>
                 @if (choice.soldOut) {
                   <span class="choice-tag" data-testid="option-sold-out"><span aria-hidden="true">⊘</span> Agotado</span>
