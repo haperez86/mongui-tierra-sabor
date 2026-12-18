@@ -16,6 +16,8 @@ import {
   ReferenceRule,
   referenceRule,
 } from './payments.model';
+import { RestaurantIdentity } from '../restaurant/restaurant-identity';
+import { CASHIER_STATUS, clockOf, dateTimeOf, elapsedLabel, filterAccounts, waitersOf } from './accounts-view';
 import { MyActivity } from './my-activity';
 import { PaymentReceiptTicket } from './payment-receipt';
 import { PaymentsService } from './payments.service';
@@ -57,6 +59,7 @@ interface CashHandover {
 })
 export class PaymentsPage implements OnInit {
   readonly #payments = inject(PaymentsService);
+  protected readonly restaurant = inject(RestaurantIdentity);
 
   protected readonly pending = signal<readonly Account[]>([]);
   protected readonly loading = signal(true);
@@ -72,6 +75,21 @@ export class PaymentsPage implements OnInit {
   protected readonly statusLabels = ACCOUNT_STATUS_LABELS;
   protected readonly itemLabels = ITEM_STATUS_LABELS;
   protected readonly money = formatCop;
+  protected readonly cashierStatus = CASHIER_STATUS;
+  protected readonly clock = clockOf;
+  protected readonly dateTime = dateTimeOf;
+  /** Search box text and the waiter quick filter of the list of accounts. */
+  protected readonly query = signal('');
+  protected readonly waiterFilter = signal<string | null>(null);
+  /** Ticks every 30 s so the elapsed time of each card stays current. */
+  protected readonly now = signal(Date.now());
+  /** The cashier pressed "Registrar pago y cerrar cuenta" and has to confirm. */
+  protected readonly confirming = signal(false);
+  protected readonly visible = computed(() => filterAccounts(this.pending(), this.query(), this.waiterFilter()));
+  protected readonly waiters = computed(() => waitersOf(this.pending()));
+  protected readonly itemCount = computed(() =>
+    (this.account()?.commands ?? []).reduce((n, c) => n + c.items.filter((i) => i.status !== 'CANCELLED').reduce((m, i) => m + i.quantity, 0), 0),
+  );
   protected readonly referenceMax = REFERENCE_MAX;
 
   /** Identifies the CURRENT body: it changes whenever the lines or the loaded version change, never on a plain retry. */
@@ -133,10 +151,15 @@ export class PaymentsPage implements OnInit {
         void this.load();
       }
     }, REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    const clockTimer = setInterval(() => this.now.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      clearInterval(clockTimer);
+    });
   }
 
   ngOnInit(): void {
+    this.restaurant.ensureLoaded();
     void this.load();
   }
 
@@ -172,7 +195,34 @@ export class PaymentsPage implements OnInit {
     }
   }
 
+  protected elapsed(openedAt: string): string {
+    return elapsedLabel(openedAt, this.now());
+  }
+
+  protected setQuery(value: string): void {
+    this.query.set(value);
+  }
+
+  protected setWaiter(name: string | null): void {
+    this.waiterFilter.set(name);
+  }
+
+  protected clearFilters(): void {
+    this.query.set('');
+    this.waiterFilter.set(null);
+  }
+
+  /** First step of the payment: ask for confirmation (nothing is sent yet). */
+  protected askConfirm(): void {
+    if (this.canSubmit()) this.confirming.set(true);
+  }
+
+  protected cancelConfirm(): void {
+    if (!this.sending()) this.confirming.set(false);
+  }
+
   protected back(): void {
+    this.confirming.set(false);
     this.account.set(null);
     this.serverError.set('');
     void this.load();
@@ -278,6 +328,7 @@ export class PaymentsPage implements OnInit {
       await this.#fail(e, account.id);
     } finally {
       this.sending.set(false);
+      this.confirming.set(false);
     }
   }
 
@@ -332,6 +383,7 @@ export class PaymentsPage implements OnInit {
 
   #show(detail: AccountDetail): void {
     this.account.set(detail);
+    this.confirming.set(false);
     this.lines.set([]);
     this.received.set('');
     this.serverError.set('');
