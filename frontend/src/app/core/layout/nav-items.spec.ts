@@ -1,10 +1,10 @@
 import { Role, homePathFor } from '../auth/role';
 import { ICON_PATHS } from '../../shared/icons/icon';
-import { BOTTOM_BAR_SLOTS, NAV_ITEMS, bottomBarFor, isNavActive, navItemsFor, navLabel } from './nav-items';
+import { BOTTOM_BAR_SLOTS, NAV_ITEMS, bottomBarFor, groupNavItems, isNavActive, navItemsFor, navLabel } from './nav-items';
 
 describe('navigation items', () => {
   it.each<[Role, string[]]>([
-    ['ADMIN', ['dashboard', 'cuentas', 'pedidos', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'opciones', 'mesas', 'cocina', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']],
+    ['ADMIN', ['dashboard', 'pedidos', 'cocina', 'mesas', 'cuentas', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'opciones', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']],
     ['CASHIER', ['cobros', 'mesas']],
     ['WAITER', ['mesas', 'cuentas', 'listos']],
     ['KITCHEN', ['cocina']],
@@ -17,7 +17,7 @@ describe('navigation items', () => {
   });
 
   it('lists only destinations that exist (no entries for later phases)', () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'opciones', 'mesas', 'cocina', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(['dashboard', 'pedidos', 'cocina', 'mesas', 'cuentas', 'listos', 'cobros', 'caja', 'arqueo', 'arqueo/historial', 'menu', 'opciones', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']);
   });
 
   it('the administrator keeps Mesas and Cocina in the menu; the kitchen only has its board (no Menú, no Dashboard)', () => {
@@ -49,8 +49,8 @@ describe('navigation items', () => {
       expect([...bar, ...more].map((i) => i.path).sort(), role).toEqual(items.map((i) => i.path).sort());
     }
     const admin = bottomBarFor(navItemsFor('ADMIN'), 'ADMIN');
-    expect(admin.bar.map((i) => i.path)).toEqual(['dashboard', 'cuentas', 'pedidos', 'caja']);
-    expect(admin.more.map((i) => i.path)).toEqual(['arqueo', 'arqueo/historial', 'menu', 'opciones', 'mesas', 'cocina', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']);
+    expect(admin.bar.map((i) => i.path)).toEqual(['dashboard', 'pedidos', 'cuentas', 'caja']);
+    expect(admin.more.map((i) => i.path)).toEqual(['cocina', 'mesas', 'arqueo', 'arqueo/historial', 'menu', 'opciones', 'inventario', 'compras', 'proveedores', 'costos', 'informes', 'usuarios', 'configuracion']);
     expect(bottomBarFor(navItemsFor('WAITER'), 'WAITER').more).toEqual([]);
   });
 
@@ -90,5 +90,28 @@ describe('navigation items', () => {
     expect(navLabel(item, 'WAITER')).toBe('Mis mesas');
     expect(navLabel(item, 'ADMIN')).toBe('Dashboard');
     expect(navLabel(item, null)).toBe('Dashboard');
+  });
+
+  it('groups the entries by section in the agreed order and drops the sections a role has no entry in', () => {
+    const grouped = (role: 'ADMIN' | 'CASHIER' | 'WAITER' | 'KITCHEN') =>
+      groupNavItems(navItemsFor(role), role).map((g) => [g.label, g.items.map((i) => i.label)]);
+    expect(grouped('ADMIN')).toEqual([
+      ['Operación', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas']],
+      ['Caja', ['Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja']],
+      ['Menú', ['Menú', 'Opciones']],
+      ['Inventario', ['Inventario', 'Compras', 'Proveedores', 'Costos']],
+      ['Administración', ['Informes', 'Usuarios', 'Configuración']],
+    ]);
+    expect(grouped('CASHIER')).toEqual([['Caja', ['Cobros', 'Mesas']]]);
+    expect(grouped('WAITER')).toEqual([['Operación', ['Mesas', 'Cuentas', 'Listos']]]);
+    expect(grouped('KITCHEN')).toEqual([['Operación', ['Cocina']]]);
+    expect(groupNavItems(navItemsFor(null), null)).toEqual([]);
+  });
+
+  it('Configuración has its own gear and Opciones keeps its icon', () => {
+    const icon = (path: string) => NAV_ITEMS.find((i) => i.path === path)?.icon;
+    expect(icon('configuracion')).toBe('settings');
+    expect(icon('opciones')).toBe('opciones');
+    expect(ICON_PATHS['settings']).not.toEqual(ICON_PATHS['opciones']);
   });
 });

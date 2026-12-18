@@ -38,6 +38,10 @@
   display: none;
 }
 
+.menu-btn {
+  margin-left: -6px;
+}
+
 .avatar {
   display: grid;
   place-items: center;
@@ -60,8 +64,8 @@
   cursor: pointer;
 }
 
-// The user panel is a drawer on the right, under the avatar: the top bar stays below it (backdrop 40, drawer 50) and
-// the panel has its own close button.
+// Phones and tablets: the whole menu lives in an off-canvas drawer on the left, over the page (backdrop 40, drawer 50;
+// the top bar stays below). Wide enough for every label on one line.
 .drawer-close {
   margin-left: auto;
 }
@@ -71,33 +75,39 @@
   inset: 0;
   z-index: 40;
   background: var(--overlay);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.22s ease,
+    visibility 0s linear 0.22s;
+
+  &.show {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
 }
 
 .sidebar {
   position: fixed;
-  inset: 0 0 auto auto;
+  inset: 0 auto 0 0;
   z-index: 50;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  // Compact sheet: as tall as its content (header + profile + sign out), never taller than the screen.
-  width: min(300px, calc(100vw - 48px));
-  height: auto;
-  max-height: 100dvh;
-  padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) 12px;
-  border-bottom-left-radius: var(--radius-card);
-  overflow-y: auto;
+  gap: 8px;
+  width: min(85vw, 300px);
+  height: 100dvh;
+  padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
   overscroll-behavior: contain;
   background: var(--sidebar-bg);
-  border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   box-shadow: var(--shadow-modal);
   // Closed drawer: off-canvas and out of the tab order / accessibility tree once the slide finishes.
-  transform: translateX(100%);
+  transform: translateX(-100%);
   visibility: hidden;
   transition:
-    transform 0.2s ease,
-    visibility 0s linear 0.2s;
+    transform 0.24s cubic-bezier(0.3, 0.7, 0.2, 1),
+    visibility 0s linear 0.24s;
 
   &.open {
     transform: none;
@@ -106,30 +116,81 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .backdrop {
+    transition-duration: 0s;
+  }
+}
+
 .side-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
 
+// The list scrolls on its own between the fixed header and the fixed user card. The scrollbar is hidden on touch screens.
 .nav {
-  // Below 1024px the sections live in the bottom bar; the drawer is the secondary menu (profile and sign out).
-  display: none;
-  gap: 6px;
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  margin-right: -6px;
+  padding-right: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-group {
+    display: grid;
+    gap: 2px;
+  }
+
+  .nav-title {
+    margin: 12px 0 2px;
+    padding: 0 12px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .nav-group:first-child .nav-title {
+    margin-top: 4px;
+  }
 
   a {
     display: flex;
     gap: 12px;
     align-items: center;
     min-height: var(--tap-min);
-    padding: 10px 14px;
+    padding: 6px 12px;
     border-radius: var(--radius-nav);
     color: var(--nav-text);
     font-weight: 650;
     text-decoration: none;
+
+    app-icon {
+      flex: none;
+    }
+
+    .label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     &:hover {
       background: var(--nav-hover-bg);
@@ -142,26 +203,30 @@
   }
 }
 
+// Compact user card, always visible at the bottom: avatar, name and role on one line each, sign-out icon.
 .profile {
-  margin-top: auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 12px;
+  padding: 8px 8px 8px 10px;
   background: var(--surface-alt);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-
-  .logout {
-    grid-column: 1 / -1;
-  }
 }
 
 .user-info {
   display: grid;
   min-width: 0;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
+
+  .user-name,
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .user-name {
@@ -256,74 +321,37 @@
   }
 }
 
-// "Más" panel: a bottom sheet over the page with the sections that do not fit in the bar. Above the bar (30) and its backdrop.
-.more-backdrop {
-  z-index: 45;
-}
-
-.more-sheet {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: 46;
-  max-height: 80vh;
-  overflow-y: auto;
-  padding: 12px 14px calc(16px + var(--safe-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
-  box-shadow: 0 -8px 24px rgb(0 0 0 / 14%);
-
-  .more-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-    font-family: var(--font-title);
-    font-size: 1.1rem;
-  }
-
-  .more-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .more-grid a {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 76px;
-    padding: 10px 6px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-btn);
-    background: var(--surface-alt);
-    color: var(--nav-text);
-    font-size: 13px;
-    font-weight: 650;
-    line-height: 1.15;
-    text-align: center;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-
-    &.active {
-      color: var(--nav-active-text);
-      background: var(--nav-active-bg);
-      border-color: var(--terra);
-    }
-  }
-}
-
 // Desktop (>= 1024px): persistent sidebar, no hamburger, no drawer controls, no bottom bar.
 @include bp.up(bp.$bp-desktop) {
   .bottom-nav,
-  .more-sheet {
+  .menu-btn {
     display: none;
   }
 
+  .profile {
+    gap: 8px;
+    padding: 8px 6px 8px 8px;
+  }
+
+  // Thin, discreet scrollbar for the long list on desktop.
   .nav {
-    display: grid;
+    a {
+      gap: 10px;
+      padding-inline: 10px;
+    }
+
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+
+    &::-webkit-scrollbar {
+      display: block;
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: var(--line);
+      border-radius: 3px;
+    }
   }
 
   .app {
@@ -357,10 +385,8 @@
     gap: 20px;
     width: auto;
     height: 100vh;
-    max-height: none;
-    padding: 22px 16px 18px;
-    border-left: 0;
-    border-bottom-left-radius: 0;
+    padding: 22px 12px 18px;
+    border-right: 1px solid var(--line);
     box-shadow: none;
     transform: none;
     visibility: visible;
@@ -400,6 +426,16 @@
       padding: 10px;
     }
 
+    .nav-title {
+      display: none;
+    }
+
+    .nav-group + .nav-group {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+    }
+
     .label,
     .user-info {
       position: absolute;
@@ -415,12 +451,6 @@
       justify-items: center;
       padding: 10px 4px;
 
-      .logout {
-        grid-column: auto;
-        min-width: var(--tap-min);
-        padding-inline: 0;
-        justify-content: center;
-      }
     }
   }
 }

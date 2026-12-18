@@ -20,7 +20,7 @@ import { lockScroll } from '../../shared/scroll-lock';
 import { AuthService } from '../auth/auth.service';
 import { ROLE_LABELS } from '../auth/role';
 import { DESKTOP_QUERY } from './breakpoints';
-import { bottomBarFor, isNavActive, navItemsFor, navLabel } from './nav-items';
+import { bottomBarFor, groupNavItems, isNavActive, navItemsFor, navLabel } from './nav-items';
 
 const COLLAPSE_KEY = 'mongui.sidebar';
 /** Persistent sidebar starts as an icon rail below this width (tablet landscape) unless the user chose otherwise. */
@@ -80,10 +80,9 @@ export class Shell {
   );
   /** Phone bar: the role's main entries; what does not fit goes to the "Más" panel (nothing is dropped). */
   protected readonly bottom = computed(() => bottomBarFor(this.items(), this.#auth.role()));
-  /** The "Más" panel (phones and tablets). */
-  readonly moreOpen = signal(false);
-  protected readonly moreBtn = viewChild<ElementRef<HTMLButtonElement>>('moreBtn');
-  /** "Más" is the active tab when the current page is one of the entries it holds. */
+  /** Sections of the drawer and the sidebar; titles only make sense when the role has more than one. */
+  protected readonly groups = computed(() => groupNavItems(this.items(), this.#auth.role()));
+  /** "Más" (opens the drawer) is the active tab when the current page is one of the entries it holds. */
   protected readonly moreActive = computed(() => this.bottom().more.some((i) => isNavActive(i, this.#url())));
   protected readonly isActive = (item: { path: string; exact?: boolean }) => isNavActive(item, this.#url());
 
@@ -92,7 +91,7 @@ export class Shell {
   /** Desktop sidebar collapsed to icons. Only has an effect from the desktop breakpoint. */
   readonly collapsed = signal(initialCollapsed());
   readonly #desktop = signal(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches);
-  protected readonly logoSize = computed(() => (this.#desktop() ? (this.collapsed() ? 44 : 56) : 40));
+  protected readonly logoSize = computed(() => (this.#desktop() ? (this.collapsed() ? 44 : 56) : 48));
   protected readonly menuBtn = viewChild<ElementRef<HTMLButtonElement>>('menuBtn');
 
   readonly #url = toSignal(
@@ -122,8 +121,10 @@ export class Shell {
     // Scroll lock follows the drawer; released if the shell is destroyed while open.
     let release: (() => void) | null = null;
     effect(() => {
-      if (this.drawerOpen() || this.moreOpen()) {
+      if (this.drawerOpen()) {
         release ??= lockScroll();
+        // Bring the current page into view in the long list once the drawer is on screen.
+        setTimeout(() => this.#host.nativeElement.querySelector('.nav a.active')?.scrollIntoView?.({ block: 'center' }));
       } else {
         release?.();
         release = null;
@@ -134,7 +135,6 @@ export class Shell {
     // Navigating closes the drawer. Choosing the page already open does not navigate, so the links also close it on click.
     this.#router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
       this.drawerOpen.set(false);
-      this.moreOpen.set(false);
     });
 
     // Growing past the desktop breakpoint (rotation, resize) turns the drawer into the sidebar: drop its state.
@@ -144,7 +144,6 @@ export class Shell {
         this.#desktop.set(event.matches);
         if (event.matches) {
           this.drawerOpen.set(false);
-          this.moreOpen.set(false);
         }
       };
       query.addEventListener('change', onChange);
@@ -152,20 +151,7 @@ export class Shell {
     }
   }
 
-  protected toggleMore(): void {
-    this.drawerOpen.set(false);
-    this.moreOpen.update((open) => !open);
-  }
-
-  protected closeMore(restoreFocus = false): void {
-    this.moreOpen.set(false);
-    if (restoreFocus) {
-      this.moreBtn()?.nativeElement.focus();
-    }
-  }
-
   protected toggleDrawer(): void {
-    this.moreOpen.set(false);
     if (this.drawerOpen()) {
       this.closeDrawer();
       return;
@@ -192,10 +178,6 @@ export class Shell {
 
   /** Escape closes the drawer and returns focus to the hamburger. */
   protected onEscape(): void {
-    if (this.moreOpen()) {
-      this.closeMore(true);
-      return;
-    }
     if (this.drawerOpen()) {
       this.closeDrawer(true);
     }
