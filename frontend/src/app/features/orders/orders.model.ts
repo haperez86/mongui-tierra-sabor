@@ -1,3 +1,4 @@
+import { ItemOption } from '../../shared/options/option.model';
 import { ItemStatus } from '../accounts/accounts.model';
 
 export interface OrderItem {
@@ -6,6 +7,7 @@ export interface OrderItem {
   readonly quantity: number;
   readonly unitPrice: number;
   readonly note: string | null;
+  readonly options?: readonly ItemOption[];
   readonly status: ItemStatus;
 }
 

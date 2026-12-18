@@ -1,3 +1,4 @@
+import { ItemOption } from '../../shared/options/option.model';
 import { CRITICAL_AFTER_MS, Severity, WARN_AFTER_MS, formatElapsed, severityOf } from '../../shared/order-board/status-meta';
 
 export const KITCHEN_BOARD_URL = '/api/v1/kitchen/board';
@@ -16,6 +17,7 @@ export interface KitchenItem {
   readonly product: string;
   readonly quantity: number;
   readonly note: string | null;
+  readonly options?: readonly ItemOption[];
   readonly status: KitchenStatus;
   readonly readyAt: string | null;
   readonly alert?: KitchenAlert;

@@ -1,3 +1,4 @@
+import { ItemOption } from '../../shared/options/option.model';
 export type AccountStatus = 'OPEN' | 'PAYMENT_REQUESTED' | 'CLOSED';
 export type ItemStatus = 'PENDING' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
 
@@ -35,6 +36,7 @@ export interface AccountItem {
   readonly quantity: number;
   readonly unitPrice: number;
   readonly note: string | null;
+  readonly options?: readonly ItemOption[];
   readonly status: ItemStatus;
 }
 
