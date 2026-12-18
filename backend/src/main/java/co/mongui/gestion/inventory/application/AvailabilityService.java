@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +70,7 @@ public class AvailabilityService {
             case ITEM -> {
                 InventoryItem item = byId.get(product.getInventoryItemId());
                 yield AvailabilityCalculator.calculate(StockMode.ITEM,
-                        List.of(ingredient(item, product.getUnitsPerSale())));
+                        List.of(ingredient(item, BigDecimal.valueOf(product.getUnitsPerSale()))));
             }
             case RECIPE -> AvailabilityCalculator.calculate(StockMode.RECIPE,
                     linesByProduct.getOrDefault(product.getId(), List.of()).stream()
@@ -77,7 +78,7 @@ public class AvailabilityService {
         };
     }
 
-    private static Ingredient ingredient(InventoryItem item, long perPortion) {
+    private static Ingredient ingredient(InventoryItem item, BigDecimal perPortion) {
         return new Ingredient(item.getId(), item.getName(), item.getQuantityOnHand(), perPortion, item.isActive());
     }
 }

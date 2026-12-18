@@ -90,7 +90,7 @@ class PurchaseServiceTest {
         });
         when(inventory.previewPurchase(anyLong(), any(), any(), any())).thenAnswer(i -> {
             InputUnit unit = i.getArgument(2);
-            return new InventoryService.PurchasePreview(1000, unit == null ? "g" : unit.label());
+            return new InventoryService.PurchasePreview(BigDecimal.valueOf(1000), unit == null ? "g" : unit.label());
         });
 
         when(purchases.saveAndFlush(any())).thenAnswer(i -> {
@@ -113,7 +113,7 @@ class PurchaseServiceTest {
         when(lines.findByPurchaseIdOrderByLineNumber(anyLong())).thenAnswer(i -> List.copyOf(storedLines));
         when(lines.findByPurchaseIdOrderByInventoryItemId(anyLong())).thenAnswer(i -> storedLines.stream()
                 .sorted(java.util.Comparator.comparingLong(PurchaseLine::getInventoryItemId)).toList());
-        when(inventory.receivePurchaseLine(any(), anyLong())).thenAnswer(i -> 2000L);
+        when(inventory.receivePurchaseLine(any(), anyLong())).thenAnswer(i -> BigDecimal.valueOf(2000));
 
         service = new PurchaseService(purchases, lines, suppliers, items, inventory, users,
                 Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("America/Bogota"));
@@ -310,7 +310,7 @@ class PurchaseServiceTest {
         assertThat(p.getStatus()).isEqualTo(PurchaseStatus.RECEIVED);
         assertThat(p.getReceivedBy()).isEqualTo(7L);
         assertThat(p.getReceivedAt()).isEqualTo(NOW);
-        assertThat(detail.lines()).extracting(l -> l.line().getBaseQuantity()).containsOnly(2000L);
+        assertThat(detail.lines()).extracting(l -> l.line().getBaseQuantity()).allSatisfy(q -> assertThat(q).isEqualByComparingTo("2000"));
     }
 
     @Test
@@ -335,7 +335,7 @@ class PurchaseServiceTest {
     void ifOneLineFailsTheWholeReceptionFailsAndThePurchaseStaysADraft() {
         Purchase p = stored(PurchaseStatus.DRAFT);
         withTwoStoredLines();
-        when(inventory.receivePurchaseLine(any(), anyLong())).thenReturn(2000L)
+        when(inventory.receivePurchaseLine(any(), anyLong())).thenReturn(BigDecimal.valueOf(2000))
                 .thenThrow(BusinessException.coded(HttpStatus.CONFLICT, "ITEM_INACTIVE", "El artículo \"Aceite\" está inactivo."));
         assertThatThrownBy(() -> service.receive(50L, 7L)).hasMessageContaining("inactivo");
         // the exception rolls the transaction back: the purchase was never marked received (no partial receptions)

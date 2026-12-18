@@ -36,7 +36,7 @@ export const QUANTITY_INVALID = `La cantidad debe ser un número mayor que 0, co
 export const COUNT_INVALID = `El conteo debe ser un número entre 0 y ${MAX_ON_HAND} en unidades base, con hasta 3 decimales.`;
 export const REASON_REQUIRED = 'El motivo es obligatorio en un ajuste.';
 export const PRESENTATIONS_INVALID = 'El número de presentaciones debe ser un entero mayor que 0.';
-export const QUANTITY_NOT_EXACT = 'La cantidad no equivale a un número entero de unidades base. No se redondea: usa una unidad menor.';
+export const QUANTITY_NOT_EXACT = 'Este artículo se cuenta en unidades enteras: no admite fracciones. Usa gramos o mililitros para cantidades parciales.';
 export const COUNT_NO_DIFFERENCE = 'El conteo coincide con la existencia teórica: no hay nada que ajustar.';
 export const COUNT_STALE_NOTICE = 'El inventario cambió mientras contabas. Se actualizó la existencia teórica: revisa la diferencia y confirma de nuevo.';
 
@@ -132,7 +132,7 @@ export class MovementForm implements OnInit {
     }
     const value = parseDecimal(text);
     const factor = this.catalog().find((u) => u.unit === m.unit)?.factor ?? 1;
-    return value === null ? null : toBase(value, factor);
+    return value === null ? null : toBase(value, factor, this.article().unitType !== 'UNIT');
   });
 
   protected readonly movementForm = form(this.model, (p) => {

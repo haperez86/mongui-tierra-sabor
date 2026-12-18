@@ -5,7 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { storeTestSession } from '../../core/auth/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { ARTICLE_NAME_REQUIRED, UNIT_REQUIRED } from './article-form';
-import { Article, DEFAULT_UNITS, Movement, MovementPage, Presentation, StockAlert, formatQuantity, stockStatus, unitLabel } from './inventory.model';
+import { Article, DEFAULT_UNITS, Movement, MovementPage, Presentation, StockAlert, formatQuantity, parseDecimal, stockStatus, toBase, unitLabel } from './inventory.model';
 import { ALERTS_URL, INVENTORY_URL, ITEMS_URL, UNITS_URL } from './inventory.service';
 import { InventoryPage } from './inventory-page';
 import { COUNT_INVALID, COUNT_NO_DIFFERENCE, COUNT_STALE_NOTICE, QUANTITY_INVALID, QUANTITY_NOT_EXACT, REASON_REQUIRED } from './movement-form';
@@ -69,6 +69,23 @@ describe('stockStatus and unitLabel', () => {
     expect(unitLabel(AGUA)).toBe('botella');
     expect(unitLabel(HARINA)).toBe('g');
     expect(unitLabel({ unitType: 'MILLILITER', unit: 'whatever' })).toBe('ml');
+  });
+});
+
+describe('decimal quantities', () => {
+  it('formats fractions of the base unit exactly with the es-CO comma', () => {
+    expect(formatQuantity(6.85, HARINA)).toBe('6,85 g');
+    expect(formatQuantity(1234.5, HARINA)).toBe('1.234,5 g'); // not whole base units: never collapsed to kg
+    expect(formatQuantity(0.5, LECHE)).toBe('0,5 ml');
+  });
+
+  it('converts typed text to base units exactly, with comma or point', () => {
+    expect(parseDecimal('6,85')).toBe(6.85);
+    expect(parseDecimal('6.85')).toBe(6.85);
+    expect(toBase(6.85, 1)).toBe(6.85);
+    expect(toBase(0.001, 0.5)).toBeNull(); // a non-integer factor could need more than 3 decimals
+    expect(toBase(1.5, 1, false)).toBeNull(); // unit-counted articles admit no fractions
+    expect(toBase(2, 1, false)).toBe(2);
   });
 });
 
@@ -408,8 +425,11 @@ describe('InventoryPage', () => {
       fixture.detectChanges();
       expect(text('[data-testid="movement-preview"]')).toBe('+125 g · quedará en 2,625 kg');
       await type('[data-testid="movement-quantity"]', '0,001');
+      fixture.detectChanges();
+      expect(text('[data-testid="movement-preview"]')).toBe('+0,5 g · quedará en 2.500,5 g'); // fractions of a gram are exact now
+      await type('[data-testid="movement-quantity"]', '0,0001');
       await click('[data-testid="save-movement"]');
-      expect(text('[data-testid="error-quantity"]')).toBe(QUANTITY_NOT_EXACT);
+      expect(text('[data-testid="error-quantity"]')).toBe(QUANTITY_INVALID); // more than 3 decimals is never rounded
       http.expectNone((r) => r.method === 'POST');
     });
 
@@ -420,6 +440,19 @@ describe('InventoryPage', () => {
       await click('[data-testid="save-movement"]');
       const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/2/movements`);
       expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 1.5, unit: 'KG' });
+      post.flush(MOVE, { status: 201, statusText: 'Created' });
+      await settle();
+      await reloaded(ITEMS);
+    });
+
+    it('accepts 6,85 g typed with a comma and sends the normalized decimal', async () => {
+      await openMovement('Harina');
+      await type('[data-testid="movement-quantity"]', '6,85');
+      fixture.detectChanges();
+      expect(text('[data-testid="movement-preview"]')).toBe('+6,85 g · quedará en 2.506,85 g');
+      await click('[data-testid="save-movement"]');
+      const post = http.expectOne((r) => r.method === 'POST' && r.url === `${ITEMS_URL}/2/movements`);
+      expect(post.request.body).toEqual({ type: 'ENTRY', reasonCode: 'PURCHASE', quantity: 6.85, unit: 'G' });
       post.flush(MOVE, { status: 201, statusText: 'Created' });
       await settle();
       await reloaded(ITEMS);
@@ -836,14 +869,25 @@ describe('InventoryPage', () => {
       await reloaded(ITEMS);
     });
 
-    it('editing shows the stored minimum (base units) and validates fractions of a base unit', async () => {
-      await create([{ ...HARINA, minStock: 800 }]);
+    it('editing shows the stored minimum (base units) and accepts decimals, except for unit-counted articles', async () => {
+      await create([{ ...HARINA, minStock: 800 }, { ...AGUA, minStock: 2 }]);
       await clickIn('Harina', 'edit-article');
       expect(($('[data-testid="article-min-stock"]') as HTMLInputElement).value).toBe('800');
-      await type('[data-testid="article-min-stock"]', '0,001');
-      await choose('[data-testid="article-min-unit"]', 'LB');
+      await type('[data-testid="article-min-stock"]', '6,85');
       await click('[data-testid="save-article"]');
-      expect(text('[data-testid="error-min-stock"]')).toContain('No se redondea');
+      const patch = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/items/2'));
+      expect(patch.request.body.minStock).toBe(6.85);
+      patch.flush({ ...HARINA, minStock: 6.85 });
+      await fixture.whenStable();
+      http.match(() => true).forEach((r) => r.flush([]));
+    });
+
+    it('refuses a fractional minimum for an article counted in whole units', async () => {
+      await create([{ ...AGUA, minStock: 2 }]);
+      await clickIn('Agua', 'edit-article');
+      await type('[data-testid="article-min-stock"]', '1,5');
+      await click('[data-testid="save-article"]');
+      expect(text('[data-testid="error-min-stock"]')).toContain('unidades enteras');
       http.expectNone((r) => r.method === 'PATCH');
     });
 

@@ -13,6 +13,15 @@ import co.mongui.gestion.menu.domain.StockMode;
 /** Disponibilidad (R13): pura, sin base de datos. */
 class AvailabilityCalculatorTest {
 
+    @Test
+    void decimalQuantitiesGiveExactWholePortions() {
+        // 20,550 g at 6,850 g per portion is exactly 3 portions; 20,549 g is 2 (no float rounding up).
+        Ingredient exact = new Ingredient(1, "item1", new java.math.BigDecimal("20.550"), new java.math.BigDecimal("6.850"), true);
+        Ingredient short1 = new Ingredient(1, "item1", new java.math.BigDecimal("20.549"), new java.math.BigDecimal("6.850"), true);
+        assertThat(AvailabilityCalculator.calculate(StockMode.RECIPE, List.of(exact)).portions()).isEqualTo(3L);
+        assertThat(AvailabilityCalculator.calculate(StockMode.RECIPE, List.of(short1)).portions()).isEqualTo(2L);
+    }
+
     private static Ingredient ing(long id, long onHand, long perPortion, boolean active) {
         return new Ingredient(id, "item" + id, onHand, perPortion, active);
     }

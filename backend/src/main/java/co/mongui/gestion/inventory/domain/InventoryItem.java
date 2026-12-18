@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -14,7 +15,7 @@ import jakarta.persistence.Version;
 
 /**
  * Artículo del catálogo maestro de inventario (bebida, ingrediente, insumo u otro). La cantidad solo cambia por
- * {@link #apply(long)}, siempre con la fila bloqueada ({@code FOR UPDATE}) y dentro de la transacción que registra el
+ * {@link #apply(BigDecimal)}, siempre con la fila bloqueada ({@code FOR UPDATE}) y dentro de la transacción que registra el
  * movimiento. La columna {@code product_id} de V6 está deprecada y no se mapea.
  */
 @Entity
@@ -23,6 +24,7 @@ public class InventoryItem {
 
     /** Tope de existencias por artículo (coincide con el CHECK de la tabla). */
     public static final long MAX_ON_HAND = 1_000_000_000L;
+    private static final BigDecimal MAX_ON_HAND_DECIMAL = BigDecimal.valueOf(MAX_ON_HAND);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -45,12 +47,12 @@ public class InventoryItem {
     @Column(nullable = false)
     private boolean active = true;
 
-    @Column(name = "quantity_on_hand", nullable = false)
-    private long quantityOnHand;
+    @Column(name = "quantity_on_hand", nullable = false, precision = 14, scale = 3)
+    private BigDecimal quantityOnHand = BigDecimal.ZERO.setScale(3);
 
     /** Mínimo en la unidad base; nulo = sin alerta de bajo inventario. */
-    @Column(name = "min_stock")
-    private Long minStock;
+    @Column(name = "min_stock", precision = 14, scale = 3)
+    private BigDecimal minStock;
 
     @Version
     private long version;
@@ -61,7 +63,7 @@ public class InventoryItem {
     protected InventoryItem() {
     }
 
-    public InventoryItem(String name, ItemType itemType, UnitType unitType, String unit, Long minStock,
+    public InventoryItem(String name, ItemType itemType, UnitType unitType, String unit, BigDecimal minStock,
             Instant createdAt) {
         this.name = name;
         this.itemType = itemType;
@@ -95,11 +97,11 @@ public class InventoryItem {
         return active;
     }
 
-    public long getQuantityOnHand() {
+    public BigDecimal getQuantityOnHand() {
         return quantityOnHand;
     }
 
-    public Long getMinStock() {
+    public BigDecimal getMinStock() {
         return minStock;
     }
 
@@ -108,13 +110,13 @@ public class InventoryItem {
      * no tiene mínimo o está por encima de él.
      */
     public String lowLevel() {
-        if (!active || minStock == null || quantityOnHand > minStock) {
+        if (!active || minStock == null || quantityOnHand.compareTo(minStock) > 0) {
             return null;
         }
-        return quantityOnHand == 0 ? "OUT" : "LOW";
+        return quantityOnHand.signum() == 0 ? "OUT" : "LOW";
     }
 
-    public void edit(String name, ItemType itemType, UnitType unitType, String unit, Long minStock) {
+    public void edit(String name, ItemType itemType, UnitType unitType, String unit, BigDecimal minStock) {
         this.name = name;
         this.itemType = itemType;
         this.unitType = unitType;
@@ -127,9 +129,9 @@ public class InventoryItem {
     }
 
     /** Aplica un cambio con signo y devuelve la existencia resultante. El servicio ya validó que no queda negativa. */
-    public long apply(long change) {
-        long after = quantityOnHand + change;
-        if (after < 0 || after > MAX_ON_HAND) {
+    public BigDecimal apply(BigDecimal change) {
+        BigDecimal after = quantityOnHand.add(change).setScale(3);
+        if (after.signum() < 0 || after.compareTo(MAX_ON_HAND_DECIMAL) > 0) {
             throw new IllegalStateException("Existencia fuera de rango: " + after);
         }
         quantityOnHand = after;

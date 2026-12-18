@@ -19,7 +19,7 @@ import {
 import { InventoryService } from './inventory.service';
 
 export const PRESENTATION_NAME_REQUIRED = 'El nombre de la presentación es obligatorio.';
-export const PRESENTATION_QUANTITY_INVALID = `La cantidad debe ser un número mayor que 0 que equivalga a un entero de unidades base (máximo ${MAX_MOVEMENT}).`;
+export const PRESENTATION_QUANTITY_INVALID = `La cantidad debe ser un número mayor que 0 con hasta 3 decimales (máximo ${MAX_MOVEMENT} en unidades base; sin fracciones si el artículo se cuenta en unidades).`;
 export const PRESENTATION_DUPLICATE = 'Ya existe una presentación con ese nombre en este artículo.';
 
 /**
@@ -96,7 +96,7 @@ export class PresentationsDialog implements OnInit {
     const name = this.name().trim();
     const typed = parseDecimal(this.quantity());
     const factor = this.unitOptions().find((u) => u.unit === this.unit())?.factor ?? 1;
-    const base = typed === null ? null : toBase(typed, factor);
+    const base = typed === null ? null : toBase(typed, factor, this.article().unitType !== 'UNIT');
     if (!name || name.length > MAX_NAME) {
       this.error.set(PRESENTATION_NAME_REQUIRED);
       return;

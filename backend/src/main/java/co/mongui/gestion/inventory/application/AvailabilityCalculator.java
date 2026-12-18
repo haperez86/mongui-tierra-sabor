@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import co.mongui.gestion.menu.domain.StockMode;
@@ -20,7 +21,12 @@ public final class AvailabilityCalculator {
     }
 
     /** Un ingrediente: artículo, existencia, lo que pide una porción y si está activo. */
-    public record Ingredient(long itemId, String itemName, long onHand, long perPortion, boolean active) {
+    public record Ingredient(long itemId, String itemName, BigDecimal onHand, BigDecimal perPortion, boolean active) {
+
+        /** Atajo para cantidades enteras en la unidad base. */
+        public Ingredient(long itemId, String itemName, long onHand, long perPortion, boolean active) {
+            this(itemId, itemName, BigDecimal.valueOf(onHand), BigDecimal.valueOf(perPortion), active);
+        }
     }
 
     /**
@@ -50,7 +56,8 @@ public final class AvailabilityCalculator {
         Ingredient limiting = null;
         long min = Long.MAX_VALUE;
         for (Ingredient i : ingredients) {
-            long quotient = i.onHand() / i.perPortion();
+            // Cociente entero exacto: sin doubles, así 6,850 / 0,050 son 137 porciones y no 136,99999.
+            long quotient = i.onHand().divideToIntegralValue(i.perPortion()).longValueExact();
             if (quotient < min || (quotient == min && i.itemId() < limiting.itemId())) {
                 min = quotient;
                 limiting = i;

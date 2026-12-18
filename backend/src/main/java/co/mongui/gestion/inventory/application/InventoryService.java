@@ -129,7 +129,7 @@ public class InventoryService {
         ItemType checkedType = required(itemType, "Selecciona el tipo de artículo.");
         String label = resolveLabel(checkedUnitType, unit);
         UnitConversion.checkFormat(minStock);
-        Long min = minStockBase(checkedUnitType, minStock, minStockUnit);
+        BigDecimal min = minStockBase(checkedUnitType, minStock, minStockUnit);
         if (items.existsByNameIgnoreCase(cleanName)) {
             throw duplicate();
         }
@@ -196,21 +196,22 @@ public class InventoryService {
             throw BusinessException.coded(HttpStatus.CONFLICT, "ITEM_INACTIVE", ITEM_INACTIVE);
         }
 
-        long onHand = item.getQuantityOnHand();
-        long change;
+        BigDecimal onHand = item.getQuantityOnHand();
+        BigDecimal change;
         BigDecimal inputQuantity = null;
         String inputLabel = null;
         if (type == MovementType.ADJUSTMENT) {
-            long expected = conversion.toBase(item.getUnitType(), c.expectedBefore(), c.unit(),
+            BigDecimal expected = conversion.toBase(item.getUnitType(), c.expectedBefore(), c.unit(),
                     InventoryItem.MAX_ON_HAND, true);
-            long counted = conversion.toBase(item.getUnitType(), c.counted(), c.unit(), InventoryItem.MAX_ON_HAND,
+            BigDecimal counted = conversion.toBase(item.getUnitType(), c.counted(), c.unit(), InventoryItem.MAX_ON_HAND,
                     true);
-            if (onHand != expected) {
+            if (onHand.compareTo(expected) != 0) {
                 throw new BusinessException(HttpStatus.CONFLICT, COUNT_STALE,
-                        Map.of("code", "COUNT_STALE", "currentQuantity", onHand, "expectedBefore", expected));
+                        Map.of("code", "COUNT_STALE", "currentQuantity", UnitConversion.normalized(onHand),
+                                "expectedBefore", UnitConversion.normalized(expected)));
             }
-            change = counted - expected;
-            if (change == 0) {
+            change = counted.subtract(expected);
+            if (change.signum() == 0) {
                 throw BusinessException.rule("El conteo coincide con la existencia actual: no hay nada que ajustar.");
             }
             if (c.unit() != null) {
@@ -219,28 +220,29 @@ public class InventoryService {
             }
         } else {
             EntryAmount entry = entryAmount(item, c.quantity(), c.unit(), c.presentationId());
-            long amount = entry.baseQuantity();
+            BigDecimal amount = entry.baseQuantity();
             inputQuantity = entry.inputQuantity();
             inputLabel = entry.inputLabel();
-            change = type == MovementType.ENTRY ? amount : -amount;
+            change = type == MovementType.ENTRY ? amount : amount.negate();
         }
 
-        if (type == MovementType.EXIT && onHand + change < 0) {
+        if (type == MovementType.EXIT && onHand.add(change).signum() < 0) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
-                    INSUFFICIENT + " Hay " + onHand + " y se piden " + (-change) + ".");
+                    INSUFFICIENT + " Hay " + UnitConversion.format(onHand) + " y se piden "
+                            + UnitConversion.format(change.negate()) + ".");
         }
-        if (Math.addExact(onHand, change) > InventoryItem.MAX_ON_HAND) {
+        if (onHand.add(change).compareTo(BigDecimal.valueOf(InventoryItem.MAX_ON_HAND)) > 0) {
             throw UnitConversion.outOfRange("La existencia no puede superar " + InventoryItem.MAX_ON_HAND + ".");
         }
 
-        long after = item.apply(change);
+        BigDecimal after = item.apply(change);
         InventoryMovement saved = movements.saveAndFlush(new InventoryMovement(item, type, change, after, reasonCode,
                 reason, inputQuantity, inputLabel, userId, clock.instant()));
         return new MovementView(saved, userName(userId));
     }
 
     /** Cantidad de una entrada ya convertida a la unidad base, con lo que el usuario tecleó como instantánea. */
-    private record EntryAmount(long baseQuantity, BigDecimal inputQuantity, String inputLabel) {
+    private record EntryAmount(BigDecimal baseQuantity, BigDecimal inputQuantity, String inputLabel) {
     }
 
     /**
@@ -255,11 +257,11 @@ public class InventoryService {
             if (!presentation.isActive()) {
                 throw BusinessException.coded(HttpStatus.CONFLICT, "PRESENTATION_INACTIVE", PRESENTATION_INACTIVE);
             }
-            long amount = conversion.presentationBase(quantity, presentation.getBaseQuantity(), MAX_MOVEMENT);
+            BigDecimal amount = conversion.presentationBase(quantity, presentation.getBaseQuantity(), MAX_MOVEMENT);
             BigDecimal typed = UnitConversion.normalized(quantity);
             return new EntryAmount(amount, typed, presentationLabel(item, presentation, typed));
         }
-        long amount = conversion.toBase(item.getUnitType(), quantity, unit, MAX_MOVEMENT, false);
+        BigDecimal amount = conversion.toBase(item.getUnitType(), quantity, unit, MAX_MOVEMENT, false);
         if (unit == null) {
             return new EntryAmount(amount, null, null);
         }
@@ -267,7 +269,7 @@ public class InventoryService {
     }
 
     /** Lo que una línea de compra aporta al inventario: cantidad base y la etiqueta de la unidad comprada. */
-    public record PurchasePreview(long baseQuantity, String unitLabel) {
+    public record PurchasePreview(BigDecimal baseQuantity, String unitLabel) {
     }
 
     /**
@@ -295,18 +297,19 @@ public class InventoryService {
      * @return la cantidad que entró, en la unidad base
      */
     @Transactional
-    public long receivePurchaseLine(PurchaseEntry e, long userId) {
+    public BigDecimal receivePurchaseLine(PurchaseEntry e, long userId) {
         InventoryItem item = lock(e.itemId());
         if (!item.isActive()) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "ITEM_INACTIVE",
                     "El artículo \"" + item.getName() + "\" está inactivo: no se puede recibir una compra con él.");
         }
         EntryAmount entry = entryAmount(item, e.quantity(), e.unit(), e.presentationId());
-        if (Math.addExact(item.getQuantityOnHand(), entry.baseQuantity()) > InventoryItem.MAX_ON_HAND) {
+        if (item.getQuantityOnHand().add(entry.baseQuantity())
+                .compareTo(BigDecimal.valueOf(InventoryItem.MAX_ON_HAND)) > 0) {
             throw UnitConversion.outOfRange("La existencia de \"" + item.getName() + "\" no puede superar "
                     + InventoryItem.MAX_ON_HAND + ".");
         }
-        long after = item.apply(entry.baseQuantity());
+        BigDecimal after = item.apply(entry.baseQuantity());
         movements.saveAndFlush(InventoryMovement.forPurchase(item, entry.baseQuantity(), after, e.reason(),
                 entry.inputQuantity(), entry.inputLabel(), e.purchaseId(), e.purchaseLineId(), e.supplierId(),
                 e.unitCost(), e.lineCost(), userId, clock.instant()));
@@ -422,7 +425,7 @@ public class InventoryService {
     }
 
     /** Mínimo en unidad base (0 o más), o nulo si no se indicó. */
-    private Long minStockBase(UnitType unitType, BigDecimal minStock, InputUnit minStockUnit) {
+    private BigDecimal minStockBase(UnitType unitType, BigDecimal minStock, InputUnit minStockUnit) {
         if (minStock == null) {
             return null;
         }

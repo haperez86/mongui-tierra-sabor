@@ -18,12 +18,18 @@ public interface CostQueries {
      * y {@code baseQuantity} lo que esa línea sumó al inventario en unidad base.
      */
     record PurchaseCost(long itemId, long purchaseId, Instant receivedAt, long unitCost, BigDecimal quantity,
-            long baseQuantity) {
+            BigDecimal baseQuantity) {
+
+        /** Atajo para una cantidad base entera. */
+        PurchaseCost(long itemId, long purchaseId, Instant receivedAt, long unitCost, BigDecimal quantity,
+                long baseQuantity) {
+            this(itemId, purchaseId, receivedAt, unitCost, quantity, BigDecimal.valueOf(baseQuantity));
+        }
 
         /** Pesos por unidad base: {@code unitCost * quantity / baseQuantity}, sin redondear. */
         public BigDecimal costPerBase() {
             return BigDecimal.valueOf(unitCost).multiply(quantity)
-                    .divide(BigDecimal.valueOf(baseQuantity), java.math.MathContext.DECIMAL128);
+                    .divide(baseQuantity, java.math.MathContext.DECIMAL128);
         }
     }
 }

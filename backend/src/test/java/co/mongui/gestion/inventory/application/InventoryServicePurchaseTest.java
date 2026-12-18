@@ -83,15 +83,15 @@ class InventoryServicePurchaseTest {
 
     @Test
     void receivingALineAddsTheStockAndKeepsTheFullPurchaseTrace() {
-        long entered = service.receivePurchaseLine(entry(new BigDecimal("5"), InputUnit.KG, null), 7L);
+        BigDecimal entered = service.receivePurchaseLine(entry(new BigDecimal("5"), InputUnit.KG, null), 7L);
 
-        assertThat(entered).isEqualTo(5000L);
-        assertThat(harina.getQuantityOnHand()).isEqualTo(5000L);
+        assertThat(entered).isEqualByComparingTo("5000");
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("5000");
         InventoryMovement m = saved();
         assertThat(m.getType()).isEqualTo(MovementType.ENTRY);
         assertThat(m.getReasonCode()).isEqualTo(ReasonCode.PURCHASE);
-        assertThat(m.getQuantityChange()).isEqualTo(5000L);
-        assertThat(m.getQuantityAfter()).isEqualTo(5000L);
+        assertThat(m.getQuantityChange()).isEqualByComparingTo("5000");
+        assertThat(m.getQuantityAfter()).isEqualByComparingTo("5000");
         assertThat(m.getPurchaseId()).isEqualTo(50L);
         assertThat(m.getSupplierId()).isEqualTo(3L);
         assertThat(m.getUnitCost()).isEqualTo(3000L);
@@ -105,18 +105,18 @@ class InventoryServicePurchaseTest {
 
     @Test
     void stockAddsUpOnTopOfTheExistingQuantity() {
-        harina.apply(2500);
+        harina.apply(BigDecimal.valueOf(2500));
         service.receivePurchaseLine(entry(new BigDecimal("1.5"), InputUnit.KG, null), 7L);
-        assertThat(harina.getQuantityOnHand()).isEqualTo(4000L);
-        assertThat(saved().getQuantityAfter()).isEqualTo(4000L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("4000");
+        assertThat(saved().getQuantityAfter()).isEqualByComparingTo("4000");
     }
 
     @Test
     void aPresentationIsConvertedWithItsOwnBaseQuantity() {
-        InventoryItemPresentation bulto = new InventoryItemPresentation(10L, "Bulto", 50_000L, NOW);
+        InventoryItemPresentation bulto = new InventoryItemPresentation(10L, "Bulto", BigDecimal.valueOf(50_000L), NOW);
         when(presentations.findById(20L)).thenReturn(Optional.of(bulto));
-        long entered = service.receivePurchaseLine(entry(new BigDecimal("3"), null, 20L), 7L);
-        assertThat(entered).isEqualTo(150_000L);
+        BigDecimal entered = service.receivePurchaseLine(entry(new BigDecimal("3"), null, 20L), 7L);
+        assertThat(entered).isEqualByComparingTo("150000");
         assertThat(saved().getInputLabel()).isEqualTo("3 x Bulto (50 kg)");
     }
 
@@ -146,16 +146,16 @@ class InventoryServicePurchaseTest {
 
     @Test
     void theStockCeilingIsRespected() {
-        harina.apply(InventoryItem.MAX_ON_HAND - 500);
+        harina.apply(BigDecimal.valueOf(InventoryItem.MAX_ON_HAND - 500));
         assertThatThrownBy(() -> service.receivePurchaseLine(entry(new BigDecimal("1"), InputUnit.KG, null), 7L))
                 .hasMessageContaining("no puede superar");
-        assertThat(harina.getQuantityOnHand()).isEqualTo(InventoryItem.MAX_ON_HAND - 500);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo(BigDecimal.valueOf(InventoryItem.MAX_ON_HAND - 500));
     }
 
     @Test
     void previewConvertsWithoutWritingAnything() {
         var preview = service.previewPurchase(10L, new BigDecimal("2.5"), InputUnit.KG, null);
-        assertThat(preview.baseQuantity()).isEqualTo(2500L);
+        assertThat(preview.baseQuantity()).isEqualByComparingTo("2500");
         assertThat(preview.unitLabel()).isEqualTo("kg");
         assertThat(service.previewPurchase(10L, new BigDecimal("400"), null, null).unitLabel()).isEqualTo("g");
         verify(movements, never()).saveAndFlush(any());
@@ -166,9 +166,23 @@ class InventoryServicePurchaseTest {
 
     @Test
     void aPresentationOfAnotherItemIsRejected() {
-        InventoryItemPresentation other = new InventoryItemPresentation(11L, "Caja", 1000L, NOW);
+        InventoryItemPresentation other = new InventoryItemPresentation(11L, "Caja", BigDecimal.valueOf(1000L), NOW);
         when(presentations.findById(21L)).thenReturn(Optional.of(other));
         assertThatThrownBy(() -> service.previewPurchase(10L, BigDecimal.ONE, null, 21L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void aManualEntryAndExitOfSixPointEightFiveGramsAreExact() {
+        service.move(10L, new MovementCommand(MovementType.ENTRY, new BigDecimal("6.85"), null, null, InputUnit.G, null,
+                ReasonCode.OTHER, "Muestra"), 1L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("6.85");
+        service.move(10L, new MovementCommand(MovementType.EXIT, new BigDecimal("1.85"), null, null, InputUnit.G, null,
+                ReasonCode.WASTE, null), 1L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("5");
+        assertThatThrownBy(() -> service.move(10L, new MovementCommand(MovementType.EXIT, new BigDecimal("5.001"), null,
+                null, InputUnit.G, null, ReasonCode.WASTE, null), 1L)).hasMessageContaining("Hay 5 y se piden 5,001");
+        assertThatThrownBy(() -> service.move(10L, new MovementCommand(MovementType.ENTRY, new BigDecimal("1.0001"), null,
+                null, InputUnit.G, null, ReasonCode.OTHER, null), 1L)).hasMessageContaining("3 decimales");
     }
 
     // The manual entry shares the conversion with purchases: its previous behavior must still hold.
@@ -177,17 +191,17 @@ class InventoryServicePurchaseTest {
     void aManualEntryStillConvertsUnitsPresentationsAndTheBaseUnit() {
         service.move(10L, new MovementCommand(MovementType.ENTRY, new BigDecimal("2"), null, null, InputUnit.KG, null,
                 ReasonCode.OTHER, "Donación"), 1L);
-        assertThat(harina.getQuantityOnHand()).isEqualTo(2000L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("2000");
 
-        InventoryItemPresentation bulto = new InventoryItemPresentation(10L, "Bulto", 50_000L, NOW);
+        InventoryItemPresentation bulto = new InventoryItemPresentation(10L, "Bulto", BigDecimal.valueOf(50_000L), NOW);
         when(presentations.findById(20L)).thenReturn(Optional.of(bulto));
         service.move(10L, new MovementCommand(MovementType.ENTRY, new BigDecimal("1"), null, null, null, 20L,
                 ReasonCode.PURCHASE, null), 1L);
-        assertThat(harina.getQuantityOnHand()).isEqualTo(52_000L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("52000");
 
         service.move(10L, new MovementCommand(MovementType.ENTRY, new BigDecimal("300"), null, null, null, null,
                 ReasonCode.OTHER, "Base"), 1L);
-        assertThat(harina.getQuantityOnHand()).isEqualTo(52_300L);
+        assertThat(harina.getQuantityOnHand()).isEqualByComparingTo("52300");
 
         ArgumentCaptor<InventoryMovement> captor = ArgumentCaptor.forClass(InventoryMovement.class);
         verify(movements, org.mockito.Mockito.times(3)).saveAndFlush(captor.capture());
@@ -203,7 +217,7 @@ class InventoryServicePurchaseTest {
 
     @Test
     void aManualEntryStillRejectsAnInactivePresentationAndAnIncompatibleUnit() {
-        InventoryItemPresentation off = new InventoryItemPresentation(10L, "Bulto", 50_000L, NOW);
+        InventoryItemPresentation off = new InventoryItemPresentation(10L, "Bulto", BigDecimal.valueOf(50_000L), NOW);
         off.setActive(false);
         when(presentations.findById(20L)).thenReturn(Optional.of(off));
         assertThatThrownBy(() -> service.move(10L, new MovementCommand(MovementType.ENTRY, BigDecimal.ONE, null, null,

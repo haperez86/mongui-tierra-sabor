@@ -19,7 +19,7 @@ export const MAX_RECIPE_LINES = 30;
 export const RECIPE_EMPTY = 'La receta necesita al menos un ingrediente.';
 export const RECIPE_ITEM_REQUIRED = 'Elige el artículo de cada ingrediente.';
 export const RECIPE_ITEM_DUPLICATED = 'Un artículo solo puede aparecer una vez en la receta.';
-export const RECIPE_QUANTITY_INVALID = `La cantidad por porción debe ser un número mayor que 0 que equivalga a un entero de unidades base (máximo ${MAX_MOVEMENT}).`;
+export const RECIPE_QUANTITY_INVALID = `La cantidad por porción debe ser un número mayor que 0 con hasta 3 decimales (máximo ${MAX_MOVEMENT} en unidades base; sin fracciones si el artículo se cuenta en unidades).`;
 
 interface Line {
   /** Stable identity for `@for` tracking. */
@@ -94,8 +94,12 @@ export class RecipeDialog implements OnInit {
     }
   }
 
+  #articleOf(line: Line): Article | undefined {
+    return this.articles().find((a) => String(a.id) === line.itemId);
+  }
+
   protected unitsOf(line: Line): readonly UnitInfo[] {
-    const article = this.articles().find((a) => String(a.id) === line.itemId);
+    const article = this.#articleOf(line);
     return article ? this.catalog().filter((u) => u.unitType === article.unitType) : [];
   }
 
@@ -136,7 +140,7 @@ export class RecipeDialog implements OnInit {
     for (const l of lines) {
       const typed = parseDecimal(l.quantity);
       const factor = this.unitsOf(l).find((u) => u.unit === l.unit)?.factor ?? 1;
-      const base = typed === null ? null : toBase(typed, factor);
+      const base = typed === null ? null : toBase(typed, factor, this.#articleOf(l)?.unitType !== 'UNIT');
       if (base === null || base < 1 || base > MAX_MOVEMENT) {
         return RECIPE_QUANTITY_INVALID;
       }

@@ -48,8 +48,8 @@ public class PurchaseLine {
     @Column(name = "unit_label", nullable = false, length = 80, updatable = false)
     private String unitLabel;
 
-    @Column(name = "base_quantity")
-    private Long baseQuantity;
+    @Column(name = "base_quantity", precision = 14, scale = 3)
+    private BigDecimal baseQuantity;
 
     @Column(name = "unit_cost", nullable = false, updatable = false)
     private long unitCost;
@@ -73,7 +73,7 @@ public class PurchaseLine {
         this.subtotal = subtotal;
     }
 
-    public void received(long baseQuantity) {
+    public void received(BigDecimal baseQuantity) {
         this.baseQuantity = baseQuantity;
     }
 
@@ -109,7 +109,7 @@ public class PurchaseLine {
         return unitLabel;
     }
 
-    public Long getBaseQuantity() {
+    public BigDecimal getBaseQuantity() {
         return baseQuantity;
     }
 

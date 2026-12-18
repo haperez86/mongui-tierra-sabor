@@ -17,7 +17,7 @@ public record ProductCostResponse(long productId, String name, String category, 
         BigDecimal marginPercent, long ingredientCount, long missingCount, List<IngredientResponse> ingredients) {
 
     /** Un insumo; {@code unitCost} (pesos por unidad base) y {@code lineCost} son nulos si no tiene compras recibidas. */
-    public record IngredientResponse(long itemId, String itemName, long quantity, String unit, BigDecimal unitCost,
+    public record IngredientResponse(long itemId, String itemName, BigDecimal quantity, String unit, BigDecimal unitCost,
             BigDecimal lineCost, String costStatus, Long purchaseId, Instant receivedAt) {
 
         static IngredientResponse from(Ingredient i) {

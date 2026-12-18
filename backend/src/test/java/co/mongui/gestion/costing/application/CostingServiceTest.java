@@ -109,7 +109,7 @@ class CostingServiceTest {
         p.useRecipe();
         List<RecipeLine> lines = new ArrayList<>();
         for (int i = 0; i < itemAndQuantity.length; i += 2) {
-            lines.add(new RecipeLine(id, itemAndQuantity[i], itemAndQuantity[i + 1], i / 2));
+            lines.add(new RecipeLine(id, itemAndQuantity[i], BigDecimal.valueOf(itemAndQuantity[i + 1]), i / 2));
         }
         recipeOf.put(id, lines);
         return p;
@@ -229,7 +229,7 @@ class CostingServiceTest {
         assertThat(c.margin()).isEqualByComparingTo("1300.00");
         assertThat(c.marginPercent()).isEqualByComparingTo("52.00");
         assertThat(c.ingredients()).hasSize(1);
-        assertThat(c.ingredients().get(0).quantity()).isEqualTo(2);
+        assertThat(c.ingredients().get(0).quantity()).isEqualByComparingTo("2");
     }
 
     @Test

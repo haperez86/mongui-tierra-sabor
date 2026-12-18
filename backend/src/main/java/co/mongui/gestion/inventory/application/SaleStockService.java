@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,7 +55,7 @@ public class SaleStockService {
     }
 
     /** Lo que un plato pide de un artículo, en unidad base. */
-    private record Need(long commandItemId, long itemId, long quantity, String productName) {
+    private record Need(long commandItemId, long itemId, BigDecimal quantity, String productName) {
     }
 
     private final ProductRepository products;
@@ -86,12 +87,12 @@ public class SaleStockService {
         if (needs.isEmpty()) {
             return;
         }
-        Map<Long, Long> totals = new TreeMap<>();
+        Map<Long, BigDecimal> totals = new TreeMap<>();
         for (Need need : needs) {
-            totals.merge(need.itemId(), need.quantity(), Math::addExact);
+            totals.merge(need.itemId(), need.quantity(), BigDecimal::add);
         }
         Map<Long, InventoryItem> stock = new HashMap<>();
-        for (Map.Entry<Long, Long> demand : totals.entrySet()) {
+        for (Map.Entry<Long, BigDecimal> demand : totals.entrySet()) {
             InventoryItem item = items.lockById(demand.getKey()).orElseThrow();
             stock.put(item.getId(), item);
             String product = needs.stream().filter(n -> n.itemId() == item.getId()).findFirst().orElseThrow()
@@ -101,21 +102,22 @@ public class SaleStockService {
                         "«" + product + "» no se puede enviar: el artículo «" + item.getName() + "» está inactivo.",
                         Map.of("code", ITEM_INACTIVE, "itemId", item.getId(), "itemName", item.getName()));
             }
-            if (item.getQuantityOnHand() < demand.getValue()) {
-                long missing = demand.getValue() - item.getQuantityOnHand();
+            if (item.getQuantityOnHand().compareTo(demand.getValue()) < 0) {
+                BigDecimal missing = demand.getValue().subtract(item.getQuantityOnHand());
                 throw new BusinessException(HttpStatus.CONFLICT,
                         "No hay inventario suficiente de «" + item.getName() + "» para «" + product + "»: faltan "
-                                + missing + " " + item.getUnit() + ".",
+                                + UnitConversion.format(missing) + " " + item.getUnit() + ".",
                         Map.of("code", INSUFFICIENT_STOCK, "itemId", item.getId(), "itemName", item.getName(),
-                                "required", demand.getValue(), "available", item.getQuantityOnHand(), "missing",
-                                missing));
+                                "required", UnitConversion.normalized(demand.getValue()), "available",
+                                UnitConversion.normalized(item.getQuantityOnHand()), "missing",
+                                UnitConversion.normalized(missing)));
             }
         }
         List<InventoryMovement> written = new ArrayList<>();
         for (Need need : needs) {
             InventoryItem item = stock.get(need.itemId());
-            long after = item.apply(-need.quantity());
-            written.add(InventoryMovement.forCommandItem(item, MovementType.SALE, -need.quantity(), after,
+            BigDecimal after = item.apply(need.quantity().negate());
+            written.add(InventoryMovement.forCommandItem(item, MovementType.SALE, need.quantity().negate(), after,
                     reason("Venta: ", need.productName()), need.commandItemId(), userId, now));
         }
         save(written);
@@ -140,8 +142,8 @@ public class SaleStockService {
         List<InventoryMovement> written = new ArrayList<>();
         for (InventoryMovement original : sold) {
             InventoryItem item = stock.get(original.getItem().getId());
-            long give = -original.getQuantityChange();
-            long after = item.apply(give);
+            BigDecimal give = original.getQuantityChange().negate();
+            BigDecimal after = item.apply(give);
             written.add(InventoryMovement.forCommandItem(item, MovementType.SALE_REVERSAL, give, after,
                     "Reposición por plato cancelado", commandItemId, userId, now));
         }
@@ -170,11 +172,13 @@ public class SaleStockService {
             Product product = locked.get(sale.productId());
             if (product.getStockMode() == StockMode.ITEM && product.getInventoryItemId() != null) {
                 needs.add(new Need(sale.commandItemId(), product.getInventoryItemId(),
-                        Math.multiplyExact((long) sale.quantity(), (long) product.getUnitsPerSale()), product.getName()));
+                        BigDecimal.valueOf((long) sale.quantity() * product.getUnitsPerSale()).setScale(3),
+                        product.getName()));
             } else if (product.getStockMode() == StockMode.RECIPE) {
                 for (RecipeLine line : lines.getOrDefault(product.getId(), List.of())) {
                     needs.add(new Need(sale.commandItemId(), line.getInventoryItemId(),
-                            Math.multiplyExact((long) sale.quantity(), line.getQuantity()), product.getName()));
+                            line.getQuantity().multiply(BigDecimal.valueOf(sale.quantity())).setScale(3),
+                            product.getName()));
                 }
             }
         }

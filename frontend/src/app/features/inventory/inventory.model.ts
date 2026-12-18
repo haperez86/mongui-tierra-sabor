@@ -1,3 +1,5 @@
+import { formatDecimal, formatMeasure, parseDecimalInput, scaleDecimal } from '../../shared/numbers/decimal';
+
 /** Manual movement types (the ones the form can send). */
 export type MovementType = 'ENTRY' | 'EXIT' | 'ADJUSTMENT';
 
@@ -21,7 +23,7 @@ export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   OTHER: 'Otro',
 };
 
-/** Base unit of an article. Quantities are integers in this unit. */
+/** Base unit of an article. Quantities are decimals (up to 3) in this unit, except `UNIT`, which counts whole items. */
 export type UnitType = 'UNIT' | 'GRAM' | 'MILLILITER';
 
 export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
@@ -240,38 +242,39 @@ export const STATUS_LABELS: Record<StockStatus, string> = {
   available: 'Disponible',
 };
 
-const NUMBER_FORMAT = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
-
-/** `1500` -> `1.500`, `1.5` -> `1,5` (es-CO). */
+/** `1500` -> `1.500`, `1.5` -> `1,5`, `6.85` -> `6,85` (es-CO, up to 3 decimals). */
 export function formatNumber(value: number): string {
-  return NUMBER_FORMAT.format(value);
+  return formatDecimal(value);
 }
 
 /**
- * Readable stock without losing exactness: 1500 g is "1,5 kg", 250 ml stays "250 ml", unit-counted articles keep
- * their label. Integer base units always have at most 3 decimals in kg or l.
+ * Readable stock without losing exactness: 1500 g is "1,5 kg", 6.85 g stays "6,85 g", 250 ml stays "250 ml",
+ * unit-counted articles keep their label. Only whole base units switch to kg or l, so no digit is ever dropped.
  */
 export function formatQuantity(base: number, article: Pick<Article, 'unitType' | 'unit'>): string {
   if (article.unitType === 'UNIT') {
-    return `${formatNumber(base)} ${article.unit}`;
+    return formatMeasure(base, article.unit);
   }
   const big = article.unitType === 'GRAM' ? 'kg' : 'l';
   const small = FIXED_UNIT_LABELS[article.unitType];
-  return Math.abs(base) >= 1000 ? `${formatNumber(base / 1000)} ${big}` : `${formatNumber(base)} ${small}`;
+  return Math.abs(base) >= 1000 && Number.isInteger(base) ? formatMeasure(base / 1000, big) : formatMeasure(base, small);
 }
-
-const DECIMAL_PATTERN = /^\d{1,12}([.,]\d{1,3})?$/;
 
 /** Parses what the user typed (comma or point, up to 3 decimals); `null` when it is not a plain positive-format number. */
 export function parseDecimal(text: string): number | null {
-  const clean = text.trim();
-  return DECIMAL_PATTERN.test(clean) ? Number(clean.replace(',', '.')) : null;
+  return parseDecimalInput(text);
 }
 
-/** Exact conversion to base units, or `null` when the result is not a whole number (never rounded). */
-export function toBase(quantity: number, factor: number): number | null {
-  const base = Math.round(quantity * factor * 1000) / 1000;
-  return Number.isInteger(base) ? base : null;
+/**
+ * Exact conversion to base units (up to 3 decimals, never rounded), or `null` when the result is not representable:
+ * a fraction for an article counted in whole units (`allowFraction` false), or more than 3 decimals.
+ */
+export function toBase(quantity: number, factor: number, allowFraction = true): number | null {
+  const base = scaleDecimal(quantity, factor);
+  if (base === null || (!allowFraction && !Number.isInteger(base))) {
+    return null;
+  }
+  return base;
 }
 
 export const COUNT_STALE = 'COUNT_STALE';

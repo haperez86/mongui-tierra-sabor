@@ -33,11 +33,11 @@ public class InventoryMovement {
     private MovementType type;
 
     /** Con signo: entrada +, salida -, ajuste = conteo - existencia anterior. */
-    @Column(name = "quantity_change", nullable = false, updatable = false)
-    private long quantityChange;
+    @Column(name = "quantity_change", nullable = false, updatable = false, precision = 14, scale = 3)
+    private BigDecimal quantityChange;
 
-    @Column(name = "quantity_after", nullable = false, updatable = false)
-    private long quantityAfter;
+    @Column(name = "quantity_after", nullable = false, updatable = false, precision = 14, scale = 3)
+    private BigDecimal quantityAfter;
 
     @Column(length = 120, updatable = false)
     private String reason;
@@ -84,8 +84,8 @@ public class InventoryMovement {
     protected InventoryMovement() {
     }
 
-    public InventoryMovement(InventoryItem item, MovementType type, long quantityChange, long quantityAfter,
-            ReasonCode reasonCode, String reason, BigDecimal inputQuantity, String inputLabel, long userId,
+    public InventoryMovement(InventoryItem item, MovementType type, BigDecimal quantityChange,
+            BigDecimal quantityAfter, ReasonCode reasonCode, String reason, BigDecimal inputQuantity, String inputLabel, long userId,
             Instant createdAt) {
         this.item = item;
         this.type = type;
@@ -100,8 +100,8 @@ public class InventoryMovement {
     }
 
     /** Movimiento automático ligado a un plato (SALE o SALE_REVERSAL). */
-    public static InventoryMovement forCommandItem(InventoryItem item, MovementType type, long quantityChange,
-            long quantityAfter, String reason, long commandItemId, long userId, Instant createdAt) {
+    public static InventoryMovement forCommandItem(InventoryItem item, MovementType type,
+            BigDecimal quantityChange, BigDecimal quantityAfter, String reason, long commandItemId, long userId, Instant createdAt) {
         InventoryMovement movement = new InventoryMovement(item, type, quantityChange, quantityAfter, ReasonCode.OTHER,
                 reason, null, null, userId, createdAt);
         movement.commandItemId = commandItemId;
@@ -109,7 +109,7 @@ public class InventoryMovement {
     }
 
     /** Entrada por la recepción de una compra: motivo PURCHASE y con su compra, línea, proveedor y costo. */
-    public static InventoryMovement forPurchase(InventoryItem item, long quantityChange, long quantityAfter,
+    public static InventoryMovement forPurchase(InventoryItem item, BigDecimal quantityChange, BigDecimal quantityAfter,
             String reason, BigDecimal inputQuantity, String inputLabel, long purchaseId, long purchaseLineId,
             long supplierId, long unitCost, long lineCost, long userId, Instant createdAt) {
         InventoryMovement movement = new InventoryMovement(item, MovementType.ENTRY, quantityChange, quantityAfter,
@@ -150,11 +150,11 @@ public class InventoryMovement {
         return type;
     }
 
-    public long getQuantityChange() {
+    public BigDecimal getQuantityChange() {
         return quantityChange;
     }
 
-    public long getQuantityAfter() {
+    public BigDecimal getQuantityAfter() {
         return quantityAfter;
     }
 

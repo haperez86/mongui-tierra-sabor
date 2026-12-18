@@ -56,7 +56,7 @@ public class PresentationService {
         String clean = checkName(name);
         UnitConversion.checkFormat(quantity);
         InventoryItem item = lock(itemId);
-        long base = base(item, quantity, unit);
+        BigDecimal base = base(item, quantity, unit);
         if (presentations.existsByItemIdAndNameIgnoreCase(itemId, clean)) {
             throw duplicate();
         }
@@ -70,7 +70,7 @@ public class PresentationService {
         UnitConversion.checkFormat(quantity);
         InventoryItem item = lock(itemId);
         InventoryItemPresentation presentation = find(itemId, id);
-        long base = base(item, quantity, unit);
+        BigDecimal base = base(item, quantity, unit);
         if (presentations.existsByItemIdAndNameIgnoreCaseAndIdNot(itemId, clean, id)) {
             throw duplicate();
         }
@@ -89,7 +89,7 @@ public class PresentationService {
         return new PresentationView(save(presentation), item);
     }
 
-    private long base(InventoryItem item, BigDecimal quantity, InputUnit unit) {
+    private BigDecimal base(InventoryItem item, BigDecimal quantity, InputUnit unit) {
         if (quantity == null) {
             throw BusinessException.rule("La cantidad que trae la presentación es obligatoria.");
         }
