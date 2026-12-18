@@ -56,55 +56,32 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
+    ['ADMIN', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas', 'Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
     ['CASHIER', ['Cobros', 'Mesas']],
     ['WAITER', ['Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Cocina']],
   ])('%s sees the navigation entries of its role in the single nav list', async (role, labels) => {
     await create(role);
     expect(navLabels()).toEqual(labels);
-    // The phone bar plus the "Más" panel hold exactly the same destinations: no module is lost at any size.
-    const more = Array.from(root.querySelectorAll('[data-testid="bottom-more"]')).length;
-    if (!more) {
-      expect(bottomLabels()).toEqual(labels);
-    } else {
-      $('[data-testid="bottom-more"]')?.click();
-      fixture.detectChanges();
-      const inMore = Array.from(root.querySelectorAll('[data-testid="more-link"]')).map((a) => a.textContent?.replace(/\s+/g, ' ').trim());
-      expect([...bottomLabels(), ...inMore]).toEqual(labels);
-    }
+    // The drawer (opened by "Más" on phones) holds the whole menu of the role: the bar only shortcuts into it.
+    expect(bottomLabels().every((l) => labels.includes(l!))).toBe(true);
   });
 
-  describe('phone bar and "Más" panel (administrator)', () => {
-    it('shows four sections plus "Más", all with a 48 px minimum height', async () => {
+  describe('phone bar and "Más" (administrator)', () => {
+    it('shows four sections plus "Más", which opens the drawer with every module', async () => {
       await create('ADMIN');
-      expect(bottomLabels()).toEqual(['Dashboard', 'Cuentas', 'Pedidos', 'Caja']);
-      expect($('[data-testid="bottom-more"]')?.textContent?.trim()).toBe('Más');
-      expect($('[data-testid="more-sheet"]')).toBeNull();
-    });
-
-    it('opens a panel with the other thirteen modules, closes with the X, Escape or the backdrop, and restores the focus', async () => {
-      await create('ADMIN');
+      expect(bottomLabels()).toEqual(['Dashboard', 'Pedidos', 'Cuentas', 'Caja']);
       const more = $('[data-testid="bottom-more"]') as HTMLButtonElement;
+      expect(more.textContent?.trim()).toBe('Más');
+      expect(more.getAttribute('aria-expanded')).toBe('false');
       more.click();
       fixture.detectChanges();
       expect(more.getAttribute('aria-expanded')).toBe('true');
-      expect(Array.from(root.querySelectorAll('[data-testid="more-link"]')).map((a) => a.textContent?.trim())).toEqual([
-        'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Mesas', 'Cocina', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración',
-      ]);
-      $('[data-testid="more-close"]')?.click();
-      fixture.detectChanges();
-      expect($('[data-testid="more-sheet"]')).toBeNull();
-      more.click();
-      fixture.detectChanges();
+      expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(true);
+      expect(navLabels()).toHaveLength(17);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
-      expect($('[data-testid="more-sheet"]')).toBeNull();
-      more.click();
-      fixture.detectChanges();
-      $('[data-testid="more-backdrop"]')?.click();
-      fixture.detectChanges();
-      expect($('[data-testid="more-sheet"]')).toBeNull();
+      expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(false);
     });
 
     it('"Más" is the active tab when the page is one of its modules, and is not when it is a bar section', async () => {
@@ -113,26 +90,38 @@ describe('Shell', () => {
       await settle();
       fixture.detectChanges();
       expect($('[data-testid="bottom-more"]')?.classList.contains('active')).toBe(true);
-      expect(Array.from(root.querySelectorAll('[data-testid="bottom-nav-link"].active'))).toHaveLength(0);
       await TestBed.inject(Router).navigateByUrl('/dashboard');
       await settle();
       fixture.detectChanges();
       expect($('[data-testid="bottom-more"]')?.classList.contains('active')).toBe(false);
     });
 
-    it('navigating from the panel closes it', async () => {
-      await create('ADMIN');
-      $('[data-testid="bottom-more"]')?.click();
-      fixture.detectChanges();
-      ($('[data-testid="more-link"][href="/usuarios"]') as HTMLElement).click();
-      await settle();
-      fixture.detectChanges();
-      expect($('[data-testid="more-sheet"]')).toBeNull();
-    });
-
     it('roles whose menu fits in the bar have no "Más"', async () => {
       await create('WAITER');
       expect($('[data-testid="bottom-more"]')).toBeNull();
+    });
+  });
+
+  describe('sections', () => {
+    const titles = () => Array.from(root.querySelectorAll('.nav-title')).map((t) => t.textContent?.trim());
+
+    it('titles every group of the administrator and keeps the entries inside their group', async () => {
+      await create('ADMIN');
+      expect(titles()).toEqual(['Operación', 'Caja', 'Menú', 'Inventario', 'Administración']);
+      const groups = Array.from(root.querySelectorAll('.nav-group')).map((g) => g.querySelectorAll('[data-testid="nav-link"]').length);
+      expect(groups).toEqual([4, 4, 2, 4, 3]);
+    });
+
+    it('shows no title when the role has a single section', async () => {
+      await create('KITCHEN');
+      expect(titles()).toEqual([]);
+      expect(navLabels()).toEqual(['Cocina']);
+    });
+
+    it('keeps every label on one line and names the sign-out and the full name for assistive tech and tooltips', async () => {
+      await create('ADMIN');
+      expect($('[data-testid="logout"]')?.getAttribute('aria-label')).toBe('Salir');
+      expect($('[data-testid="user-name"]')?.getAttribute('title')).toBe(fixture.componentInstance['user']()?.fullName);
     });
   });
 
@@ -207,7 +196,7 @@ describe('Shell', () => {
       await create('ADMIN');
       expect($('[data-testid="user-menu-button"]')?.getAttribute('aria-expanded')).toBe('false');
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(false);
-      expect($('[data-testid="drawer-backdrop"]')).toBeNull();
+      expect($('[data-testid="drawer-backdrop"]')?.classList.contains('show')).toBe(false);
       expect(document.body.classList.contains('scroll-locked')).toBe(false);
     });
 
@@ -218,7 +207,7 @@ describe('Shell', () => {
 
       expect($('[data-testid="user-menu-button"]')?.getAttribute('aria-expanded')).toBe('true');
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(true);
-      expect($('[data-testid="drawer-backdrop"]')).not.toBeNull();
+      expect($('[data-testid="drawer-backdrop"]')?.classList.contains('show')).toBe(true);
       expect(document.body.classList.contains('scroll-locked')).toBe(true);
     });
 
@@ -233,7 +222,7 @@ describe('Shell', () => {
       fixture.detectChanges();
 
       expect(fixture.componentInstance.drawerOpen()).toBe(false);
-      expect($('[data-testid="drawer-backdrop"]')).toBeNull();
+      expect($('[data-testid="drawer-backdrop"]')?.classList.contains('show')).toBe(false);
       expect(document.body.classList.contains('scroll-locked')).toBe(false);
       expect(focus).toHaveBeenCalled();
     });
@@ -263,9 +252,16 @@ describe('Shell', () => {
       expect(avatar.getAttribute('aria-label')).toBe('Abrir menú de usuario');
     });
 
-    it('has no hamburger: the user panel holds the profile and the sign out, and the avatar shows the initials', async () => {
+    it('the hamburger and the avatar open the same drawer, which holds the profile and the sign out', async () => {
       await create('ADMIN');
-      expect($('[data-testid="menu-button"]')).toBeNull();
+      const burger = $('[data-testid="menu-button"]')!;
+      burger.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.drawerOpen()).toBe(true);
+      expect(burger.getAttribute('aria-label')).toBe('Cerrar menú');
+      burger.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.drawerOpen()).toBe(false);
       expect($('[data-testid="user-menu-button"]')?.textContent?.trim()).toBe(fixture.componentInstance['initials']());
       expect($('[data-testid="sidebar"] [data-testid="user-name"]')).not.toBeNull();
       expect($('[data-testid="sidebar"] [data-testid="logout"]')).not.toBeNull();

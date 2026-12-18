@@ -11,6 +11,17 @@
     >
       <app-icon name="menu" [size]="22" />
     </button>
+    <button
+      type="button"
+      class="icon-btn menu-btn"
+      data-testid="menu-button"
+      aria-controls="app-sidebar"
+      [attr.aria-label]="drawerOpen() ? 'Cerrar menú' : 'Abrir menú'"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="toggleDrawer()"
+    >
+      <app-icon name="menu" [size]="22" />
+    </button>
     <span class="crumb" data-testid="page-title">{{ title() }}</span>
     <!-- Phones and tablets: the avatar opens the user panel (profile and sign out); the sections are in the bottom bar. -->
     <button
@@ -27,9 +38,7 @@
     </button>
   </header>
 
-  @if (drawerOpen()) {
-    <div class="backdrop" data-testid="drawer-backdrop" (click)="closeDrawer(true)" aria-hidden="true"></div>
-  }
+  <div class="backdrop" data-testid="drawer-backdrop" [class.show]="drawerOpen()" (click)="closeDrawer(true)" aria-hidden="true"></div>
 
   <aside
     id="app-sidebar"
@@ -44,7 +53,7 @@
         type="button"
         class="icon-btn drawer-close"
         data-testid="drawer-close"
-        aria-label="Cerrar menú de usuario"
+        aria-label="Cerrar menú"
         (click)="closeDrawer(true)"
       >
         <app-icon name="close" [size]="22" />
@@ -52,34 +61,40 @@
     </div>
 
     <nav class="nav" aria-label="Menú principal">
-      @for (item of items(); track item.path) {
-        <a
-          [routerLink]="item.path"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: !!item.exact }"
-          ariaCurrentWhenActive="page"
-          data-testid="nav-link"
-          [attr.title]="collapsed() ? item.label : null"
-          (click)="closeDrawer()"
-        >
-          <app-icon [name]="item.icon" [size]="20" />
-          <span class="label">{{ item.label }}</span>
-          @if (item.readyBadge && readyCount() > 0) {
-            <span class="badge" data-testid="ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
+      @for (group of groups(); track group.id) {
+        <div class="nav-group" role="group" [attr.aria-label]="group.label">
+          @if (groups().length > 1) {
+            <p class="nav-title" aria-hidden="true">{{ group.label }}</p>
           }
-        </a>
+          @for (item of group.items; track item.path) {
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="active"
+              [routerLinkActiveOptions]="{ exact: !!item.exact }"
+              ariaCurrentWhenActive="page"
+              data-testid="nav-link"
+              [attr.title]="collapsed() ? item.label : null"
+              (click)="closeDrawer()"
+            >
+              <app-icon [name]="item.icon" [size]="20" />
+              <span class="label">{{ item.label }}</span>
+              @if (item.readyBadge && readyCount() > 0) {
+                <span class="badge" data-testid="ready-badge" [attr.aria-label]="readyCount() + ' platos listos'">{{ readyCount() }}</span>
+              }
+            </a>
+          }
+        </div>
       }
     </nav>
 
     <div class="profile" data-testid="user">
       <span class="avatar" aria-hidden="true">{{ initials() }}</span>
       <div class="user-info">
-        <span class="user-name" data-testid="user-name">{{ user()?.fullName }}</span>
+        <span class="user-name" data-testid="user-name" [attr.title]="user()?.fullName">{{ user()?.fullName }}</span>
         <small class="muted" data-testid="user-role">{{ roleLabel() }}</small>
       </div>
-      <button type="button" class="btn small logout" data-testid="logout" [attr.title]="collapsed() ? 'Salir' : null" (click)="logout()">
-        <app-icon name="logout" [size]="18" />
-        <span class="label">Salir</span>
+      <button type="button" class="icon-btn logout" data-testid="logout" aria-label="Salir" title="Salir" (click)="logout()">
+        <app-icon name="logout" [size]="20" />
       </button>
     </div>
   </aside>
@@ -90,33 +105,6 @@
     }
     <router-outlet />
   </main>
-
-  @if (moreOpen()) {
-    <div class="backdrop more-backdrop" data-testid="more-backdrop" (click)="closeMore(true)" aria-hidden="true"></div>
-    <div class="more-sheet" id="more-sheet" role="dialog" aria-modal="true" aria-label="Más secciones" data-testid="more-sheet" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
-      <div class="more-head">
-        <b>Más secciones</b>
-        <button type="button" class="icon-btn" data-testid="more-close" aria-label="Cerrar" (click)="closeMore(true)">
-          <app-icon name="close" [size]="22" />
-        </button>
-      </div>
-      <div class="more-grid">
-        @for (item of bottom().more; track item.path) {
-          <a
-            [routerLink]="item.path"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: !!item.exact }"
-            ariaCurrentWhenActive="page"
-            data-testid="more-link"
-            (click)="closeMore()"
-          >
-            <app-icon [name]="item.icon" [size]="24" />
-            <span>{{ item.label }}</span>
-          </a>
-        }
-      </div>
-    </div>
-  }
 
   <nav class="bottom-nav" data-testid="bottom-nav" aria-label="Navegación principal">
     @for (item of bottom().bar; track item.path) {
@@ -136,15 +124,13 @@
     }
     @if (bottom().more.length) {
       <button
-        #moreBtn
         type="button"
         class="more-btn"
         [class.active]="moreActive()"
         data-testid="bottom-more"
-        aria-haspopup="dialog"
-        aria-controls="more-sheet"
-        [attr.aria-expanded]="moreOpen()"
-        (click)="toggleMore()"
+        aria-controls="app-sidebar"
+        [attr.aria-expanded]="drawerOpen()"
+        (click)="toggleDrawer()"
       >
         <span class="bn-icon"><app-icon name="more" [size]="22" /></span>
         <span class="bn-label">Más</span>

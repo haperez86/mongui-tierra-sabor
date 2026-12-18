@@ -1,12 +1,18 @@
 import { Role } from '../auth/role';
 import { IconName } from '../../shared/icons/icon';
 
+export type NavSectionId = 'operacion' | 'caja' | 'menu' | 'inventario' | 'administracion';
+
 export interface NavItem {
   readonly path: string;
   readonly label: string;
   readonly icon: IconName;
   /** Roles that see the entry. */
   readonly roles: readonly Role[];
+  /** Section of the drawer and the sidebar the entry belongs to. */
+  readonly section: NavSectionId;
+  /** Per-role section override (the cashier's tables sit with its cash work, the waiter's accounts with its service). */
+  readonly sectionByRole?: Partial<Record<Role, NavSectionId>>;
   /** Per-role label override. */
   readonly labelByRole?: Partial<Record<Role, string>>;
   /** Per-role position override (default: 10 × the index in NAV_ITEMS), so one role can start with its own module. */
@@ -21,33 +27,63 @@ export interface NavItem {
 
 /**
  * Navigation policy: only destinations that exist are listed. The order of this array is the order of every role's menu
- * (the administrator's matches docs/04: Dashboard, Cuentas, Pedidos, Caja, Arqueo, Historial, Menú, Opciones, Mesas, Cocina,
- * Inventario, Informes, Usuarios). The same list feeds the desktop sidebar, the user drawer and the phone bar, so no
+ * (grouped by section: Operación, Caja, Menú, Inventario, Administración). The same list feeds the desktop sidebar, the user drawer and the phone bar, so no
  * destination is lost on small screens: what does not fit in the bar goes to "Más".
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   // Only the administrator has a dashboard; every other role starts on its own module (see HOME_PATHS).
-  { path: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: ['ADMIN'], primaryFor: ['ADMIN'] },
-  { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['ADMIN', 'WAITER'], primaryFor: ['ADMIN'] },
-  { path: 'pedidos', label: 'Pedidos', icon: 'pedidos', roles: ['ADMIN'], primaryFor: ['ADMIN'] },
-  { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], readyBadge: true },
-  { path: 'cobros', label: 'Cobros', icon: 'cobros', roles: ['CASHIER'] },
-  { path: 'caja', label: 'Caja', icon: 'caja', roles: ['ADMIN'], primaryFor: ['ADMIN'] },
-  { path: 'arqueo', label: 'Arqueo de caja', icon: 'arqueo', roles: ['ADMIN'], exact: true },
-  { path: 'arqueo/historial', label: 'Historial de caja', icon: 'historial', roles: ['ADMIN'] },
-  { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN'] },
-  { path: 'opciones', label: 'Opciones', icon: 'opciones', roles: ['ADMIN'] },
-  { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['ADMIN', 'WAITER', 'CASHIER'], orderByRole: { WAITER: 5, CASHIER: 45 } },
+  { path: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: ['ADMIN'], section: 'operacion', primaryFor: ['ADMIN'] },
+  { path: 'pedidos', label: 'Pedidos', icon: 'pedidos', roles: ['ADMIN'], section: 'operacion', primaryFor: ['ADMIN'] },
   // The kitchen only works on its board: no dashboard and no menu.
-  { path: 'cocina', label: 'Cocina', icon: 'cocina', roles: ['ADMIN', 'KITCHEN'] },
-  { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'] },
-  { path: 'compras', label: 'Compras', icon: 'cart', roles: ['ADMIN'] },
-  { path: 'proveedores', label: 'Proveedores', icon: 'truck', roles: ['ADMIN'] },
-  { path: 'costos', label: 'Costos', icon: 'costos', roles: ['ADMIN'] },
-  { path: 'informes', label: 'Informes', icon: 'informes', roles: ['ADMIN'] },
-  { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'] },
-  { path: 'configuracion', label: 'Configuración', icon: 'settings', roles: ['ADMIN'] },
+  { path: 'cocina', label: 'Cocina', icon: 'cocina', roles: ['ADMIN', 'KITCHEN'], section: 'operacion' },
+  {
+    path: 'mesas',
+    label: 'Mesas',
+    icon: 'mesa',
+    roles: ['ADMIN', 'WAITER', 'CASHIER'],
+    section: 'operacion',
+    sectionByRole: { CASHIER: 'caja' },
+    orderByRole: { WAITER: 5, CASHIER: 65 },
+  },
+  { path: 'cuentas', label: 'Cuentas', icon: 'cuenta', roles: ['ADMIN', 'WAITER'], section: 'caja', sectionByRole: { WAITER: 'operacion' }, primaryFor: ['ADMIN'] },
+  { path: 'listos', label: 'Listos', icon: 'bell', roles: ['WAITER'], section: 'operacion', readyBadge: true },
+  { path: 'cobros', label: 'Cobros', icon: 'cobros', roles: ['CASHIER'], section: 'caja' },
+  { path: 'caja', label: 'Caja', icon: 'caja', roles: ['ADMIN'], section: 'caja', primaryFor: ['ADMIN'] },
+  { path: 'arqueo', label: 'Arqueo de caja', icon: 'arqueo', roles: ['ADMIN'], section: 'caja', exact: true },
+  { path: 'arqueo/historial', label: 'Historial de caja', icon: 'historial', roles: ['ADMIN'], section: 'caja' },
+  { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN'], section: 'menu' },
+  { path: 'opciones', label: 'Opciones', icon: 'opciones', roles: ['ADMIN'], section: 'menu' },
+  { path: 'inventario', label: 'Inventario', icon: 'inventario', roles: ['ADMIN'], section: 'inventario' },
+  { path: 'compras', label: 'Compras', icon: 'cart', roles: ['ADMIN'], section: 'inventario' },
+  { path: 'proveedores', label: 'Proveedores', icon: 'truck', roles: ['ADMIN'], section: 'inventario' },
+  { path: 'costos', label: 'Costos', icon: 'costos', roles: ['ADMIN'], section: 'inventario' },
+  { path: 'informes', label: 'Informes', icon: 'informes', roles: ['ADMIN'], section: 'administracion' },
+  { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'], section: 'administracion' },
+  { path: 'configuracion', label: 'Configuración', icon: 'settings', roles: ['ADMIN'], section: 'administracion' },
 ];
+
+/** Drawer and sidebar sections, in display order. A section without entries for the role is not shown. */
+export const NAV_SECTIONS: readonly { readonly id: NavSectionId; readonly label: string }[] = [
+  { id: 'operacion', label: 'Operación' },
+  { id: 'caja', label: 'Caja' },
+  { id: 'menu', label: 'Menú' },
+  { id: 'inventario', label: 'Inventario' },
+  { id: 'administracion', label: 'Administración' },
+];
+
+export interface NavGroup<T extends NavItem = NavItem> {
+  readonly id: NavSectionId;
+  readonly label: string;
+  readonly items: readonly T[];
+}
+
+/** Splits the (already role-ordered) entries into sections; keeps the order inside each one and drops empty sections. */
+export function groupNavItems<T extends NavItem>(items: readonly T[], role: Role | null): NavGroup<T>[] {
+  return NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: items.filter((i) => ((role && i.sectionByRole?.[role]) || i.section) === section.id),
+  })).filter((group) => group.items.length > 0);
+}
 
 /** Entries a phone bar shows (the role's primary ones plus "Más") before the rest move into the "Más" panel. */
 export const BOTTOM_BAR_SLOTS = 5;
