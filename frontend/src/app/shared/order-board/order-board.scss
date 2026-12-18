@@ -1,0 +1,156 @@
+:host {
+  display: block;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tap-min);
+  padding: 6px 4px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    border-color: var(--status-fg);
+    background: var(--status-bg);
+    color: var(--status-fg);
+  }
+}
+
+.tab-label {
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 10%);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: center;
+}
+
+.columns {
+  display: grid;
+  gap: 12px;
+}
+
+// Below 1024px only the active column shows; the tab bar chooses it.
+.column {
+  display: none;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+
+  &.active {
+    display: grid;
+  }
+}
+
+.column-head {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--status-line);
+  border-radius: var(--radius-btn);
+  background: var(--status-bg);
+  color: var(--status-fg);
+  font-size: 16px;
+
+  .count {
+    margin-left: auto;
+  }
+}
+
+.column-empty {
+  margin: 4px 0;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-btn);
+  text-align: center;
+}
+
+.toggle-closed {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.st-pending,
+.st-prep,
+.st-ready,
+.st-delivered,
+.st-cancelled {
+  --status-fg: var(--ink);
+  --status-bg: var(--surface-alt);
+  --status-line: var(--line);
+}
+
+.st-pending {
+  --status-fg: var(--status-pending);
+  --status-bg: var(--status-pending-bg);
+  --status-line: var(--status-pending-line);
+}
+
+.st-prep {
+  --status-fg: var(--status-prep);
+  --status-bg: var(--status-prep-bg);
+  --status-line: var(--status-prep-line);
+}
+
+.st-ready {
+  --status-fg: var(--status-ready);
+  --status-bg: var(--status-ready-bg);
+  --status-line: var(--status-ready-line);
+}
+
+.st-delivered {
+  --status-fg: var(--status-delivered);
+  --status-bg: var(--status-delivered-bg);
+  --status-line: var(--status-delivered-line);
+}
+
+.st-cancelled {
+  --status-fg: var(--status-cancelled);
+  --status-bg: var(--status-cancelled-bg);
+  --status-line: var(--status-cancelled-line);
+}
+
+@media (min-width: 1024px) {
+  .tabs {
+    display: none;
+  }
+
+  .columns {
+    grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .column {
+    display: grid;
+  }
+
+  .column-head {
+    display: flex;
+  }
+}

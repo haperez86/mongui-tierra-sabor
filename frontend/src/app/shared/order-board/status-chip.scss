@@ -1,0 +1,47 @@
+:host {
+  display: inline-flex;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--status-line, var(--line));
+  border-radius: var(--radius-pill);
+  background: var(--status-bg, var(--surface-alt));
+  color: var(--status-fg, var(--ink));
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.st-pending {
+  --status-fg: var(--status-pending);
+  --status-bg: var(--status-pending-bg);
+  --status-line: var(--status-pending-line);
+}
+
+.st-prep {
+  --status-fg: var(--status-prep);
+  --status-bg: var(--status-prep-bg);
+  --status-line: var(--status-prep-line);
+}
+
+.st-ready {
+  --status-fg: var(--status-ready);
+  --status-bg: var(--status-ready-bg);
+  --status-line: var(--status-ready-line);
+}
+
+.st-delivered {
+  --status-fg: var(--status-delivered);
+  --status-bg: var(--status-delivered-bg);
+  --status-line: var(--status-delivered-line);
+}
+
+.st-cancelled {
+  --status-fg: var(--status-cancelled);
+  --status-bg: var(--status-cancelled-bg);
+  --status-line: var(--status-cancelled-line);
+}

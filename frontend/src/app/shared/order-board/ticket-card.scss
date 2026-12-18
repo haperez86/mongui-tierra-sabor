@@ -1,0 +1,213 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.ticket {
+  border: 1px solid var(--line);
+  border-left-width: 8px;
+  border-radius: var(--radius-btn);
+  background: var(--surface);
+  padding: 12px 14px;
+
+  // Age colors (DP-20); the text/icon beside the timer carries the same meaning without color.
+  &.age-normal {
+    border-left-color: var(--ok);
+  }
+
+  &.age-warn {
+    border-left-color: var(--late-warn);
+  }
+
+  &.age-critical {
+    border-left-color: var(--late-critical);
+  }
+
+  &.age-done {
+    border-left-color: var(--status-ready-line);
+    background: var(--ok-bg);
+  }
+}
+
+.ticket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.table {
+  display: grid;
+  line-height: 1;
+}
+
+.table-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.table-num {
+  font-size: 40px;
+  font-variant-numeric: lining-nums;
+}
+
+.meta {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.cmd {
+  font-weight: 700;
+}
+
+.timer,
+.item-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+}
+
+.timer {
+  font-size: 18px;
+}
+
+.age-warn .timer,
+.age-warn .late {
+  color: var(--late-warn);
+}
+
+.age-critical .timer,
+.age-critical .late {
+  color: var(--late-critical);
+}
+
+.late {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--late-warn-bg);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.age-critical .late {
+  background: var(--late-critical-bg);
+}
+
+.item-timer {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.timer.frozen,
+.item-timer.frozen {
+  color: var(--ok);
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.lines {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line-main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.dish {
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--note-bg);
+  color: var(--note-ink);
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.alert-state {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--busy);
+
+  &.received {
+    color: var(--ok);
+  }
+}
+
+.action {
+  width: 100%;
+  min-height: var(--tap-min);
+  margin-top: 8px;
+}
+
+// Small and quiet on purpose, and away from the main button so it is not tapped by mistake.
+.revert {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  margin-top: 10px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.total {
+  margin: 10px 0 0;
+  text-align: right;
+  font-weight: 700;
+}
+
+.account-link {
+  margin-top: 10px;
+}
+
+.btn.small {
+  margin-top: 8px;
+}
+
+.price {
+  display: block;
+  font-weight: 700;
+}

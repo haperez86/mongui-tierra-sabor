@@ -34,6 +34,9 @@ export class KitchenService {
   /** The last board load failed (the screen offers Reintentar); what was on screen stays. */
   readonly #loadError = signal(false);
   readonly loadError = this.#loadError.asReadonly();
+  /** The first board load has finished (well or badly): before that the screen shows "Cargando…". */
+  readonly #loaded = signal(false);
+  readonly loaded = this.#loaded.asReadonly();
   #inflight: Promise<void> | null = null;
 
   readonly tickets = this.#tickets.asReadonly();
@@ -63,6 +66,7 @@ export class KitchenService {
     this.#attempt = 0;
     this.#tickets.set([]);
     this.#loadError.set(false);
+    this.#loaded.set(false);
     this.#connection.set('offline');
   }
 
@@ -86,11 +90,15 @@ export class KitchenService {
       if (this.#running) {
         this.#loadError.set(true);
       }
+    } finally {
+      if (this.#running) {
+        this.#loaded.set(true);
+      }
     }
   }
 
   /** `PENDING → IN_PREPARATION` or `IN_PREPARATION → READY`. `from` makes a stale click a `409 STALE_STATE`. */
-  async change(itemId: number, from: KitchenStatus, to: 'IN_PREPARATION' | 'READY'): Promise<void> {
+  async change(itemId: number, from: KitchenStatus, to: KitchenStatus): Promise<void> {
     const result = await firstValueFrom(
       this.#http.patch<{ id: number; status: string }>(`${KITCHEN_ITEMS_URL}/${itemId}/status`, { from, to }),
     );

@@ -40,6 +40,32 @@
   --info: #3d5c8a;
   --info-bg: #e9eef8;
 
+  // Dish status: one color + icon + text per state, shared by the kitchen and admin boards (S3, S4, S7).
+  // Status is never conveyed by color alone: every chip also carries an icon and its label.
+  --status-pending: #2f4d7a;
+  --status-pending-bg: var(--info-bg);
+  --status-pending-line: #b9c7e0;
+  --status-prep: var(--busy);
+  --status-prep-bg: var(--busy-bg);
+  --status-prep-line: #e6cf8f;
+  --status-ready: var(--ok);
+  --status-ready-bg: var(--ok-bg);
+  --status-ready-line: #bccba6;
+  --status-delivered: #5c4a3d;
+  --status-delivered-bg: var(--surface-alt);
+  --status-delivered-line: var(--line);
+  --status-cancelled: var(--danger);
+  --status-cancelled-bg: var(--danger-bg);
+  --status-cancelled-line: var(--danger-line);
+
+  // Elapsed-time severity of a ticket (thresholds live in shared/order-board/status-meta.ts).
+  --late-warn: var(--busy);
+  --late-warn-bg: var(--busy-bg);
+  --late-critical: var(--danger);
+  --late-critical-bg: var(--danger-bg);
+  --note-bg: #fff3a8;
+  --note-ink: #1c1c1c;
+
   // Navigation
   --sidebar-bg: #fffaf2;
   --nav-text: #604d3e;

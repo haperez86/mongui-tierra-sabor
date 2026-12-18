@@ -1,0 +1,40 @@
+@if (loading() && tickets().length === 0) {
+  <p class="muted board-loading" role="status" data-testid="board-loading">Cargando tablero…</p>
+} @else {
+  <div class="tabs" role="tablist" aria-label="Estado de los platos">
+    @for (c of columns(); track c.status) {
+      <button type="button" role="tab" class="tab" [class]="'tab ' + meta[c.status].css" [attr.aria-selected]="active() === c.status"
+        [attr.data-testid]="'tab-' + c.status" (click)="select(c.status)">
+        <app-icon [name]="meta[c.status].icon" [size]="18" />
+        <span class="tab-label">{{ meta[c.status].label }}</span>
+        <span class="count" [attr.data-testid]="'count-' + c.status">{{ c.count }}</span>
+      </button>
+    }
+  </div>
+
+  <div class="columns" [style.--cols]="columns().length">
+    @for (c of columns(); track c.status) {
+      <section class="column" [class]="'column ' + meta[c.status].css" [class.active]="active() === c.status"
+        [attr.data-testid]="'column-' + c.status" [attr.aria-label]="meta[c.status].label">
+        <h2 class="column-head">
+          <app-icon [name]="meta[c.status].icon" [size]="20" />
+          <span>{{ meta[c.status].label }}</span>
+          <span class="count" [attr.data-testid]="'column-count-' + c.status">{{ c.count }}</span>
+        </h2>
+        @for (card of c.cards; track card.ticket.id) {
+          <app-ticket-card [ticket]="card.ticket" [items]="card.items" [nowMs]="nowMs()" [busyIds]="busyIds()"
+            [allowAdvance]="allowAdvance()" [allowRevert]="allowRevert()" [canCancel]="canCancel()"
+            (advance)="advance.emit($event)" (revert)="revert.emit($event)" (cancelItem)="cancelItem.emit($event)" />
+        } @empty {
+          <p class="muted column-empty" data-testid="column-empty">{{ emptyText(c.status) }}</p>
+        }
+      </section>
+    }
+  </div>
+
+  @if (closedStatuses().length) {
+    <button type="button" class="btn toggle-closed" data-testid="toggle-closed" [attr.aria-expanded]="showClosed()" (click)="toggleClosed()">
+      {{ showClosed() ? 'Ocultar entregados y cancelados' : 'Mostrar entregados y cancelados (' + closedCount() + ')' }}
+    </button>
+  }
+}

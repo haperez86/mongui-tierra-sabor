@@ -11,15 +11,6 @@
   </div>
 </header>
 
-<div class="filters" role="group" aria-label="Filtro del tablero">
-  @for (f of filters; track f.value) {
-    <button type="button" class="btn small" [class.primary]="filter() === f.value" [attr.aria-pressed]="filter() === f.value"
-      [attr.data-testid]="'filter-' + f.value" (click)="filter.set(f.value)">
-      {{ f.label }} <span class="count" [attr.data-testid]="'count-' + f.value">{{ counts()[f.value] }}</span>
-    </button>
-  }
-</div>
-
 @if (kitchen.loadError()) {
   <div class="form-error load-error" role="alert" data-testid="kitchen-load-error">
     <span>No se pudo actualizar el tablero. Lo que ves puede estar desactualizado.</span>
@@ -31,40 +22,11 @@
   <p class="form-error" role="alert" data-testid="kitchen-error">{{ error() }}</p>
 }
 
-@if (visible().length === 0) {
+@if (!kitchen.loaded()) {
+  <p class="muted" role="status" data-testid="kitchen-loading">Cargando tablero…</p>
+} @else if (tickets().length === 0) {
   <p class="muted" data-testid="kitchen-empty">No hay platos en el tablero.</p>
 } @else {
-  <div class="tickets">
-    @for (t of visible(); track t.commandId) {
-      <article class="ticket" [class]="'ticket age-' + age(t)" data-testid="ticket" [attr.data-age]="age(t)">
-        <header class="ticket-head">
-          <b>MESA {{ t.table }} · Comanda {{ t.sequence }}</b>
-          <span class="timer" data-testid="ticket-timer" [class.frozen]="finished(t)">⏱ {{ timer(t) }}</span>
-        </header>
-        <ul class="lines">
-          @for (i of t.items; track i.id) {
-            <li class="line" data-testid="ticket-item" [attr.data-status]="i.status">
-              <div class="line-main">
-                <span class="dish">{{ i.quantity }}× {{ i.product }}</span>
-                <span class="state" [class]="'state s-' + i.status">{{ label(i.status) }}</span>
-              </div>
-              <span class="item-timer" data-testid="item-timer" [class.frozen]="i.status === 'READY'">⏱ {{ itemTimer(t, i) }}{{ i.status === 'READY' ? ' · listo' : '' }}</span>
-              @if (i.note) {
-                <p class="note" data-testid="ticket-note">⚠ OBS: {{ i.note }}</p>
-              }
-              @if (i.alert) {
-                <p class="alert-state" [class.received]="i.alert.status === 'RECEIVED'" data-testid="item-alert">{{ alertText(i) }}</p>
-              }
-              @if (i.status !== 'READY') {
-                <button type="button" class="btn primary action" data-testid="advance" [disabled]="isBusy(i.id)"
-                  [attr.aria-label]="(i.status === 'PENDING' ? 'Iniciar ' : 'Marcar listo ') + i.product" (click)="advance(i)">
-                  {{ isBusy(i.id) ? 'Enviando…' : i.status === 'PENDING' ? 'Iniciar' : 'Listo' }}
-                </button>
-              }
-            </li>
-          }
-        </ul>
-      </article>
-    }
-  </div>
+  <app-order-board [tickets]="tickets()" [nowMs]="serverNow()" [statuses]="statuses" [busyIds]="busyIds()"
+    [allowAdvance]="true" [allowRevert]="revertSupported" (advance)="advance($event)" (revert)="revert($event)" />
 }
