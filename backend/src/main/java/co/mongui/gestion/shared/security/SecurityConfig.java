@@ -95,6 +95,10 @@ class SecurityConfig {
                         .hasRole("ADMIN")
                         // Costos y margen estimado (solo lectura): solo el administrador
                         .requestMatchers("/api/v1/costing", "/api/v1/costing/**").hasRole("ADMIN")
+                        // Grupos de opciones de producto (sabor, marca, tipo): solo el administrador. El mesero las lee
+                        // dentro del menú (productos), no de estos endpoints.
+                        .requestMatchers("/api/v1/option-groups", "/api/v1/option-groups/**", "/api/v1/option-choices/**")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         // Valida firma y vencimiento; el convertidor exige usuario activo y toma el rol de la BD.

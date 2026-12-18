@@ -51,7 +51,7 @@ class PaymentReceiptServiceTest {
                 new PaymentLine("DAVIPLATA", 40_000, "DV987654"), new PaymentLine("CASH", 50_000)));
         ReflectionTestUtils.setField(payment, "id", 55L);
         when(payments.findByAccountId(10L)).thenReturn(Optional.of(payment));
-        service = new PaymentReceiptService(payments, accounts, tables, methods);
+        service = new PaymentReceiptService(payments, accounts, tables, methods, mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class));
     }
 
     @Test
@@ -82,7 +82,7 @@ class PaymentReceiptServiceTest {
         when(tables.findById(4L)).thenReturn(Optional.of(table));
         var methods = mock(PaymentMethodRepository.class);
         when(methods.findByCodeIn(any())).thenReturn(List.of());
-        var receipt = new PaymentReceiptService(payments, accounts, tables, methods).of(11L, 3L);
+        var receipt = new PaymentReceiptService(payments, accounts, tables, methods, mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class)).of(11L, 3L);
         assertThat(receipt.payment().getLines().get(0).getReference()).isNull();
         assertThat(receipt.methodNames()).isEmpty();
     }
@@ -110,7 +110,7 @@ class PaymentReceiptServiceTest {
         when(tables.findById(4L)).thenReturn(Optional.of(table));
         var methods = mock(PaymentMethodRepository.class);
         when(methods.findByCodeIn(any())).thenReturn(List.of());
-        var both = new PaymentReceiptService(payments, accounts, tables, methods);
+        var both = new PaymentReceiptService(payments, accounts, tables, methods, mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class));
 
         assertThat(both.of(10L, 3L).payment().getTotal()).isEqualTo(150_000); // A: lo suyo
         assertThat(both.of(12L, 4L).payment().getTotal()).isEqualTo(30_000); // B: lo suyo
@@ -130,7 +130,7 @@ class PaymentReceiptServiceTest {
         var accounts = mock(AccountRepository.class);
         when(accounts.findById(13L)).thenReturn(Optional.of(new Account(4L, 901L, 2L, NOW)));
         var tables = mock(DiningTableRepository.class);
-        var s = new PaymentReceiptService(payments, accounts, tables, mock(PaymentMethodRepository.class));
+        var s = new PaymentReceiptService(payments, accounts, tables, mock(PaymentMethodRepository.class), mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class));
         for (long cashier : new long[] { 0L, 3L, 5L }) {
             assertThatThrownBy(() -> s.of(13L, cashier)).isInstanceOfSatisfying(BusinessException.class,
                     e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));

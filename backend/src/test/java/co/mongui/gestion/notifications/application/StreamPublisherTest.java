@@ -43,6 +43,7 @@ class StreamPublisherTest {
 
     private StreamHub hub;
     private StreamPublisher publisher;
+    private co.mongui.gestion.options.application.ItemOptionReader itemOptions;
 
     @BeforeEach
     void setUp() {
@@ -51,7 +52,8 @@ class StreamPublisherTest {
         DiningTable table = mock(DiningTable.class);
         when(table.getNumber()).thenReturn(4);
         when(tables.findById(anyLong())).thenReturn(Optional.of(table));
-        publisher = new StreamPublisher(hub, tables);
+        itemOptions = mock(co.mongui.gestion.options.application.ItemOptionReader.class);
+        publisher = new StreamPublisher(hub, tables, itemOptions);
     }
 
     private static CommandItem item(long id, String product, int quantity, String note) {
@@ -98,8 +100,24 @@ class StreamPublisherTest {
         var items = (List<Map<String, Object>>) data(event.getValue()).get("items");
         assertThat(items).hasSize(2);
         assertThat(items.get(0)).containsExactly(Map.entry("id", 21L), Map.entry("product", "Trucha"),
-                Map.entry("quantity", 2), Map.entry("note", "sin sal"));
-        assertThat(items.get(1).keySet()).containsExactly("id", "product", "quantity", "note");
+                Map.entry("quantity", 2), Map.entry("note", "sin sal"), Map.entry("options", List.of()));
+        assertThat(items.get(1).keySet()).containsExactly("id", "product", "quantity", "note", "options");
+        assertNoFinancialData(wire(event.getValue()));
+    }
+
+    @Test
+    @DisplayName("kds.command.created: la opción elegida viaja con grupo y nombre, sin recargo")
+    void commandCreatedCarriesTheChosenOptionWithoutItsSurcharge() {
+        when(itemOptions.byItems(any())).thenReturn(Map.of(21L, List.of(
+                new co.mongui.gestion.options.application.OptionViews.ItemOptionView("Tipo", "Ranchera", 1500))));
+
+        publisher.commandCreated(9, 2, NOW, 3, List.of(item(21, "Arepa rellena", 1, null)));
+
+        var event = ArgumentCaptor.forClass(StreamHub.Event.class);
+        verify(hub).toRoles(eq(Set.of(Role.KITCHEN)), event.capture());
+        @SuppressWarnings("unchecked")
+        var items = (List<Map<String, Object>>) data(event.getValue()).get("items");
+        assertThat(items.get(0)).containsEntry("options", List.of(Map.of("groupName", "Tipo", "name", "Ranchera")));
         assertNoFinancialData(wire(event.getValue()));
     }
 

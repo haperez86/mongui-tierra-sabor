@@ -66,7 +66,7 @@ class OrderQueryServiceTest {
         when(tables.findAllById(any())).thenAnswer(inv -> List.copyOf(tablesById.values()));
         when(users.findAllById(any())).thenReturn(List.of(withId(new AppUser("mesero", "Mateo Ruiz", "x", Role.WAITER, NOW), 2L)));
         when(commands.searchSent(any(), any(), anyBoolean(), anyInt(), anyBoolean(), any(), any())).thenAnswer(this::database);
-        service = new OrderQueryService(commands, items, accounts, tables, users, Clock.fixed(NOW, ZoneId.of("UTC")), BOGOTA);
+        service = new OrderQueryService(commands, items, accounts, tables, users, mock(co.mongui.gestion.options.application.ItemOptionReader.class), Clock.fixed(NOW, ZoneId.of("UTC")), BOGOTA);
     }
 
     private static <T> T withId(T entity, long id) {

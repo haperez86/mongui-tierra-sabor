@@ -1,5 +1,7 @@
 package co.mongui.gestion.menu.api;
 
+import java.util.List;
+
 import co.mongui.gestion.menu.application.ProductService;
 import co.mongui.gestion.menu.domain.ProductKind;
 import jakarta.validation.constraints.Max;
@@ -24,7 +26,9 @@ final class ProductRequests {
             @NotNull(message = "El precio es obligatorio.")
             @Min(value = 1, message = "El precio debe ser mayor que 0.")
             @Max(value = ProductService.MAX_PRICE, message = "El precio es demasiado alto.") Long price,
-            @NotNull(message = "Selecciona el tipo de producto.") ProductKind kind) {
+            @NotNull(message = "Selecciona el tipo de producto.") ProductKind kind,
+            /** Grupos de opciones en orden; nulo = no cambiar (en la creación, ninguno). */
+            List<Long> optionGroupIds) {
     }
 
     /** PATCH /products/{id}/active. */

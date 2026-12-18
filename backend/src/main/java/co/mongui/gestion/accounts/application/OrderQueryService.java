@@ -22,6 +22,8 @@ import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandRepository;
+import co.mongui.gestion.options.application.ItemOptionReader;
+import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.tables.domain.DiningTable;
 import co.mongui.gestion.tables.infrastructure.DiningTableRepository;
@@ -44,7 +46,11 @@ public class OrderQueryService {
 
     /** Una comanda con su cuenta, su mesa, su mesero y todos sus platos. */
     public record OrderView(Command command, Account account, int tableNumber, String waiterName,
-            List<CommandItem> items) {
+            List<CommandItem> items, Map<Long, List<ItemOptionView>> options) {
+
+        public OrderView(Command command, Account account, int tableNumber, String waiterName, List<CommandItem> items) {
+            this(command, account, tableNumber, waiterName, items, Map.of());
+        }
     }
 
     public record Result(List<OrderView> orders, int page, int size, long totalElements, int totalPages) {
@@ -55,16 +61,19 @@ public class OrderQueryService {
     private final AccountRepository accounts;
     private final DiningTableRepository tables;
     private final AppUserRepository users;
+    private final ItemOptionReader itemOptions;
     private final Clock clock;
     private final ZoneId businessZone;
 
     public OrderQueryService(CommandRepository commands, CommandItemRepository items, AccountRepository accounts,
-            DiningTableRepository tables, AppUserRepository users, Clock clock, ZoneId businessZone) {
+            DiningTableRepository tables, AppUserRepository users, ItemOptionReader itemOptions, Clock clock,
+            ZoneId businessZone) {
         this.commands = commands;
         this.items = items;
         this.accounts = accounts;
         this.tables = tables;
         this.users = users;
+        this.itemOptions = itemOptions;
         this.clock = clock;
         this.businessZone = businessZone;
     }
@@ -116,10 +125,13 @@ public class OrderQueryService {
                 .findAllById(accountById.values().stream().map(Account::getWaiterId).distinct().toList()).stream()
                 .collect(Collectors.toMap(AppUser::getId, u -> u));
 
+        Map<Long, List<ItemOptionView>> optionsByItem = itemOptions.byItems(
+                byCommand.values().stream().flatMap(List::stream).map(CommandItem::getId).toList());
         List<OrderView> orders = found.stream().map(c -> {
             Account account = accountById.get(c.getAccountId());
             return new OrderView(c, account, tableById.get(account.getTableId()).getNumber(),
-                    waiterById.get(account.getWaiterId()).getFullName(), byCommand.getOrDefault(c.getId(), List.of()));
+                    waiterById.get(account.getWaiterId()).getFullName(), byCommand.getOrDefault(c.getId(), List.of()),
+                    optionsByItem);
         }).toList();
         return new Result(orders, fetched.getNumber(), fetched.getSize(), fetched.getTotalElements(), fetched.getTotalPages());
     }

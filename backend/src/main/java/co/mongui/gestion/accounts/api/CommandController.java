@@ -45,7 +45,7 @@ class CommandController {
             @Valid @RequestBody CommandRequests.Send body, @AuthenticationPrincipal Jwt jwt) {
         long userId = CurrentUser.id(jwt);
         var lines = body.items().stream()
-                .map(l -> new CommandService.Line(l.productId(), l.quantity(), l.note())).toList();
+                .map(l -> new CommandService.Line(l.productId(), l.quantity(), l.note(), l.optionIds())).toList();
         IdempotencyService.Outcome outcome = idempotency.execute(key, userId, OPERATION, String.valueOf(id), body,
                 HttpStatus.CREATED, () -> CommandResponse.from(commands.send(id, userId, key, lines)));
         if (!outcome.replayed()) {

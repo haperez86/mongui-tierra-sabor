@@ -35,7 +35,8 @@ import co.mongui.gestion.shared.error.BusinessException;
  * comanda o la cancelación completas se deshacen y no queda inventario a medias.
  *
  * <p><b>Bloqueos</b> (orden de {@code docs/20} §9): la cuenta (ya bloqueada por quien llama), los productos en orden
- * ascendente de id y luego los artículos en orden ascendente de id. La demanda se suma por artículo antes de
+ * ascendente de id y luego los artículos (los del producto y los de sus opciones, en un solo conjunto) en orden
+ * ascendente de id. La demanda se suma por artículo antes de
  * verificar, para que dos platos que comparten ingrediente no se aprueben cada uno por separado.
  *
  * <p><b>Sin doble descuento:</b> la clave única parcial {@code (command_item_id, inventory_item_id, type)} de V12 es la
@@ -50,8 +51,20 @@ public class SaleStockService {
     /** Índice único parcial de V12 contra el doble descuento y la doble reposición. */
     static final String SALE_UNIQUE_KEY = "uq_movement_command_item_item_type";
 
-    /** Un plato vendido: el plato de la comanda, su producto y cuántas porciones. */
-    public record Sale(long commandItemId, long productId, int quantity) {
+    /** Opción elegida ligada a un artículo: descuenta {@code unitsPerSale} de ese artículo por porción vendida. */
+    public record OptionStock(long inventoryItemId, BigDecimal unitsPerSale, String optionName) {
+    }
+
+    /**
+     * Un plato vendido: el plato de la comanda, su producto, cuántas porciones y las opciones elegidas que traen
+     * inventario propio. Si hay alguna, se descuentan ESAS en lugar del inventario del producto base; sin ellas (o si
+     * ninguna opción tiene inventario) se descuenta el del producto como siempre.
+     */
+    public record Sale(long commandItemId, long productId, int quantity, List<OptionStock> options) {
+
+        public Sale(long commandItemId, long productId, int quantity) {
+            this(commandItemId, productId, quantity, List.of());
+        }
     }
 
     /** Lo que un plato pide de un artículo, en unidad base. */
@@ -170,6 +183,21 @@ public class SaleStockService {
         List<Need> needs = new ArrayList<>();
         for (Sale sale : sales) {
             Product product = locked.get(sale.productId());
+            if (!sale.options().isEmpty()) {
+                // Opción con inventario propio: se descuenta ese artículo en lugar del producto base. Si dos opciones
+                // comparten artículo se suman (la clave única de V12 admite un movimiento por plato y artículo).
+                Map<Long, BigDecimal> perItem = new TreeMap<>();
+                Map<Long, String> label = new HashMap<>();
+                for (OptionStock option : sale.options()) {
+                    perItem.merge(option.inventoryItemId(),
+                            option.unitsPerSale().multiply(BigDecimal.valueOf(sale.quantity())).setScale(3),
+                            BigDecimal::add);
+                    label.putIfAbsent(option.inventoryItemId(), product.getName() + " · " + option.optionName());
+                }
+                perItem.forEach((itemId, quantity) -> needs.add(new Need(sale.commandItemId(), itemId, quantity,
+                        label.get(itemId))));
+                continue;
+            }
             if (product.getStockMode() == StockMode.ITEM && product.getInventoryItemId() != null) {
                 needs.add(new Need(sale.commandItemId(), product.getInventoryItemId(),
                         BigDecimal.valueOf((long) sale.quantity() * product.getUnitsPerSale()).setScale(3),

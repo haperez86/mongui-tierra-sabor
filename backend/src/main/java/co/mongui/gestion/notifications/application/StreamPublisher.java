@@ -12,6 +12,7 @@ import co.mongui.gestion.accounts.application.ItemAlerts;
 import co.mongui.gestion.accounts.application.RealtimeEvents;
 import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
+import co.mongui.gestion.options.application.ItemOptionReader;
 import co.mongui.gestion.tables.infrastructure.DiningTableRepository;
 import co.mongui.gestion.users.domain.Role;
 
@@ -21,10 +22,12 @@ class StreamPublisher implements RealtimeEvents {
 
     private final StreamHub hub;
     private final DiningTableRepository tables;
+    private final ItemOptionReader itemOptions;
 
-    StreamPublisher(StreamHub hub, DiningTableRepository tables) {
+    StreamPublisher(StreamHub hub, DiningTableRepository tables, ItemOptionReader itemOptions) {
         this.hub = hub;
         this.tables = tables;
+        this.itemOptions = itemOptions;
     }
 
     @Override
@@ -34,13 +37,16 @@ class StreamPublisher implements RealtimeEvents {
             return;
         }
         int table = tables.findById(tableId).orElseThrow().getNumber();
-        // Sin precios: cocina no los ve (CA-15).
+        // Sin precios: cocina no los ve (CA-15); las opciones van sin recargo.
+        var options = itemOptions.byItems(kitchenItems.stream().map(CommandItem::getId).toList());
         List<Map<String, Object>> items = kitchenItems.stream().map(i -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", i.getId());
             item.put("product", i.getProductName());
             item.put("quantity", i.getQuantity());
             item.put("note", i.getNote());
+            item.put("options", options.getOrDefault(i.getId(), List.of()).stream()
+                    .map(o -> Map.of("groupName", o.groupName(), "name", o.name())).toList());
             return item;
         }).toList();
         Map<String, Object> data = new LinkedHashMap<>();

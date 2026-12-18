@@ -115,6 +115,62 @@ class SaleStockServiceTest {
     }
 
     @Test
+    void optionLinkedToAnItemDeductsThatItemInsteadOfTheProductStock() {
+        InventoryItem generic = item(1, "Gaseosa genérica", 10, true);
+        InventoryItem apple = item(7, "Gaseosa de manzana", 10, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 3, List.of(
+                new SaleStockService.OptionStock(7, new BigDecimal("1.000"), "Manzana")))), USER, NOW);
+
+        assertThat(apple.getQuantityOnHand()).isEqualByComparingTo("7");
+        assertThat(generic.getQuantityOnHand()).isEqualByComparingTo("10");
+        assertThat(saved()).singleElement().satisfies(m -> {
+            assertThat(m.getItem().getId()).isEqualTo(7L);
+            assertThat(m.getQuantityChange()).isEqualByComparingTo("-3");
+        });
+    }
+
+    @Test
+    void optionWithoutInventoryFallsBackToTheBaseProduct() {
+        InventoryItem generic = item(1, "Gaseosa genérica", 10, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 2, List.of())), USER, NOW);
+
+        assertThat(generic.getQuantityOnHand()).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void optionStockIsSummedPerItemAndUnitsPerSaleCanBeDecimal() {
+        InventoryItem syrup = item(7, "Jarabe", 5, true);
+        itemProduct(20, "Limonada", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 4, List.of(
+                new SaleStockService.OptionStock(7, new BigDecimal("0.250"), "Cereza"),
+                new SaleStockService.OptionStock(7, new BigDecimal("0.500"), "Extra")))), USER, NOW);
+
+        // One movement per (line, item): 4 x (0,250 + 0,500) = 3.
+        assertThat(syrup.getQuantityOnHand()).isEqualByComparingTo("2");
+        assertThat(saved()).singleElement().satisfies(m -> assertThat(m.getQuantityChange()).isEqualByComparingTo("-3"));
+    }
+
+    @Test
+    void soldOutOptionItemRejectsTheWholeCommand() {
+        item(7, "Gaseosa de uva", 1, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 20, 2, List.of(
+                new SaleStockService.OptionStock(7, BigDecimal.ONE, "Uva")))), USER, NOW))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getProperties()).containsEntry("code", SaleStockService.INSUFFICIENT_STOCK)
+                            .containsEntry("itemId", 7L);
+                });
+        verify(movements, never()).saveAllAndFlush(any());
+    }
+
+    @Test
     void recipeModeDeductsEveryIngredientPerPortion() {
         InventoryItem papa = item(1, "Papa", 1000, true);
         InventoryItem trucha = item(2, "Trucha", 900, true);

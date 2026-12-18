@@ -13,6 +13,7 @@ import co.mongui.gestion.menu.domain.Product;
 import co.mongui.gestion.menu.domain.ProductKind;
 import co.mongui.gestion.menu.infrastructure.CategoryRepository;
 import co.mongui.gestion.menu.infrastructure.ProductRepository;
+import co.mongui.gestion.options.application.ProductOptionService;
 import co.mongui.gestion.shared.error.BusinessException;
 
 /** Productos de la carta. Nunca se borran: se retiran (desactivan) y se pueden volver a poner en la carta. */
@@ -29,11 +30,14 @@ public class ProductService {
 
     private final ProductRepository products;
     private final CategoryRepository categories;
+    private final ProductOptionService productOptions;
     private final Clock clock;
 
-    public ProductService(ProductRepository products, CategoryRepository categories, Clock clock) {
+    public ProductService(ProductRepository products, CategoryRepository categories,
+            ProductOptionService productOptions, Clock clock) {
         this.products = products;
         this.categories = categories;
+        this.productOptions = productOptions;
         this.clock = clock;
     }
 
@@ -52,6 +56,13 @@ public class ProductService {
 
     @Transactional
     public Product create(String name, String description, Long categoryId, Long price, ProductKind kind) {
+        return create(name, description, categoryId, price, kind, null);
+    }
+
+    /** Crea el producto y le asigna los grupos de opciones (en orden); {@code null} = ninguno. */
+    @Transactional
+    public Product create(String name, String description, Long categoryId, Long price, ProductKind kind,
+            List<Long> optionGroupIds) {
         String cleanName = cleanName(name);
         String cleanDescription = cleanDescription(description);
         long cleanPrice = checkPrice(price);
@@ -60,8 +71,12 @@ public class ProductService {
         if (products.existsByNameIgnoreCase(cleanName)) {
             throw duplicate();
         }
-        return saveChecked(new Product(cleanName, cleanDescription, category, cleanPrice, cleanKind,
+        Product saved = saveChecked(new Product(cleanName, cleanDescription, category, cleanPrice, cleanKind,
                 clock.instant()));
+        if (optionGroupIds != null) {
+            productOptions.assign(saved.getId(), optionGroupIds);
+        }
+        return saved;
     }
 
     /**
@@ -70,6 +85,13 @@ public class ProductService {
      */
     @Transactional
     public Product update(long id, String name, String description, Long categoryId, Long price, ProductKind kind) {
+        return update(id, name, description, categoryId, price, kind, null);
+    }
+
+    /** Como {@link #update(long, String, String, Long, Long, ProductKind)}; {@code optionGroupIds} nulo no cambia las opciones. */
+    @Transactional
+    public Product update(long id, String name, String description, Long categoryId, Long price, ProductKind kind,
+            List<Long> optionGroupIds) {
         Product product = find(id);
         String cleanName = cleanName(name);
         String cleanDescription = cleanDescription(description);
@@ -86,7 +108,11 @@ public class ProductService {
             throw duplicate();
         }
         product.edit(cleanName, cleanDescription, category, cleanPrice, cleanKind);
-        return saveChecked(product);
+        Product saved = saveChecked(product);
+        if (optionGroupIds != null) {
+            productOptions.assign(id, optionGroupIds);
+        }
+        return saved;
     }
 
     /** Retira de la carta ({@code false}) o vuelve a poner ({@code true}). */

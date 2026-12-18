@@ -17,7 +17,10 @@ final class CommandRequests {
     record Send(@NotEmpty @Valid List<Line> items) {
     }
 
-    /** Un plato: producto, cantidad entera de 1 en adelante y observación opcional. */
-    record Line(@NotNull Long productId, @NotNull @Min(1) Integer quantity, String note) {
+    /**
+     * Un plato: producto, cantidad entera de 1 en adelante, observación opcional y opciones elegidas (ids de opción,
+     * opcional; se validan en el servicio: {@code OPTION_REQUIRED}, {@code OPTION_INVALID}, {@code OPTION_SOLD_OUT}).
+     */
+    record Line(@NotNull Long productId, @NotNull @Min(1) Integer quantity, String note, List<Long> optionIds) {
     }
 }

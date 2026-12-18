@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -19,6 +20,7 @@ import co.mongui.gestion.inventory.infrastructure.RecipeLineRepository;
 import co.mongui.gestion.menu.domain.Product;
 import co.mongui.gestion.menu.domain.StockMode;
 import co.mongui.gestion.menu.infrastructure.ProductRepository;
+import co.mongui.gestion.options.application.OptionCatalog;
 
 /**
  * Disponibilidad de los productos publicados (activos y en una categoría activa), calculada al vuelo con la
@@ -27,6 +29,9 @@ import co.mongui.gestion.menu.infrastructure.ProductRepository;
 @Service
 public class AvailabilityService {
 
+    /** Motivo cuando todas las opciones de un grupo obligatorio están agotadas. */
+    public static final String OPTION_SOLD_OUT = "OPTION_SOLD_OUT";
+
     /** Producto publicado con su resultado. */
     public record ProductAvailability(Product product, Result result) {
     }
@@ -34,12 +39,14 @@ public class AvailabilityService {
     private final ProductRepository products;
     private final InventoryItemRepository items;
     private final RecipeLineRepository recipeLines;
+    private final OptionCatalog options;
 
     public AvailabilityService(ProductRepository products, InventoryItemRepository items,
-            RecipeLineRepository recipeLines) {
+            RecipeLineRepository recipeLines, OptionCatalog options) {
         this.products = products;
         this.items = items;
         this.recipeLines = recipeLines;
+        this.options = options;
     }
 
     @Transactional(readOnly = true)
@@ -60,7 +67,15 @@ public class AvailabilityService {
         Map<Long, InventoryItem> byId = items.findAllById(itemIds.stream().distinct().toList()).stream()
                 .collect(Collectors.toMap(InventoryItem::getId, Function.identity()));
 
-        return published.stream().map(p -> new ProductAvailability(p, calculate(p, linesByProduct, byId))).toList();
+        // Un producto cuyo grupo obligatorio solo ofrece opciones agotadas no se puede pedir (ver docs/27).
+        Set<Long> blocked = options.productsBlockedBySoldOut(published.stream().map(Product::getId).toList());
+        return published.stream().map(p -> {
+            Result result = calculate(p, linesByProduct, byId);
+            if (result.available() && blocked.contains(p.getId())) {
+                result = new Result(result.portions(), false, result.limiting(), OPTION_SOLD_OUT);
+            }
+            return new ProductAvailability(p, result);
+        }).toList();
     }
 
     private static Result calculate(Product product, Map<Long, List<RecipeLine>> linesByProduct,
