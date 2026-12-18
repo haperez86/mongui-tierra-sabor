@@ -1,0 +1,278 @@
+// Phones: a bottom sheet over everything (bar included). Desktop: a centered modal.
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 94dvh;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--shadow-modal);
+}
+
+.head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title close'
+    'due due';
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+
+  .title {
+    grid-area: title;
+    min-width: 0;
+  }
+
+  .icon-btn {
+    grid-area: close;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  .eyebrow {
+    margin: 0 0 2px;
+  }
+}
+
+.due {
+  grid-area: due;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--accent-ink);
+  font-weight: 700;
+
+  b {
+    font-family: var(--font-title);
+    font-size: 34px;
+    color: var(--coffee);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+}
+
+.methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.method {
+  min-height: 64px;
+  padding: 8px 10px;
+  border-radius: var(--radius-btn);
+  border: 2px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+
+  &.on {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  &.on::before {
+    content: '✓ ';
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.pay-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.pay-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: end;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--surface-alt);
+
+  .field {
+    margin: 0;
+  }
+
+  .btn {
+    justify-self: end;
+  }
+
+  .reference-field {
+    grid-column: 1 / -1;
+  }
+}
+
+.split-btn {
+  margin-top: 12px;
+}
+
+.cash {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--surface-alt);
+
+  .field {
+    margin-bottom: 10px;
+  }
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  .btn.on {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+}
+
+.change {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 0;
+  font-weight: 700;
+
+  b {
+    font-family: var(--font-title);
+    font-size: 40px;
+    line-height: 1;
+    color: var(--terra);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+.sums {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 12px 0 0;
+
+  .ok {
+    color: var(--ok);
+    font-weight: 800;
+  }
+
+  .off {
+    color: var(--danger);
+    font-weight: 800;
+  }
+}
+
+.free {
+  margin: 0;
+  font-size: 15px;
+}
+
+.foot {
+  flex: none;
+  padding: 12px 16px calc(12px + var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.submit {
+  width: 100%;
+  min-height: 56px;
+  font-size: 18px;
+}
+
+.confirm {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-card);
+
+  p {
+    margin: 0 0 10px;
+    font-size: 17px;
+  }
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  .btn {
+    flex: 1 1 140px;
+  }
+}
+
+@media (min-width: 768px) {
+  :host {
+    align-items: center;
+  }
+
+  .sheet {
+    width: min(560px, calc(100vw - 48px));
+    max-height: min(92dvh, 760px);
+    border-radius: var(--radius-card);
+  }
+
+  .methods {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pay-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .submit {
+    width: 100%;
+  }
+}

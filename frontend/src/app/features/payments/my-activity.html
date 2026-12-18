@@ -1,10 +1,5 @@
-<section class="activity no-print" aria-labelledby="my-activity-title" data-testid="my-activity">
-  <header class="head">
-    <p class="eyebrow">Mi actividad</p>
-    <h2 id="my-activity-title">Mis cobros</h2>
-  </header>
-
-  <form class="card filters" novalidate (submit)="apply(); $event.preventDefault()">
+<section class="activity no-print" aria-label="Historial de cobros" data-testid="my-activity">
+  <form class="filters" novalidate (submit)="apply(); $event.preventDefault()">
     <div class="field short">
       <label for="ma-from">Desde</label>
       <input id="ma-from" type="date" data-testid="ma-from" [value]="from()" (input)="onInput('from', $event)" />
@@ -13,7 +8,11 @@
       <label for="ma-to">Hasta</label>
       <input id="ma-to" type="date" data-testid="ma-to" [value]="to()" (input)="onInput('to', $event)" />
     </div>
-    <button type="submit" class="btn primary" data-testid="ma-apply" [disabled]="loading()">Consultar</button>
+    <button type="submit" class="btn primary apply" data-testid="ma-apply" [disabled]="loading()">Consultar</button>
+    <div class="field search">
+      <label for="ma-search">Buscar mesa o ticket</label>
+      <input id="ma-search" type="search" inputmode="search" autocomplete="off" placeholder="Ej. 4 o 105" data-testid="ma-search" [value]="search()" (input)="onSearch($event)" />
+    </div>
     @if (formError()) {
       <p class="form-error" role="alert" data-testid="ma-form-error">{{ formError() }}</p>
     }
@@ -23,7 +22,7 @@
     <p class="form-error" role="alert" data-testid="ma-error">{{ error() }}</p>
     <button type="button" class="btn small" data-testid="ma-retry" (click)="load(0)">Reintentar</button>
   } @else if (loading() && !summary()) {
-    <p class="muted" data-testid="ma-loading">Cargando tu actividad…</p>
+    <p class="muted" role="status" data-testid="ma-loading">Cargando tu historial…</p>
   } @else if (summary(); as s) {
     <dl class="kpis" data-testid="ma-kpis">
       <div class="kpi main"><dt>Total recaudado</dt><dd data-testid="ma-total">{{ money(s.total) }}</dd></div>
@@ -38,72 +37,76 @@
       </ul>
     }
 
+    @if (receiptError()) {
+      <p class="form-error" role="alert" data-testid="ma-receipt-error">{{ receiptError() }}</p>
+    }
+    @if (receipt(); as r) {
+      <section class="card receipt-view no-print" data-testid="ma-receipt-view" aria-live="polite">
+        <h3>Comprobante · Ticket {{ r.ticketNumber }} · Mesa {{ r.tableNumber }}</h3>
+        <p class="muted">{{ when(r.paidAt) }}</p>
+        <ul>
+          @for (l of r.lines; track l.method) {
+            <li>
+              {{ l.methodName }} <b>{{ money(l.amount) }}</b>
+              @if (l.reference) { <small class="muted">Referencia: {{ l.reference }}</small> }
+              @if (l.cashReceivedAmount !== undefined && l.cashChange !== undefined) {
+                <small class="muted">Recibido {{ money(l.cashReceivedAmount) }} · Cambio {{ money(l.cashChange) }}</small>
+              }
+            </li>
+          }
+        </ul>
+        <p>Total aplicado <b data-testid="ma-receipt-total">{{ money(r.total) }}</b></p>
+        <div class="actions">
+          <button type="button" class="btn" data-testid="ma-print" (click)="print()">Imprimir comprobante</button>
+          <button type="button" class="btn" data-testid="ma-receipt-close" (click)="closeReceipt()">Cerrar</button>
+        </div>
+      </section>
+    }
+
     @if (rows().length === 0) {
       <p class="muted" data-testid="ma-empty">
         {{ isToday() ? 'Todavía no has registrado cobros hoy.' : 'No registraste cobros en este rango.' }}
       </p>
     } @else {
-      <table class="payments" data-testid="ma-table">
-        <thead>
-          <tr><th>Fecha</th><th>Cuenta</th><th>Mesa</th><th>Medios</th><th class="num">Aplicado</th><th><span class="sr-only">Comprobante</span></th></tr>
-        </thead>
-        <tbody>
-          @for (r of rows(); track r.paymentId) {
-            <tr data-testid="ma-row">
-              <td data-label="Fecha">{{ when(r.paidAt) }}</td>
-              <td data-label="Cuenta">Ticket {{ r.ticketNumber }}</td>
-              <td data-label="Mesa">Mesa {{ r.tableNumber }}</td>
-              <td data-label="Medios" class="lines">
-                @for (l of r.lines; track l.method) {
-                  <span class="line" data-testid="ma-line">
-                    {{ l.methodName }} {{ money(l.amount) }}
-                    @if (l.reference) {
-                      <small class="muted" data-testid="ma-reference">Ref. {{ l.reference }}</small>
-                    }
-                    @if (l.cashReceivedAmount !== undefined && l.cashChange !== undefined) {
-                      <small class="muted" data-testid="ma-cash">Recibido {{ money(l.cashReceivedAmount) }} · Cambio {{ money(l.cashChange) }}</small>
-                    }
-                  </span>
-                }
-              </td>
-              <td data-label="Aplicado" class="num"><b data-testid="ma-row-total">{{ money(r.total) }}</b></td>
-              <td class="act">
-                <button type="button" class="btn small" data-testid="ma-receipt" [disabled]="receiptLoading() !== null" (click)="openReceipt(r)">
-                  {{ receiptLoading() === r.paymentId ? 'Abriendo…' : 'Comprobante' }}
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      @if (shown().length === 0) {
+        <p class="muted" data-testid="ma-no-match">Ningún cobro de esta página coincide con «{{ search() }}».</p>
+      } @else {
+        <table class="payments" data-testid="ma-table">
+          <thead>
+            <tr><th>Fecha</th><th>Ticket</th><th>Mesa</th><th>Medios</th><th class="num">Aplicado</th><th><span class="sr-only">Comprobante</span></th></tr>
+          </thead>
+          <tbody>
+            @for (r of shown(); track r.paymentId) {
+              <tr data-testid="ma-row">
+                <td class="when" data-label="Fecha">{{ when(r.paidAt) }}</td>
+                <td class="ticket" data-label="Cuenta">Ticket {{ r.ticketNumber }}</td>
+                <td class="mesa" data-label="Mesa">Mesa {{ r.tableNumber }}</td>
+                <td class="lines" data-label="Medios">
+                  @for (l of r.lines; track l.method) {
+                    <span class="line" data-testid="ma-line">
+                      <span class="main"><b>{{ l.methodName }}</b> {{ money(l.amount) }}</span>
+                      @if (l.reference) {
+                        <small class="muted" data-testid="ma-reference">Ref. {{ l.reference }}</small>
+                      }
+                      @if (l.cashReceivedAmount !== undefined && l.cashChange !== undefined) {
+                        <small class="muted" data-testid="ma-cash">Recibido {{ money(l.cashReceivedAmount) }} · Cambio {{ money(l.cashChange) }}</small>
+                      }
+                    </span>
+                  }
+                </td>
+                <td class="num total" data-label="Aplicado"><b data-testid="ma-row-total">{{ money(r.total) }}</b></td>
+                <td class="act">
+                  <button type="button" class="btn small" data-testid="ma-receipt" [disabled]="receiptLoading() !== null" (click)="openReceipt(r)">
+                    {{ receiptLoading() === r.paymentId ? 'Abriendo…' : 'Comprobante' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
       <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="load($event)" (sizeChange)="setSize($event)" />
     }
-  }
-
-  @if (receiptError()) {
-    <p class="form-error" role="alert" data-testid="ma-receipt-error">{{ receiptError() }}</p>
-  }
-  @if (receipt(); as r) {
-    <section class="card receipt-view no-print" data-testid="ma-receipt-view" aria-live="polite">
-      <h3>Comprobante · Ticket {{ r.ticketNumber }} · Mesa {{ r.tableNumber }}</h3>
-      <p class="muted">{{ when(r.paidAt) }}</p>
-      <ul>
-        @for (l of r.lines; track l.method) {
-          <li>
-            {{ l.methodName }} <b>{{ money(l.amount) }}</b>
-            @if (l.reference) { <small class="muted">Referencia: {{ l.reference }}</small> }
-            @if (l.cashReceivedAmount !== undefined && l.cashChange !== undefined) {
-              <small class="muted">Recibido {{ money(l.cashReceivedAmount) }} · Cambio {{ money(l.cashChange) }}</small>
-            }
-          </li>
-        }
-      </ul>
-      <p>Total aplicado <b data-testid="ma-receipt-total">{{ money(r.total) }}</b></p>
-      <div class="actions">
-        <button type="button" class="btn" data-testid="ma-print" (click)="print()">Imprimir comprobante</button>
-        <button type="button" class="btn" data-testid="ma-receipt-close" (click)="closeReceipt()">Cerrar</button>
-      </div>
-    </section>
   }
 </section>
 @if (receipt(); as r) {

@@ -92,7 +92,7 @@ export class Shell {
   /** Desktop sidebar collapsed to icons. Only has an effect from the desktop breakpoint. */
   readonly collapsed = signal(initialCollapsed());
   readonly #desktop = signal(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches);
-  protected readonly logoSize = computed(() => (this.#desktop() ? (this.collapsed() ? 44 : 96) : 40));
+  protected readonly logoSize = computed(() => (this.#desktop() ? (this.collapsed() ? 44 : 56) : 40));
   protected readonly menuBtn = viewChild<ElementRef<HTMLButtonElement>>('menuBtn');
 
   readonly #url = toSignal(
