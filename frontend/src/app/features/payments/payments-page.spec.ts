@@ -206,6 +206,19 @@ describe('PaymentsPage', () => {
     expect($('[data-testid="undelivered-warning"]')).toBeNull();
   });
 
+  it('shows each line options and the surcharge only when it is above 0', async () => {
+    await create();
+    const base = DETAIL.commands[0].items[0];
+    const options = [{ groupName: 'Tipo', name: 'Ranchera', extraPrice: 1000 }, { groupName: 'Salsa', name: 'Rosada', extraPrice: 0 }];
+    await openDetail({ ...DETAIL, commands: [{ ...DETAIL.commands[0], items: [{ ...base, options }, { ...base, id: 99 }] }] });
+    const items = all('[data-testid="pay-item"]');
+    expect(items[0].textContent).toContain('Ranchera');
+    expect(items[0].textContent).toContain('Rosada');
+    expect(all('[data-testid="pay-option-extra"]')).toHaveLength(1);
+    expect(items[0].querySelector('[data-testid="pay-option-extra"]')?.textContent).toMatch(/\+ .*1\.000/);
+    expect(items[1].querySelector('[data-testid="pay-options"]')).toBeNull();
+  });
+
   it('warns (without blocking) when a dish is not delivered yet', async () => {
     await create();
     const pending = { ...DETAIL, commands: [{ ...DETAIL.commands[0], items: [{ ...DETAIL.commands[0].items[0], status: 'READY' as const }] }] };

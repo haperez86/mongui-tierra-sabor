@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { formatCop } from '../../features/accounts/accounts.model';
 import { Icon } from '../icons/icon';
 import { BoardItem, BoardTicket, formatElapsed, itemElapsedMs, ticketElapsedMs, ticketFinished, ticketSeverity } from './order-board.model';
 import { SEVERITY_META, nextAction, previousStatus } from './status-meta';
@@ -42,6 +43,8 @@ export class TicketCard {
     const ms = ticketElapsedMs(this.ticket(), this.nowMs());
     return ms === null ? null : formatElapsed(ms);
   });
+
+  protected readonly money = formatCop;
 
   protected itemTimer(item: BoardItem): string {
     return formatElapsed(itemElapsedMs(this.ticket(), item, this.nowMs()));

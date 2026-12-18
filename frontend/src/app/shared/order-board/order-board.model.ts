@@ -1,4 +1,5 @@
 import { ItemStatus } from '../../features/accounts/accounts.model';
+import { ItemOption } from '../options/option.model';
 import { Severity, formatElapsed, severityOf } from './status-meta';
 
 /** One dish of a ticket, in the shape every board shows (kitchen and admin map their own models to it). */
@@ -7,6 +8,8 @@ export interface BoardItem {
   readonly product: string;
   readonly quantity: number;
   readonly note: string | null;
+  /** Chosen options (flavour, brand, type...), shown highlighted under the product name. */
+  readonly options?: readonly ItemOption[];
   readonly status: ItemStatus;
   /** When the dish was marked ready; freezes its timer. */
   readonly readyAt?: string | null;

@@ -545,11 +545,14 @@
 .item {
   grid-template-areas:
     'name name'
+    'options options'
     'unit price'
     'pill pill'
     'note note';
 
   .item-name { grid-area: name; }
+  .options { grid-area: options; display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 15px; font-weight: 700; }
+  .options .extra { margin-left: 4px; font-weight: 600; }
   .unit { grid-area: unit; color: var(--label); font-size: 14px; }
   .price { grid-area: price; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
   .pill { grid-area: pill; justify-self: start; }

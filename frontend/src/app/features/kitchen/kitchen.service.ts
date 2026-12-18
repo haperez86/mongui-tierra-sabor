@@ -180,7 +180,7 @@ export class KitchenService {
       sequence: e.sequence,
       table: e.table,
       sentAt: e.sentAt,
-      items: e.items.map((i) => ({ id: i.id, product: i.product, quantity: i.quantity, note: i.note, status: 'PENDING', readyAt: null })),
+      items: e.items.map((i) => ({ id: i.id, product: i.product, quantity: i.quantity, note: i.note, options: i.options, status: 'PENDING', readyAt: null })),
     };
     this.#tickets.update((list) => [...list, ticket]);
   }

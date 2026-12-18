@@ -69,6 +69,32 @@ describe('OrderBoard', () => {
     expect($('[data-testid="ticket-late"]')?.textContent).toContain('Demorado');
   });
 
+  it('shows the chosen options highlighted under the product, apart from the note; surcharge only with prices and > 0', () => {
+    const opts = [{ groupName: 'Tipo', name: 'Ranchera', extraPrice: 1000 }, { groupName: 'Salsa', name: 'Rosada', extraPrice: 0 }];
+    const withPrice = create((h) => {
+      h.tickets = [{ ...TICKETS[0], items: [{ id: 1, product: 'Arepa', quantity: 1, note: 'sin sal', options: opts, status: 'PENDING', priceText: '$ 9.000' }] }];
+    });
+    const chips = withPrice.$$('[data-testid="ticket-option"]');
+    expect(chips.map((c) => c.querySelector('b')?.textContent)).toEqual(['Ranchera', 'Rosada']);
+    expect(withPrice.$$('[data-testid="ticket-option-extra"]')).toHaveLength(1);
+    expect(withPrice.$('[data-testid="ticket-option-extra"]')?.textContent).toMatch(/\+ .*1\.000/);
+    expect(withPrice.$('[data-testid="ticket-note"]')?.textContent).toContain('OBS: sin sal');
+
+  });
+
+  it('hides the surcharge where prices are not allowed (kitchen)', () => {
+    const opts = [{ groupName: 'Tipo', name: 'Ranchera', extraPrice: 1000 }, { groupName: 'Salsa', name: 'Rosada', extraPrice: 0 }];
+    const kitchen = create((h) => {
+      h.tickets = [{ ...TICKETS[0], items: [{ id: 1, product: 'Arepa', quantity: 1, note: null, options: opts, status: 'PENDING' }] }];
+    });
+    expect(kitchen.$$('[data-testid="ticket-option"]')).toHaveLength(2);
+    expect(kitchen.$('[data-testid="ticket-option-extra"]')).toBeNull();
+  });
+
+  it('renders no options block when the dish has none', () => {
+    expect(create().$('[data-testid="ticket-options"]')).toBeNull();
+  });
+
   it('emits advance with the dish and offers the return button only when allowed', () => {
     const { fixture, $, $$ } = create();
     const host = fixture.componentInstance;

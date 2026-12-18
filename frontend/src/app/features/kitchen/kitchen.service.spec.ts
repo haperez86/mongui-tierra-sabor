@@ -83,6 +83,14 @@ describe('KitchenService', () => {
     expect(item(31).status).toBe('PENDING');
   });
 
+  it('kds.command.created keeps the chosen options of each dish', async () => {
+    await begin();
+    const options = [{ groupName: 'Tipo', name: 'Ranchera', extraPrice: 0 }];
+    live.push(frame('kds.command.created', { commandId: 9, sequence: 2, sentAt: '2026-12-05T18:00:30Z', table: 5, items: [{ id: 41, product: 'Arepa', quantity: 1, note: null, options }] }));
+    await settle();
+    expect(item(41).options).toEqual(options);
+  });
+
   it('kds.item.updated moves the dish and carries the alert; RECEIVED replaces CREATED; leaving READY drops the alert', async () => {
     await begin();
     live.push(frame('kds.item.updated', { itemId: 21, status: 'IN_PREPARATION' }));

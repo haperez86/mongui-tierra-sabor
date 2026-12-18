@@ -44,7 +44,7 @@ export interface CommandCreatedEvent {
   readonly sequence: number;
   readonly sentAt: string;
   readonly table: number;
-  readonly items: readonly { id: number; product: string; quantity: number; note: string | null }[];
+  readonly items: readonly { id: number; product: string; quantity: number; note: string | null; options?: readonly ItemOption[] }[];
 }
 
 /** Data of `kds.item.updated`: `alert` is present for a READY dish that has a notification. */

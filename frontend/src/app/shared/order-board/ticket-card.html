@@ -32,6 +32,13 @@
           <span class="dish">{{ i.quantity }}× {{ i.product }}</span>
           <app-status-chip [status]="i.status" data-testid="item-status" />
         </div>
+        @if (i.options?.length) {
+          <ul class="options" data-testid="ticket-options" aria-label="Opciones elegidas">
+            @for (o of i.options; track $index) {
+              <li class="option" data-testid="ticket-option"><b>{{ o.name }}</b>@if (i.priceText && o.extraPrice > 0) { <span class="extra" data-testid="ticket-option-extra">+ {{ money(o.extraPrice) }}</span> }</li>
+            }
+          </ul>
+        }
         @if (i.priceText) {
           <span class="price" data-testid="item-price">{{ i.priceText }}</span>
         }

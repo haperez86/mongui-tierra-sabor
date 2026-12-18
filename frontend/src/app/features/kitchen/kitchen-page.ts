@@ -28,6 +28,7 @@ export function toBoardTicket(t: KitchenTicket): BoardTicket {
       product: i.product,
       quantity: i.quantity,
       note: i.note,
+      options: i.options,
       status: i.status,
       readyAt: i.readyAt,
       alertText: alertText(i),

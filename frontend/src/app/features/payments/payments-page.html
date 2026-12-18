@@ -160,6 +160,13 @@
                       <span class="pill" [class.danger]="i.status === 'CANCELLED'" [class.busy]="i.status !== 'DELIVERED' && i.status !== 'CANCELLED'">{{ itemLabels[i.status] }}</span>
                       <span class="unit">{{ i.quantity }} × {{ money(i.unitPrice) }}</span>
                       <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
+                      @if (i.options?.length) {
+                        <ul class="options" data-testid="pay-options">
+                          @for (o of i.options; track $index) {
+                            <li data-testid="pay-option"><b>{{ o.name }}</b>@if (o.extraPrice > 0) { <span class="extra" data-testid="pay-option-extra">+ {{ money(o.extraPrice) }}</span> }</li>
+                          }
+                        </ul>
+                      }
                       @if (i.note) {
                         <span class="note">Nota: {{ i.note }}</span>
                       }

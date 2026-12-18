@@ -71,6 +71,7 @@ export class OrdersPage implements OnInit {
         product: i.product,
         quantity: i.quantity,
         note: i.note,
+        options: i.options,
         status: i.status,
         priceText: this.money(i.unitPrice * i.quantity),
       })),
