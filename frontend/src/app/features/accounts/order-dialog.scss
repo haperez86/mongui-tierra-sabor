@@ -349,3 +349,17 @@
     }
   }
 }
+
+.line-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.line-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}

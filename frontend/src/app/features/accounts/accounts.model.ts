@@ -66,6 +66,8 @@ export interface CommandLine {
   readonly productId: number;
   readonly quantity: number;
   readonly note?: string;
+  /** Ids of the chosen options (omitted when the product has none). */
+  readonly optionIds?: readonly number[];
 }
 
 export interface SentCommand {
@@ -105,3 +107,10 @@ export const MAX_NOTE_LENGTH = 140;
 export function formatCop(value: number): string {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(value);
 }
+
+/** ProblemDetail codes the server answers when a chosen option is no longer valid. */
+export const OPTION_ERROR_MESSAGES: Record<string, string> = {
+  OPTION_SOLD_OUT: 'Una de las opciones elegidas se agotó. Revisa el pedido y elige otra.',
+  OPTION_REQUIRED: 'Falta elegir una opción obligatoria en algún plato. Edita la línea y complétala.',
+  OPTION_INVALID: 'Una de las opciones elegidas ya no está disponible. Edita la línea y elige otra.',
+};

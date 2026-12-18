@@ -25,7 +25,7 @@
         <ul class="products">
           @for (p of group.products; track p.id) {
             <li>
-              <button type="button" class="product" data-testid="add-product" [attr.aria-label]="'Agregar ' + p.name" (click)="cart().add(p)">
+              <button type="button" class="product" data-testid="add-product" [attr.aria-label]="'Agregar ' + p.name" (click)="tap(p)">
                 <span class="product-name">{{ p.name }}</span>
                 <span class="product-price">{{ money(p.price ?? 0) }}</span>
                 @if (inCart(p.id) > 0) {
@@ -65,7 +65,16 @@
           @for (line of cart().lines(); track line.lid) {
             <li class="line" data-testid="cart-line">
               <div class="line-head">
-                <b class="line-name" data-testid="line-name">{{ line.name }}</b>
+                <div class="line-title">
+                  <b class="line-name" data-testid="line-name">{{ line.name }}</b>
+                  @if (line.options?.length) {
+                    <span class="line-options" data-testid="line-options">
+                      @for (o of line.options; track o.id) {
+                        <span class="line-option">· {{ o.name }}@if (o.extraPrice > 0) { (+ {{ money(o.extraPrice) }}) }</span>
+                      }
+                    </span>
+                  }
+                </div>
                 <span class="line-price">{{ money(line.unitPrice * line.quantity) }}</span>
               </div>
               <div class="line-controls">
@@ -74,6 +83,9 @@
                   <span class="qty" data-testid="line-quantity" aria-live="polite">{{ line.quantity }}</span>
                   <button type="button" class="icon-btn" data-testid="qty-plus" [attr.aria-label]="'Agregar una porción de ' + line.name" (click)="cart().setQuantity(line.lid, line.quantity + 1)">+</button>
                 </div>
+                @if (canEditOptions(line)) {
+                  <button type="button" class="btn small" data-testid="edit-options" [attr.aria-label]="'Editar opciones de ' + line.name" (click)="editOptions(line)">Editar opciones</button>
+                }
                 <button type="button" class="btn small danger" data-testid="remove-line" [attr.aria-label]="'Quitar ' + line.name + ' del pedido'" (click)="cart().remove(line.lid)">Quitar</button>
               </div>
               <div class="field">
@@ -113,4 +125,15 @@
       {{ busy() ? 'Enviando…' : 'Enviar a cocina' }}
     </button>
   </div>
+@if (sheet(); as open) {
+  <app-option-sheet
+    [product]="open.product"
+    [initialOptionIds]="open.line ? optionIds(open.line) : []"
+    [initialQuantity]="open.line ? open.line.quantity : 1"
+    [initialNote]="open.line ? open.line.note : ''"
+    [confirmLabel]="open.line ? 'Guardar' : 'Agregar'"
+    (confirmed)="confirmSheet($event)"
+    (cancelled)="sheet.set(null)"
+  />
+}
 </app-dialog>

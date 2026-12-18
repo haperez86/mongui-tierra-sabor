@@ -1,0 +1,75 @@
+<div class="backdrop" data-testid="option-backdrop" (click)="cancel()">
+  <section
+    class="sheet"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="uid + '-title'"
+    data-testid="option-sheet"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="head">
+      <div class="head-text">
+        <h2 [id]="uid + '-title'">{{ product().name }}</h2>
+        <span class="base muted">{{ money(product().price ?? 0) }}</span>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Cerrar opciones" data-testid="option-close" (click)="cancel()">×</button>
+    </header>
+
+    <div class="body">
+      @for (group of groups(); track group.id) {
+        <fieldset class="group" data-testid="option-group">
+          <legend>
+            <span class="group-name">{{ group.name }}</span>
+            <span class="group-hint muted">{{ hint(group) }}</span>
+          </legend>
+          <div class="choices" [attr.role]="group.multiple ? 'group' : 'radiogroup'" [attr.aria-label]="group.name">
+            @for (choice of visibleChoices(group); track choice.id) {
+              <button
+                type="button"
+                class="choice"
+                data-testid="option-choice"
+                [attr.role]="group.multiple ? 'checkbox' : 'radio'"
+                [attr.aria-checked]="isSelected(choice)"
+                [attr.aria-disabled]="choice.soldOut"
+                [disabled]="choice.soldOut"
+                [class.sold-out]="choice.soldOut"
+                (click)="pick(group, choice)"
+              >
+                <span class="mark" aria-hidden="true">{{ isSelected(choice) ? '✓' : '' }}</span>
+                <span class="choice-name">{{ choice.name }}</span>
+                @if (choice.soldOut) {
+                  <span class="choice-tag" data-testid="option-sold-out"><span aria-hidden="true">⊘</span> Agotado</span>
+                } @else if (choice.extraPrice > 0) {
+                  <span class="choice-tag" data-testid="option-surcharge">+ {{ money(choice.extraPrice) }}</span>
+                }
+              </button>
+            }
+          </div>
+        </fieldset>
+      }
+
+      <div class="field">
+        <label [for]="uid + '-note'">Nota para cocina (opcional)</label>
+        <input [id]="uid + '-note'" type="text" autocomplete="off" maxlength="140" data-testid="option-note" [value]="note()" (input)="note.set(noteOf($event))" />
+      </div>
+    </div>
+
+    <footer class="actions">
+      @if (missing().length > 0) {
+        <p class="missing" role="alert" data-testid="option-missing">
+          <span aria-hidden="true">⚠</span> {{ missing().join(' · ') }}
+        </p>
+      }
+      <div class="stepper" role="group" aria-label="Cantidad">
+        <button type="button" class="icon-btn" data-testid="option-qty-minus" aria-label="Quitar una porción" [disabled]="quantity() <= 1" (click)="setQuantity(quantity() - 1)">−</button>
+        <span class="qty" data-testid="option-qty" aria-live="polite">{{ quantity() }}</span>
+        <button type="button" class="icon-btn" data-testid="option-qty-plus" aria-label="Agregar una porción" (click)="setQuantity(quantity() + 1)">+</button>
+      </div>
+      <button type="button" class="btn primary confirm" data-testid="option-confirm" [disabled]="missing().length > 0" (click)="confirm()">
+        {{ confirmLabel() }} · <span data-testid="option-line-price">{{ money(linePrice()) }}</span>
+      </button>
+    </footer>
+  </section>
+</div>

@@ -51,6 +51,9 @@
           <li class="item" data-testid="account-item">
             <div class="item-main">
               <b>{{ i.product }} ×{{ i.quantity }}</b>
+              @for (o of i.options ?? []; track $index) {
+                <span class="item-option" data-testid="item-option">{{ o.name }}@if (o.extraPrice > 0) { (+ {{ money(o.extraPrice) }}) }</span>
+              }
               @if (i.note) {
                 <span class="muted">Observación: {{ i.note }}</span>
               }
