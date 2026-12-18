@@ -1,0 +1,60 @@
+<article class="ticket" data-testid="ticket">
+  <header class="head">
+    <button type="button" class="back-btn" data-testid="back-to-list" [disabled]="busy()" (click)="back.emit()">
+      <span aria-hidden="true">‹</span> Cuentas
+    </button>
+    <p class="table" data-testid="ticket-table"><small>Mesa</small><b>{{ account().table.number }}</b></p>
+    <dl class="meta">
+      <div><dt class="sr-only">Pedido</dt><dd class="order" data-testid="ticket-number">#{{ account().ticketNumber }}</dd></div>
+      <div><dt class="sr-only">Fecha y hora</dt><dd>{{ dateTime(account().openedAt) }}</dd></div>
+      <div><dt class="sr-only">Mesero</dt><dd>{{ account().waiterName }}</dd></div>
+    </dl>
+  </header>
+
+  <div class="body">
+    @if (undelivered()) {
+      <p class="warning" role="status" data-testid="undelivered-warning">
+        Hay platos que aún no se han entregado. El cobro será rechazado hasta que se entreguen todos.
+      </p>
+    }
+    @if (commands().length === 0) {
+      <p class="muted" data-testid="no-commands">Esta cuenta no tiene productos por cobrar.</p>
+    }
+    @for (c of commands(); track c.id) {
+      <section class="command" data-testid="pay-command">
+        @if (grouped()) {
+          <h2 class="command-title">Comanda {{ c.sequence }}</h2>
+        }
+        <ul class="items">
+          @for (i of c.items; track i.id) {
+            <li class="item" data-testid="pay-item">
+              <span class="name" data-testid="pay-item-name">{{ i.quantity }} × {{ i.product }}</span>
+              <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
+              @if (i.options?.length) {
+                <ul class="options" data-testid="pay-options">
+                  @for (o of i.options; track $index) {
+                    <li data-testid="pay-option">{{ o.name }}@if (o.extraPrice > 0) { <span class="extra" data-testid="pay-option-extra">+ {{ money(o.extraPrice) }}</span> }</li>
+                  }
+                </ul>
+              }
+              @if (i.note) {
+                <span class="note">Nota: {{ i.note }}</span>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    @if (cancelled() > 0) {
+      <p class="muted cancelled-note" data-testid="cancelled-note">
+        {{ cancelled() === 1 ? '1 producto cancelado, no se cobra.' : cancelled() + ' productos cancelados, no se cobran.' }}
+      </p>
+    }
+    <p class="muted count" data-testid="ticket-count">{{ itemCount() }} {{ itemCount() === 1 ? 'producto' : 'productos' }}</p>
+  </div>
+
+  <footer class="foot">
+    <p class="total"><span>TOTAL</span> <b data-testid="pay-total">{{ money(account().total) }}</b></p>
+    <button type="button" class="btn primary charge" data-testid="charge" [disabled]="busy()" (click)="charge.emit()">Cobrar</button>
+  </footer>
+</article>

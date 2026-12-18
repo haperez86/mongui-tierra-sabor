@@ -1,146 +1,130 @@
-// Local aliases only: the shared tokens live in styles/_tokens.scss.
+// The page fills the height left by the shell (top bar, bottom bar and content padding), so each panel scrolls on its own
+// and nothing slides under the fixed bars. Phones also reserve the bottom navigation bar.
 :host {
-  --ticket-paper: var(--white);
-  --ticket-rule: var(--line);
+  --cobros-h: max(320px, calc(100dvh - var(--top-height) - var(--safe-top) - 52px - var(--bottom-nav-height) - var(--safe-bottom)));
   display: block;
   min-width: 0;
+  height: var(--cobros-h);
 }
 
-.cuentas {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-
-// Styled header: back button, title, open-accounts counter and refresh.
-.bar {
+.cobros {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-
-  h1 {
-    margin: 0;
-    font-family: var(--font-title);
-    font-size: 24px;
-    line-height: 1.1;
-  }
-
-  .eyebrow {
-    margin: 0 0 2px;
-  }
-}
-
-.bar-title {
-  flex: 1 1 120px;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
   min-width: 0;
 }
 
-.t-detail {
-  display: none;
+// Tabs: segmented control, 44px+ targets, counter on "Por cobrar".
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
 }
 
-.back-btn {
+.tab {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   min-height: var(--tap-min);
-  min-width: var(--tap-min);
-  padding: 8px 14px 8px 10px;
+  padding: 6px 16px;
+  border: 0;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--primary);
-  background: var(--surface-alt);
-  color: var(--primary);
+  background: transparent;
+  color: var(--nav-text);
   font: inherit;
   font-weight: 800;
+  cursor: pointer;
 
-  span {
-    font-size: 24px;
-    line-height: 1;
-  }
-
-  &:hover:not(:disabled) {
+  &.on {
     background: var(--primary);
     color: var(--on-primary);
   }
-}
 
-.counter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--tap-min);
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 700;
-
-  b {
-    font-size: 20px;
+  .count {
+    min-width: 24px;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: 14px;
     font-variant-numeric: lining-nums tabular-nums;
   }
 }
 
-.bar-refresh {
-  margin-left: auto;
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
 
-// Mobile: list and detail are separate screens.
+// Phones: list and ticket are separate screens (the ticket has its own back button).
 .split {
   display: grid;
-  gap: 14px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .pane {
   min-width: 0;
+  min-height: 0;
+}
+
+.list-pane {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 8px;
 }
 
 .has-detail {
-  .list-pane {
+  .list-pane,
+  .tabs {
     display: none;
-  }
-
-  .t-list {
-    display: none;
-  }
-
-  .t-detail {
-    display: inline;
   }
 }
 
-.cuentas:not(.has-detail) .detail-pane {
+.cobros:not(.has-detail) .detail-pane {
   display: none;
 }
 
 .filters {
-  display: grid;
+  display: flex;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
-.search input {
-  width: 100%;
-  min-height: var(--tap-min);
-  padding: 8px 14px;
-  font: inherit;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  background: var(--white);
-  color: var(--ink);
+.search {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  input {
+    width: 100%;
+    min-height: var(--tap-min);
+    padding: 8px 14px;
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-btn);
+    background: var(--white);
+    color: var(--ink);
+  }
+}
+
+.bar-refresh {
+  flex: none;
+  margin-left: auto;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
 .chip {
@@ -175,25 +159,42 @@
   text-align: center;
 }
 
-.list {
-  list-style: none;
-  margin: 0 0 16px;
-  padding: 0;
-  display: grid;
-  gap: 12px;
+.warning {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-btn);
+  background: var(--busy-bg);
+  color: var(--busy);
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+// Account card: the table number is the first thing the eye finds.
 .account {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 14px;
   width: 100%;
   min-height: var(--tap-min);
+  padding: 12px 14px;
   color: inherit;
   text-align: left;
   font: inherit;
   cursor: pointer;
+
+  &.requested {
+    border-left: 6px solid var(--corn);
+    background: var(--accent-soft);
+  }
 
   &.selected {
     border-color: var(--primary);
@@ -204,7 +205,7 @@
 .table-no {
   display: grid;
   justify-items: center;
-  min-width: 76px;
+  min-width: 68px;
   padding: 6px 10px;
   border-radius: var(--radius-btn);
   background: var(--coffee);
@@ -226,7 +227,7 @@
 
 .acc-body {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -234,7 +235,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 4px 10px;
 }
 
 .ticket-no {
@@ -244,227 +245,22 @@
 .acc-meta {
   font-size: 14px;
   color: var(--label);
+  overflow-wrap: anywhere;
 }
 
 .total {
-  grid-column: 1 / -1;
-  justify-self: end;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
+  white-space: nowrap;
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-// Digital ticket, shown to the customer on screen.
-.ticket {
-  background: var(--ticket-paper);
-  border: 1px solid var(--ticket-rule);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-  padding: 20px 16px;
-  margin-bottom: 12px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.ticket-head {
-  text-align: center;
-  padding-bottom: 12px;
-  border-bottom: 2px dashed var(--ticket-rule);
-
-  p {
-    margin: 0;
-  }
-}
-
-.ticket-logo {
-  display: block;
-  margin: 0 auto 8px;
-  max-height: 64px;
-  max-width: 160px;
-  object-fit: contain;
-}
-
-.ticket-name {
-  font-family: var(--font-title);
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.ticket-sub {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.ticket-who {
-  display: grid;
-  gap: 10px;
-  padding: 14px 0;
-  border-bottom: 2px dashed var(--ticket-rule);
-}
-
-.ticket-table {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-
-  small {
-    font-size: 14px;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: var(--label);
-  }
-
-  b {
-    font-family: var(--font-title);
-    font-size: 56px;
-    line-height: 1;
-    color: var(--primary);
-  }
-}
-
-.ticket-meta {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-
-  div {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-  }
-
-  dt {
-    color: var(--label);
-  }
-
-  dd {
-    margin: 0;
-    font-weight: 700;
-    text-align: right;
-  }
-}
-
-.cancelled-note {
-  color: var(--muted);
-}
-
-.command {
-  margin-bottom: 12px;
-}
-
-.items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 10px;
-  align-items: center;
-
-  &.cancelled .item-name,
-  &.cancelled .price {
-    text-decoration: line-through;
-    color: var(--muted);
-  }
-}
-
-.item-name {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-}
-
-.price {
-  justify-self: end;
-}
-
-.grand-total {
-  text-align: right;
-  font-size: 18px;
-}
-
-.warning {
-  background: var(--busy-bg);
-  color: var(--busy);
-  border-radius: var(--radius-btn);
-  padding: 10px 12px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.pay-form {
-  margin-bottom: 12px;
-}
-
-.pay-lines {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.pay-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px 10px;
-  align-items: end;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  background: var(--surface-alt);
-
-  .field {
-    margin: 0;
-  }
-
-  .btn {
-    justify-self: end;
-  }
-
-  // The reference sits on its own row below method and amount, full width, so a long transaction number fits at 360 px.
-  .reference-field {
-    grid-column: 1 / -1;
-  }
-}
-
-.sums {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin: 12px 0 0;
-
-  .ok {
-    color: var(--ok);
-    font-weight: 800;
-  }
-
-  .off {
-    color: var(--danger);
-    font-weight: 800;
-  }
-}
-
-.submit {
-  width: 100%;
-  margin-top: 12px;
-}
-
+// Result of a registered payment.
 .result {
   display: grid;
   gap: 8px;
 
-  h1 {
-    margin: 0;
-  }
-
+  h1,
   p {
     margin: 0;
   }
@@ -496,29 +292,6 @@
   gap: 8px;
 }
 
-@media (min-width: 768px) {
-  .pay-line {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-
-  .submit {
-    width: auto;
-  }
-}
-
-.handover-field {
-  margin-top: 12px;
-}
-
-.change-due {
-  margin: 6px 0 0;
-  font-size: 1.05rem;
-
-  b {
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-}
-
 .handover {
   display: grid;
   gap: 4px;
@@ -538,117 +311,59 @@
 
   .change dd {
     color: var(--terra);
-    font-size: 1.2rem;
+    font-size: 1.6rem;
   }
 }
 
-.item {
-  grid-template-areas:
-    'name name'
-    'options options'
-    'unit price'
-    'pill pill'
-    'note note';
+// Phones, narrow cards: the total drops under the table and waiter.
+@media (max-width: 400px) {
+  .account {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
 
-  .item-name { grid-area: name; }
-  .options { grid-area: options; display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 15px; font-weight: 700; }
-  .options .extra { margin-left: 4px; font-weight: 600; }
-  .unit { grid-area: unit; color: var(--label); font-size: 14px; }
-  .price { grid-area: price; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
-  .pill { grid-area: pill; justify-self: start; }
-  .note { grid-area: note; font-size: 14px; color: var(--label); font-style: italic; }
-}
-
-.grand-total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  margin: 16px 0 0;
-  padding: 14px 16px;
-  border-top: 2px dashed var(--ticket-rule);
-  border-radius: var(--radius-btn);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-size: 18px;
-  font-weight: 700;
-
-  b {
-    font-family: var(--font-title);
-    font-size: 34px;
-    color: var(--coffee);
-    font-variant-numeric: lining-nums tabular-nums;
+  .total {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 }
 
-.confirm {
-  margin: 12px 0;
-  padding: 14px 16px;
-  border: 2px solid var(--primary);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-
-  p {
-    margin: 0 0 12px;
-    font-size: 18px;
-  }
-}
-
-.confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-
-  .btn {
-    flex: 1 1 140px;
-  }
-}
-
-// Tablet: the ticket gets more air.
-@media (min-width: 768px) {
-  .ticket {
-    padding: 28px 32px;
-  }
-}
-
-// Desktop: list on the left, detail on the right; the back button is not needed.
+// Desktop: list on the left, ticket on the right, each one scrolling on its own.
 @media (min-width: 1024px) {
+  :host {
+    --cobros-h: max(360px, calc(100dvh - 68px - 52px - var(--safe-bottom)));
+  }
+
+  .tabs {
+    align-self: flex-start;
+    min-width: 360px;
+  }
+
   .split {
     grid-template-columns: minmax(340px, 4fr) minmax(0, 6fr);
-    align-items: start;
+    gap: 16px;
   }
 
   .has-detail .list-pane,
-  .cuentas:not(.has-detail) .detail-pane {
+  .cobros:not(.has-detail) .detail-pane {
     display: block;
   }
 
-  .has-detail .t-list {
-    display: inline;
-  }
-
-  .has-detail .t-detail,
-  .back-btn {
-    display: none;
-  }
-
-  .detail-pane {
-    position: sticky;
-    top: var(--page-pad);
+  .has-detail .tabs {
+    display: flex;
   }
 
   .placeholder {
     border: 2px dashed var(--line);
     border-radius: var(--radius-card);
   }
-
-  .submit {
-    width: 100%;
-  }
 }
 
 @media print {
-  .bar,
+  :host {
+    height: auto;
+  }
+
+  .tabs,
   .list-pane {
     display: none;
   }

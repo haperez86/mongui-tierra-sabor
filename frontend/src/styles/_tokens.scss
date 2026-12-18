@@ -95,7 +95,7 @@
 
   // Layout
   --tap-min: 44px; // minimum touch target (S12)
-  --side-width: 252px;
+  --side-width: 208px;
   --side-rail-width: 84px;
   --top-height: 60px;
   --bottom-nav-height: 64px; // mobile and tablet bottom navigation bar, without the safe area
@@ -104,6 +104,8 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  // The top bar is sticky: anything scrolled into view (focus, anchors) stops below it instead of under it.
+  scroll-padding-top: calc(var(--top-height) + var(--safe-top) + 16px);
 }
 
 // Keep these two values in step with _breakpoints.scss ($bp-tablet, $bp-desktop).
