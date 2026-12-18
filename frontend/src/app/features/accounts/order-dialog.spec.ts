@@ -26,7 +26,7 @@ describe('OrderDialog', () => {
   const all = (s: string) => Array.from(root.querySelectorAll<HTMLElement>(s));
   const addProduct = (n: number) => all('[data-testid="add-product"]')[n].click();
 
-  async function create(): Promise<void> {
+  async function create(products: Product[] = PRODUCTS): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(OrderDialog);
@@ -35,7 +35,7 @@ describe('OrderDialog', () => {
     fixture.componentInstance.sent.subscribe(sent);
     root = fixture.nativeElement;
     fixture.detectChanges();
-    http.expectOne('/api/v1/products').flush(PRODUCTS);
+    http.expectOne('/api/v1/products').flush(products);
     await settle();
   }
 
@@ -217,5 +217,83 @@ describe('OrderDialog', () => {
     expect(($('[data-testid="line-note"]') as HTMLInputElement).value).toBe('sin sal');
     expect($('[data-testid="cart-summary"]')?.textContent).toMatch(/2 porciones.*72\.000/);
     expect(($('[data-testid="send-command"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  describe('products with options', () => {
+    const choice = (id: number, name: string, extraPrice = 0, soldOut = false) => ({
+      id, name, extraPrice, sortOrder: id, available: !soldOut, soldOut, inventoryItemId: null, unitsPerSale: 1, active: true,
+    });
+    const SABOR = {
+      id: 1, name: 'Sabor', required: true, multiple: false, minSelect: 1, maxSelect: 1, sortOrder: 1, active: true,
+      choices: [choice(1, 'Coca-Cola'), choice(2, 'Manzana', 500), choice(3, 'Uva', 0, true)],
+    };
+    const WITH_OPTIONS: Product[] = [
+      { id: 7, name: 'Gaseosa personal', description: null, categoryId: 3, categoryName: 'Bebidas', price: 3000, kind: 'DIRECT', active: true, optionGroups: [SABOR] },
+      PRODUCTS[0],
+    ];
+    const pick = async (n: number, confirm = true) => {
+      all('[data-testid="option-choice"]')[n].click();
+      fixture.detectChanges();
+      if (confirm) {
+        $('[data-testid="option-confirm"]')!.click();
+      }
+      await settle();
+    };
+
+    it('opens the options sheet instead of adding, and keeps one tap for products without options', async () => {
+      await create(WITH_OPTIONS);
+      addProduct(1);
+      await settle();
+      expect(all('[data-testid="cart-line"]')).toHaveLength(1);
+      addProduct(0);
+      await settle();
+      expect($('[data-testid="option-sheet"]')).not.toBeNull();
+      expect(all('[data-testid="cart-line"]')).toHaveLength(1);
+    });
+
+    it('adds the same product with different options as separate lines and shows the option under the name', async () => {
+      await create(WITH_OPTIONS);
+      for (const n of [0, 0, 1]) {
+        addProduct(0);
+        await settle();
+        await pick(n);
+      }
+      expect(all('[data-testid="cart-line"]')).toHaveLength(2);
+      expect(all('[data-testid="line-options"]').map((e) => e.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        expect.stringContaining('Coca-Cola'),
+        expect.stringMatching(/Manzana.*500/),
+      ]);
+      expect(all('[data-testid="line-quantity"]').map((e) => e.textContent)).toEqual(['2', '1']);
+      expect($('[data-testid="cart-total"]')?.textContent).toMatch(/9\.500/);
+    });
+
+    it('edits the options of a line with the sheet preselected and sends optionIds', async () => {
+      await create(WITH_OPTIONS);
+      addProduct(0);
+      await settle();
+      await pick(0);
+      $('[data-testid="edit-options"]')!.click();
+      await settle();
+      expect(all('[data-testid="option-choice"]')[0].getAttribute('aria-checked')).toBe('true');
+      await pick(1);
+      expect($('[data-testid="cart-total"]')?.textContent).toMatch(/3\.500/);
+      $('[data-testid="send-command"]')?.click();
+      const req = http.expectOne(URL);
+      expect(req.request.body).toEqual({ items: [{ productId: 7, quantity: 1, optionIds: [2] }] });
+      req.flush(SENT, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('shows a clear message and refreshes the menu on OPTION_SOLD_OUT', async () => {
+      await create(WITH_OPTIONS);
+      addProduct(0);
+      await settle();
+      await pick(1);
+      $('[data-testid="send-command"]')?.click();
+      http.expectOne(URL).flush({ detail: 'x', code: 'OPTION_SOLD_OUT' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect($('[data-testid="send-error"]')?.textContent).toContain('se agotó');
+      http.expectOne('/api/v1/products').flush(WITH_OPTIONS);
+    });
   });
 });

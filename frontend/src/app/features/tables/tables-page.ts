@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/notifications/toast.service';
 import { IdentifyPanel } from './identify-panel';
+import { ScanTable } from './scan-table';
 import { TableAccessDialog } from './table-access-dialog';
 import { TableForm } from './table-form';
 import { TableToggleDialog } from './table-toggle-dialog';
@@ -16,7 +17,7 @@ import { TABLES_URL, TablesService } from './tables.service';
  */
 @Component({
   selector: 'app-tables-page',
-  imports: [TableForm, TableAccessDialog, TableToggleDialog, IdentifyPanel, RouterLink],
+  imports: [TableForm, TableAccessDialog, TableToggleDialog, IdentifyPanel, ScanTable, RouterLink],
   templateUrl: './tables-page.html',
   styleUrl: './tables-page.scss',
 })
@@ -37,12 +38,20 @@ export class TablesPage {
   protected readonly identifyOpen = signal(false);
   protected readonly showIdentify = computed(() => this.identifyOpen() || this.#service.current() !== null);
 
+  /** Waiter: the full-screen QR scanner. */
+  protected readonly scanning = signal(false);
+
   protected readonly creating = signal(false);
   protected readonly editing = signal<DiningTable | null>(null);
   protected readonly showing = signal<DiningTable | null>(null);
   protected readonly toggling = signal<DiningTable | null>(null);
   /** After activating a table: its current QR opens with a notice so it can be printed right away. */
   protected readonly reprint = signal(false);
+
+  protected onScanPicked(table: DiningTable): void {
+    this.scanning.set(false);
+    this.pick(table);
+  }
 
   protected toggleIdentify(): void {
     this.identifyOpen.update((open) => !open);

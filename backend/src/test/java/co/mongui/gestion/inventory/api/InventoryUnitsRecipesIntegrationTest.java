@@ -110,6 +110,11 @@ class InventoryUnitsRecipesIntegrationTest extends RoleApiIntegrationTest {
                 itemId);
     }
 
+    private java.math.BigDecimal onHandExact(long itemId) {
+        return jdbcTemplate.queryForObject("SELECT quantity_on_hand FROM inventory_item WHERE id = ?",
+                java.math.BigDecimal.class, itemId);
+    }
+
     private long movementCount(long itemId) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM inventory_movement WHERE inventory_item_id = ?",
                 Long.class, itemId);
@@ -195,7 +200,27 @@ class InventoryUnitsRecipesIntegrationTest extends RoleApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("S4 unidad incompatible, fracción de la unidad base y decimal sin unidad se rechazan sin escribir")
+    @DisplayName("S6 6,85 g entran exactos, con la instantánea tecleada, y salen sin errores de redondeo")
+    void decimalQuantitiesAreStoredExactly() throws Exception {
+        long id = grams("Azafrán");
+        movement(id, entry(6.85, "G")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quantityChange").value(6.85)).andExpect(jsonPath("$.quantityAfter").value(6.85))
+                .andExpect(jsonPath("$.inputQuantity").value(6.85));
+        movement(id, entry(0.1, "G")).andExpect(status().isCreated());
+        movement(id, entry(0.2, null)).andExpect(status().isCreated());
+        assertThat(onHandExact(id)).isEqualByComparingTo("7.15");
+        Map<String, Object> exit = entry(1.85, "G");
+        exit.put("type", "EXIT");
+        exit.put("reasonCode", "OTHER");
+        movement(id, exit).andExpect(status().isCreated()).andExpect(jsonPath("$.quantityAfter").value(5.3));
+        assertThat(onHandExact(id)).isEqualByComparingTo("5.3");
+        // A physical count accepts decimals too.
+        movement(id, count(5.3, 4.25, "G")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.difference").value(-1.05)).andExpect(jsonPath("$.quantityAfter").value(4.25));
+    }
+
+    @Test
+    @DisplayName("S4 unidad incompatible, más de 3 decimales y fuera de rango se rechazan sin escribir")
     void conversionErrors() throws Exception {
         long grams = grams("Harina");
         long bottles = item("Gaseosa", "UNIT", "botella");
@@ -205,7 +230,8 @@ class InventoryUnitsRecipesIntegrationTest extends RoleApiIntegrationTest {
                 .andExpect(jsonPath("$.code").value("UNIT_INCOMPATIBLE"));
         movement(grams, entry(0.0005, "KG")).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("QUANTITY_NOT_EXACT"));
-        movement(grams, entry(1.5, null)).andExpect(status().isBadRequest());
+        movement(grams, entry(6.8512, "G")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("QUANTITY_NOT_EXACT"));
         movement(grams, entry(1_000_001, "G")).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("QUANTITY_OUT_OF_RANGE"));
         movement(grams, entry(99_999_999_999L, "KG")).andExpect(status().isUnprocessableContent())

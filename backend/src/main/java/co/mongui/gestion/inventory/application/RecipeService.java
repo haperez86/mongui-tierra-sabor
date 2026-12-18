@@ -134,7 +134,7 @@ public class RecipeService {
         int position = 0;
         for (LineInput line : input) {
             InventoryItem item = locked.get(line.inventoryItemId());
-            long base = conversion.toBase(item.getUnitType(), line.quantity(), line.unit(), MAX_LINE_QUANTITY, false);
+            BigDecimal base = conversion.toBase(item.getUnitType(), line.quantity(), line.unit(), MAX_LINE_QUANTITY, false);
             built.add(new RecipeLine(productId, item.getId(), base, position++));
         }
 

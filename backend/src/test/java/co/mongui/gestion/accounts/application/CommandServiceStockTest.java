@@ -46,6 +46,7 @@ class CommandServiceStockTest {
     private CommandItemRepository items;
     private ProductRepository products;
     private SaleStockService stock;
+    private co.mongui.gestion.options.application.OptionSelectionService options;
     private ApplicationEventPublisher events;
     private RealtimeEvents realtime;
     private Account account;
@@ -58,9 +59,11 @@ class CommandServiceStockTest {
         items = mock(CommandItemRepository.class);
         products = mock(ProductRepository.class);
         stock = mock(SaleStockService.class);
+        options = mock(co.mongui.gestion.options.application.OptionSelectionService.class);
+        when(options.resolve(any())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).stream().map(r -> List.of()).toList());
         events = mock(ApplicationEventPublisher.class);
         realtime = mock(RealtimeEvents.class);
-        service = new CommandService(accounts, commands, items, products, stock, events, realtime,
+        service = new CommandService(accounts, commands, items, products, stock, options, events, realtime,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         account = new Account(3L, 1L, WAITER, NOW);
         ReflectionTestUtils.setField(account, "id", 10L);
@@ -97,6 +100,45 @@ class CommandServiceStockTest {
         ArgumentCaptor<List<SaleStockService.Sale>> captor = ArgumentCaptor.forClass(List.class);
         verify(stock).deduct(captor.capture(), org.mockito.ArgumentMatchers.eq(WAITER), org.mockito.ArgumentMatchers.eq(NOW));
         assertThat(captor.getValue()).containsExactly(new SaleStockService.Sale(100, 5, 2), new SaleStockService.Sale(101, 5, 1));
+    }
+
+    @Test
+    void chosenOptionsRaiseTheFrozenPriceAndRouteTheDeductionToTheirItem() {
+        var apple = new co.mongui.gestion.options.application.OptionSelectionService.Chosen(9, 1, "Sabor", "Manzana",
+                500, 77L, new java.math.BigDecimal("1.000"));
+        var plain = new co.mongui.gestion.options.application.OptionSelectionService.Chosen(8, 1, "Sabor", "Coca-Cola",
+                0, null, java.math.BigDecimal.ONE);
+        org.mockito.Mockito.doReturn(List.of(List.of(apple), List.of(plain))).when(options).resolve(any());
+
+        service.send(10L, WAITER, "k", List.of(new CommandService.Line(5L, 1, null, List.of(9L)),
+                new CommandService.Line(5L, 2, null, List.of(8L))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<CommandItem>> saved = ArgumentCaptor.forClass(List.class);
+        verify(items).saveAllAndFlush(saved.capture());
+        assertThat(saved.getValue()).extracting(CommandItem::getUnitPrice).containsExactly(4500L, 4000L);
+        verify(options).record(100L, List.of(apple));
+        verify(options).record(101L, List.of(plain));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SaleStockService.Sale>> sales = ArgumentCaptor.forClass(List.class);
+        verify(stock).deduct(sales.capture(), anyLong(), any());
+        assertThat(sales.getValue().get(0).options()).extracting(SaleStockService.OptionStock::inventoryItemId)
+                .containsExactly(77L);
+        assertThat(sales.getValue().get(1).options()).isEmpty();
+    }
+
+    @Test
+    void invalidOptionsRejectTheWholeCommandBeforeAnythingIsSaved() {
+        doThrow(BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "OPTION_REQUIRED",
+                "Elige una opción de «Sabor».")).when(options).resolve(any());
+
+        assertThatThrownBy(() -> service.send(10L, WAITER, "k", List.of(new CommandService.Line(5L, 1, null))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getProperties()).containsEntry("code", "OPTION_REQUIRED"));
+
+        verify(items, never()).saveAllAndFlush(any());
+        verify(commands, never()).saveAndFlush(any());
+        verify(stock, never()).deduct(any(), anyLong(), any());
     }
 
     @Test

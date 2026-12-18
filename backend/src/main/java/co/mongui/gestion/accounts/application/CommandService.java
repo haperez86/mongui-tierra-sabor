@@ -23,6 +23,8 @@ import co.mongui.gestion.inventory.application.SaleStockService;
 import co.mongui.gestion.menu.domain.Product;
 import co.mongui.gestion.menu.domain.ProductKind;
 import co.mongui.gestion.menu.infrastructure.ProductRepository;
+import co.mongui.gestion.options.application.OptionSelectionService;
+import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 import co.mongui.gestion.shared.error.BusinessException;
 
 /**
@@ -42,8 +44,12 @@ public class CommandService {
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
     public static final String PRODUCT_NOT_AVAILABLE = "El producto ya no está en la carta.";
 
-    /** Plato pedido: producto, cantidad y observación opcional. */
-    public record Line(Long productId, int quantity, String note) {
+    /** Plato pedido: producto, cantidad, observación opcional y ids de las opciones elegidas (puede ser nulo). */
+    public record Line(Long productId, int quantity, String note, List<Long> optionIds) {
+
+        public Line(Long productId, int quantity, String note) {
+            this(productId, quantity, note, null);
+        }
     }
 
     /** Comanda creada: su número, la versión de la cuenta resultante y el estado inicial de cada plato (en orden). */
@@ -58,18 +64,20 @@ public class CommandService {
     private final CommandItemRepository items;
     private final ProductRepository products;
     private final SaleStockService stock;
+    private final OptionSelectionService options;
     private final ApplicationEventPublisher events;
     private final RealtimeEvents realtime;
     private final Clock clock;
 
     public CommandService(AccountRepository accounts, CommandRepository commands, CommandItemRepository items,
-            ProductRepository products, SaleStockService stock, ApplicationEventPublisher events,
-            RealtimeEvents realtime, Clock clock) {
+            ProductRepository products, SaleStockService stock, OptionSelectionService options,
+            ApplicationEventPublisher events, RealtimeEvents realtime, Clock clock) {
         this.accounts = accounts;
         this.commands = commands;
         this.items = items;
         this.products = products;
         this.stock = stock;
+        this.options = options;
         this.events = events;
         this.realtime = realtime;
         this.clock = clock;
@@ -97,6 +105,9 @@ public class CommandService {
             notes.add(normalizedNote(line.note()));
         }
         Map<Long, Product> byId = loadProducts(lines);
+        // Opciones: se validan todas antes de crear nada (todo o nada) y se congelan junto con el precio.
+        List<List<OptionSelectionService.Chosen>> chosen = options.resolve(lines.stream()
+                .map(l -> new OptionSelectionService.Request(l.productId(), l.optionIds())).toList());
 
         Instant now = clock.instant();
         Command command = commands.saveAndFlush(new Command(accountId, commands.maxSequence(accountId) + 1, now,
@@ -105,16 +116,30 @@ public class CommandService {
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
             Product product = byId.get(line.productId());
+            // El precio congelado incluye los recargos de las opciones (la historia no cambia si se edita el menú).
             created.add(new CommandItem(command.getId(), accountId, product.getId(), product.getName(),
-                    product.getPrice(), line.quantity(), notes.get(i), product.getKind() == ProductKind.DISH, now));
+                    product.getPrice() + OptionSelectionService.surcharge(chosen.get(i)), line.quantity(),
+                    notes.get(i), product.getKind() == ProductKind.DISH, now));
         }
         List<CommandItem> saved = items.saveAllAndFlush(created);
-        stock.deduct(saved.stream().map(i -> new SaleStockService.Sale(i.getId(), i.getProductId(), i.getQuantity())).toList(),
-                userId, now);
+        List<SaleStockService.Sale> sales = new ArrayList<>();
+        Map<Long, List<ItemOptionView>> shown = new HashMap<>();
+        for (int i = 0; i < saved.size(); i++) {
+            CommandItem item = saved.get(i);
+            List<OptionSelectionService.Chosen> mine = chosen.get(i);
+            options.record(item.getId(), mine);
+            shown.put(item.getId(), mine.stream()
+                    .map(c -> new ItemOptionView(c.groupName(), c.name(), c.extraPrice())).toList());
+            sales.add(new SaleStockService.Sale(item.getId(), item.getProductId(), item.getQuantity(), mine.stream()
+                    .filter(c -> c.inventoryItemId() != null)
+                    .map(c -> new SaleStockService.OptionStock(c.inventoryItemId(), c.unitsPerSale(), c.name())).toList()));
+        }
+        stock.deduct(sales, userId, now);
         account.registerCommand();
 
         events.publishEvent(new CommandSentEvent(command.getId(), accountId, saved.stream()
-                .map(i -> new CommandSentEvent.Item(i.getId(), i.getProductId(), i.getQuantity())).toList()));
+                .map(i -> new CommandSentEvent.Item(i.getId(), i.getProductId(), i.getQuantity(), shown.get(i.getId())))
+                .toList()));
         realtime.commandCreated(command.getId(), command.getSequence(), now, account.getTableId(),
                 saved.stream().filter(CommandItem::isRoutesToKitchen).toList());
         return new Sent(command.getId(), command.getSequence(), account.getVersion(), saved.stream()

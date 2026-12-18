@@ -26,6 +26,8 @@ import co.mongui.gestion.notifications.domain.NotificationStatus;
 import co.mongui.gestion.notifications.infrastructure.ItemAlertRow;
 import co.mongui.gestion.notifications.infrastructure.NotificationRepository;
 import co.mongui.gestion.notifications.infrastructure.ReadyItemRow;
+import co.mongui.gestion.options.application.ItemOptionReader;
+import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.tables.infrastructure.DiningTableRepository;
 import co.mongui.gestion.users.domain.AppUser;
@@ -45,12 +47,16 @@ public class NotificationService implements ItemAlerts {
 
     /** Copia de lo que mostraba la alerta; es el {@code payload} guardado. */
     record Snapshot(long itemId, int table, String product, int quantity, String note, long commandId, long accountId,
-            Instant readyAt) {
+            Instant readyAt, List<ItemOptionView> options) {
     }
 
     /** Datos del evento {@code item.ready}: la copia más el id de la notificación (docs/06 §7.1). */
     public record ItemReadyData(long notificationId, long itemId, int table, String product, int quantity,
-            String note, long commandId, long accountId, Instant readyAt) {
+            String note, long commandId, long accountId, Instant readyAt, List<ItemOptionView> options) {
+    }
+
+    /** Plato listo del mesero con las opciones elegidas (congeladas al enviar). */
+    public record ReadyItem(ReadyItemRow row, List<ItemOptionView> options) {
     }
 
     /** Copia de lo que mostraba el resumen de comanda; es el {@code payload} guardado. */
@@ -77,11 +83,13 @@ public class NotificationService implements ItemAlerts {
     private final AppUserRepository users;
     private final StreamHub hub;
     private final RealtimeEvents realtime;
+    private final ItemOptionReader itemOptions;
     private final ObjectMapper json;
     private final Clock clock;
 
     public NotificationService(NotificationRepository notifications, CommandRepository commands,
-            CommandItemRepository items, AccountRepository accounts, DiningTableRepository tables, AppUserRepository users, StreamHub hub, RealtimeEvents realtime, ObjectMapper json, Clock clock) {
+            CommandItemRepository items, AccountRepository accounts, DiningTableRepository tables, AppUserRepository users, StreamHub hub, RealtimeEvents realtime, ItemOptionReader itemOptions,
+            ObjectMapper json, Clock clock) {
         this.notifications = notifications;
         this.commands = commands;
         this.items = items;
@@ -90,6 +98,7 @@ public class NotificationService implements ItemAlerts {
         this.users = users;
         this.hub = hub;
         this.realtime = realtime;
+        this.itemOptions = itemOptions;
         this.json = json;
         this.clock = clock;
     }
@@ -101,7 +110,8 @@ public class NotificationService implements ItemAlerts {
         int table = tables.findById(account.getTableId()).orElseThrow().getNumber();
         AppUser waiter = users.findById(account.getWaiterId()).orElseThrow();
         Snapshot snapshot = new Snapshot(item.getId(), table, item.getProductName(), item.getQuantity(),
-                item.getNote(), item.getCommandId(), accountId, item.getReadyAt());
+                item.getNote(), item.getCommandId(), accountId, item.getReadyAt(),
+                itemOptions.byItems(List.of(item.getId())).getOrDefault(item.getId(), List.of()));
         Notification saved = notifications.saveAndFlush(Notification.itemReady(item.getId(), item.getCommandId(),
                 account.getWaiterId(), json.writeValueAsString(snapshot), clock.instant()));
         StreamHub.Event event = new StreamHub.Event(saved.getEventSeq(), ITEM_READY_EVENT, readyData(saved, snapshot));
@@ -198,8 +208,10 @@ public class NotificationService implements ItemAlerts {
 
     /** Platos {@code READY} sin entregar de las cuentas del mesero: se calcula del estado, funciona sin SSE (E6-4). */
     @Transactional(readOnly = true)
-    public List<ReadyItemRow> readyItems(long userId) {
-        return notifications.findReadyItems(userId);
+    public List<ReadyItem> readyItems(long userId) {
+        List<ReadyItemRow> rows = notifications.findReadyItems(userId);
+        Map<Long, List<ItemOptionView>> options = itemOptions.byItems(rows.stream().map(ReadyItemRow::itemId).toList());
+        return rows.stream().map(r -> new ReadyItem(r, options.getOrDefault(r.itemId(), List.of()))).toList();
     }
 
     /** Lo que el mesero no vio tras {@code Last-Event-ID}: solo notificaciones sin atender y de platos no cancelados. */
@@ -229,6 +241,6 @@ public class NotificationService implements ItemAlerts {
 
     private static ItemReadyData readyData(Notification n, Snapshot s) {
         return new ItemReadyData(n.getId(), s.itemId(), s.table(), s.product(), s.quantity(), s.note(),
-                s.commandId(), s.accountId(), s.readyAt());
+                s.commandId(), s.accountId(), s.readyAt(), s.options() == null ? List.of() : s.options());
     }
 }

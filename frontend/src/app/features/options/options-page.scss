@@ -1,0 +1,115 @@
+@use '../../../styles/breakpoints' as bp;
+
+.page-head .btn {
+  width: 100%;
+
+  @include bp.up(bp.$bp-tablet) {
+    width: auto;
+  }
+}
+
+.group-list {
+  display: grid;
+  gap: 16px;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+
+  &.inactive {
+    background: var(--surface-alt);
+  }
+}
+
+.group-head {
+  display: grid;
+  gap: 10px;
+
+  h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @include bp.up(bp.$bp-desktop) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.btn.icon {
+  padding: 0;
+  width: var(--tap-min);
+}
+
+.choice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.choice {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  padding: 10px 12px;
+  background: var(--white);
+  min-width: 0;
+
+  &.inactive {
+    opacity: 0.75;
+  }
+
+  @include bp.up(bp.$bp-desktop) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.choice-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// Dialog forms.
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap-min);
+  margin-bottom: 6px;
+  color: var(--ink);
+
+  input {
+    width: 24px;
+    height: 24px;
+    flex: none;
+  }
+}
+
+.pair {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

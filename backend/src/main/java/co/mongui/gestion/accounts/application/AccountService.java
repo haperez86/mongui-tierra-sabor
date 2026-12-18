@@ -21,6 +21,8 @@ import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandRepository;
+import co.mongui.gestion.options.application.ItemOptionReader;
+import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.tables.application.TableService;
 import co.mongui.gestion.tables.domain.DiningTable;
@@ -50,8 +52,12 @@ public class AccountService {
     public record View(Account account, int tableNumber, String waiterName, long total) {
     }
 
-    /** Detalle: la cuenta y sus comandas con sus platos. */
-    public record Detail(View view, List<CommandView> commands) {
+    /** Detalle: la cuenta y sus comandas con sus platos y, por plato, las opciones elegidas (congeladas). */
+    public record Detail(View view, List<CommandView> commands, Map<Long, List<ItemOptionView>> options) {
+
+        public Detail(View view, List<CommandView> commands) {
+            this(view, commands, Map.of());
+        }
     }
 
     public record CommandView(Command command, List<CommandItem> items) {
@@ -62,15 +68,17 @@ public class AccountService {
     private final CommandItemRepository items;
     private final DiningTableRepository tables;
     private final AppUserRepository users;
+    private final ItemOptionReader itemOptions;
     private final Clock clock;
 
     public AccountService(AccountRepository accounts, CommandRepository commands, CommandItemRepository items,
-            DiningTableRepository tables, AppUserRepository users, Clock clock) {
+            DiningTableRepository tables, AppUserRepository users, ItemOptionReader itemOptions, Clock clock) {
         this.accounts = accounts;
         this.commands = commands;
         this.items = items;
         this.tables = tables;
         this.users = users;
+        this.itemOptions = itemOptions;
         this.clock = clock;
     }
 
@@ -171,7 +179,8 @@ public class AccountService {
                 .map(c -> new CommandView(c, byCommand.getOrDefault(c.getId(), List.of()))).toList();
         DiningTable table = tables.findById(account.getTableId()).orElseThrow();
         long total = all.stream().mapToLong(CommandItem::subtotal).sum();
-        return new Detail(view(account, table, total), commandViews);
+        return new Detail(view(account, table, total), commandViews,
+                itemOptions.byItems(all.stream().map(CommandItem::getId).toList()));
     }
 
     private View view(Account account, DiningTable table, long total) {

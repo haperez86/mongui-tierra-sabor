@@ -31,6 +31,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/menu/menu-page').then((m) => m.MenuPage),
       },
       {
+        path: 'opciones',
+        title: 'Opciones · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/options/options-page').then((m) => m.OptionsPage),
+      },
+      {
         path: 'mesas',
         title: 'Mesas · Monguí',
         data: { roles: ['ADMIN', 'WAITER', 'CASHIER'] },

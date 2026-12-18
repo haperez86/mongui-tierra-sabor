@@ -1,5 +1,6 @@
 import { Service, Signal, WritableSignal, computed, signal } from '@angular/core';
 import { Product, ProductKind } from '../menu/menu.model';
+import { ChosenOption, unitPriceWith } from '../../shared/options/option-sheet/option-selection';
 import { CommandLine, MAX_NOTE_LENGTH } from './accounts.model';
 
 export interface CartLine {
@@ -7,7 +8,12 @@ export interface CartLine {
   readonly lid: number;
   readonly productId: number;
   readonly name: string;
+  /** Price of one portion including the surcharge of the chosen options. */
   readonly unitPrice: number;
+  /** Price without options (absent in carts stored before options existed: then it is derived from unitPrice). */
+  readonly basePrice?: number;
+  /** Chosen options (absent in carts stored before options existed). */
+  readonly options?: readonly ChosenOption[];
   readonly kind: ProductKind;
   readonly quantity: number;
   readonly note: string;
@@ -19,6 +25,24 @@ interface StoredCart {
 }
 
 const STORAGE_PREFIX = 'mongui.cart.';
+
+/** What the waiter picked in the options sheet. */
+export interface LineChoice {
+  readonly options?: readonly ChosenOption[];
+  readonly quantity?: number;
+  readonly note?: string;
+}
+
+/** Sorted option ids of a line. */
+export function optionIdsOf(line: { readonly options?: readonly { readonly id: number }[] }): number[] {
+  return (line.options ?? []).map((o) => o.id).sort((a, b) => a - b);
+}
+
+/** Same product, same chosen options and same note: those lines merge their quantities. */
+function sameLine(line: CartLine, productId: number, optionIds: readonly number[], note: string): boolean {
+  const ids = optionIdsOf(line);
+  return line.productId === productId && line.note === note && ids.length === optionIds.length && ids.every((id, i) => id === optionIds[i]);
+}
 
 /** A new `Idempotency-Key`. `crypto.randomUUID` only exists in secure contexts; the fallback keeps the same shape. */
 export function newIdempotencyKey(): string {
@@ -51,7 +75,13 @@ export class Cart {
   readonly body = computed<CommandLine[]>(() =>
     this.#lines().map((l) => {
       const note = l.note.trim();
-      return note ? { productId: l.productId, quantity: l.quantity, note } : { productId: l.productId, quantity: l.quantity };
+      const optionIds = optionIdsOf(l);
+      return {
+        productId: l.productId,
+        quantity: l.quantity,
+        ...(note ? { note } : {}),
+        ...(optionIds.length > 0 ? { optionIds } : {}),
+      };
     }),
   );
   readonly hasInvalidNote = computed(() => this.#lines().some((l) => l.note.trim().length > MAX_NOTE_LENGTH));
@@ -65,17 +95,60 @@ export class Cart {
     this.key = this.#key.asReadonly();
   }
 
-  /** Adds one portion; a product already in the cart without a note just gets one more. */
-  add(product: Pick<Product, 'id' | 'name' | 'kind'> & { price?: number }): void {
+  /**
+   * Adds portions of a product. A line with the same product, options and note just gets more portions; the same
+   * product with other options is a separate line.
+   */
+  add(product: Pick<Product, 'id' | 'name' | 'kind'> & { price?: number }, choice: LineChoice = {}): void {
+    const options = choice.options ?? [];
+    const quantity = Math.max(1, Math.floor(choice.quantity ?? 1));
+    const note = choice.note ?? '';
+    const optionIds = optionIdsOf({ options });
+    const base = product.price ?? 0;
     this.#change((lines) => {
-      const same = lines.find((l) => l.productId === product.id && l.note === '');
+      const same = lines.find((l) => sameLine(l, product.id, optionIds, note));
       if (same) {
-        return lines.map((l) => (l === same ? { ...l, quantity: l.quantity + 1 } : l));
+        return lines.map((l) => (l === same ? { ...l, quantity: l.quantity + quantity } : l));
       }
       return [
         ...lines,
-        { lid: this.#nextLid++, productId: product.id, name: product.name, unitPrice: product.price ?? 0, kind: product.kind, quantity: 1, note: '' },
+        {
+          lid: this.#nextLid++,
+          productId: product.id,
+          name: product.name,
+          unitPrice: unitPriceWith(base, options),
+          basePrice: base,
+          options,
+          kind: product.kind,
+          quantity,
+          note,
+        },
       ];
+    });
+  }
+
+  /** Changes the options (and optionally quantity and note) of a line; it merges into an identical line if there is one. */
+  edit(lid: number, choice: LineChoice): void {
+    this.#change((lines) => {
+      const line = lines.find((l) => l.lid === lid);
+      if (!line) {
+        return lines;
+      }
+      const options = choice.options ?? line.options ?? [];
+      const base = line.basePrice ?? line.unitPrice - (line.options ?? []).reduce((sum, o) => sum + o.extraPrice, 0);
+      const updated: CartLine = {
+        ...line,
+        options,
+        basePrice: base,
+        unitPrice: unitPriceWith(base, options),
+        quantity: Math.max(1, Math.floor(choice.quantity ?? line.quantity)),
+        note: choice.note ?? line.note,
+      };
+      const twin = lines.find((l) => l.lid !== lid && sameLine(l, updated.productId, optionIdsOf(updated), updated.note));
+      if (twin) {
+        return lines.filter((l) => l.lid !== lid).map((l) => (l === twin ? { ...l, quantity: l.quantity + updated.quantity } : l));
+      }
+      return lines.map((l) => (l.lid === lid ? updated : l));
     });
   }
 
@@ -131,7 +204,8 @@ function readStored(accountId: number): StoredCart | null {
       return null;
     }
     const valid = parsed.lines.every(
-      (l) => typeof l?.lid === 'number' && typeof l.productId === 'number' && typeof l.quantity === 'number' && l.quantity >= 1 && typeof l.note === 'string',
+      (l) => typeof l?.lid === 'number' && typeof l.productId === 'number' && typeof l.quantity === 'number' && l.quantity >= 1 && typeof l.note === 'string' &&
+        (l.options === undefined || Array.isArray(l.options)),
     );
     return valid && parsed.lines.length > 0 ? { lines: parsed.lines, key: parsed.key } : null;
   } catch {

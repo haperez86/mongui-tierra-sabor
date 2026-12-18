@@ -1,0 +1,46 @@
+<app-dialog [title]="choice() ? 'Editar opción' : 'Nueva opción'" [busy]="submitting()" (closed)="onClose()">
+  <form id="choice-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="cf-name">Nombre * <span class="muted">(ej. Coca-Cola, Águila, Ranchera)</span></label>
+      <input id="cf-name" autocomplete="off" data-testid="choice-name" [formField]="choiceForm.name" [attr.aria-invalid]="!!errorOf(choiceForm.name)" />
+      @if (errorOf(choiceForm.name); as error) {
+        <p class="field-error" data-testid="error-choice-name">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field short">
+      <label for="cf-price">Precio adicional (COP)</label>
+      <input id="cf-price" type="text" inputmode="numeric" autocomplete="off" data-testid="choice-price" [formField]="choiceForm.extraPrice" [attr.aria-invalid]="!!errorOf(choiceForm.extraPrice)" />
+      @if (errorOf(choiceForm.extraPrice); as error) {
+        <p class="field-error" data-testid="error-choice-price">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="cf-article">Artículo de inventario (opcional)</label>
+      <select id="cf-article" data-testid="choice-article" [formField]="choiceForm.inventoryItemId">
+        <option value="">Sin inventario propio (descuenta el producto base)</option>
+        @for (a of articleOptions(); track a.id) {
+          <option [value]="a.id">{{ a.name }}{{ a.active ? '' : ' (inactivo)' }}</option>
+        }
+      </select>
+    </div>
+
+    @if (linked()) {
+      <div class="field short">
+        <label for="cf-units">Unidades por venta ({{ unit() }})</label>
+        <input id="cf-units" type="text" inputmode="decimal" autocomplete="off" data-testid="choice-units" [formField]="choiceForm.unitsPerSale" [attr.aria-invalid]="!!errorOf(choiceForm.unitsPerSale)" />
+        @if (errorOf(choiceForm.unitsPerSale); as error) {
+          <p class="field-error" data-testid="error-choice-units">{{ error }}</p>
+        }
+      </div>
+    }
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="choice-form" class="btn primary" data-testid="save-choice" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : choice() ? 'Guardar cambios' : 'Crear opción' }}
+    </button>
+  </div>
+</app-dialog>

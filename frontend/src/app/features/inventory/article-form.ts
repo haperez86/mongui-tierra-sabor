@@ -27,7 +27,7 @@ import { InventoryService } from './inventory.service';
 
 export const ARTICLE_NAME_REQUIRED = 'El nombre del artículo es obligatorio.';
 export const MIN_STOCK_INVALID = 'El mínimo debe ser un número igual o mayor que 0, con hasta 3 decimales.';
-export const MIN_STOCK_NOT_EXACT = 'El mínimo no equivale a un número entero de unidades base. No se redondea: usa una unidad menor.';
+export const MIN_STOCK_NOT_EXACT = 'Este artículo se cuenta en unidades enteras: el mínimo no admite fracciones.';
 export const UNIT_REQUIRED = 'La unidad es obligatoria (por ejemplo: botella, bolsa, porción).';
 
 const DEFAULT_UNIT = 'unidad';
@@ -117,7 +117,7 @@ export class ArticleForm implements OnInit {
 
   #minBase(typed: number): number | null {
     const factor = this.catalog().find((u) => u.unit === this.minUnit())?.factor ?? 1;
-    return toBase(typed, factor);
+    return toBase(typed, factor, this.model().unitType !== 'UNIT');
   }
 
   ngOnInit(): void {

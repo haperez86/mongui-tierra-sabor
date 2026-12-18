@@ -42,6 +42,25 @@ describe('PaymentReceiptTicket', () => {
     expect(root.querySelector('[data-testid="receipt-change"]')).toBeNull();
   });
 
+  it('prints each product line with its options and the surcharge only when above 0', () => {
+    const root = render({
+      ...BASE,
+      items: [{
+        product: 'Cerveza', quantity: 2, unitPrice: 4500, subtotal: 9000,
+        options: [{ groupName: 'Marca', name: 'Club Colombia', extraPrice: 500 }, { groupName: 'Vaso', name: 'Frío', extraPrice: 0 }],
+      }],
+    });
+    expect(root.querySelectorAll('[data-testid="receipt-item"]')).toHaveLength(1);
+    const options = Array.from(root.querySelectorAll('[data-testid="receipt-option"]')).map((o) => o.textContent?.replace(/\s+/g, ' ').trim());
+    expect(options[0]).toContain('Club Colombia');
+    expect(options[0]).toContain('+');
+    expect(options[1]).toBe('· Frío');
+  });
+
+  it('prints no items block when the server sends none', () => {
+    expect(render(BASE).querySelector('[data-testid="receipt-items"]')).toBeNull();
+  });
+
   describe('establishment identity', () => {
     function renderWith(identity: ReceiptIdentity | null, preview = false): HTMLElement {
       const fixture = TestBed.createComponent(PaymentReceiptTicket);

@@ -377,7 +377,8 @@ class InventoryIntegrationTest extends RoleApiIntegrationTest {
             move(id, type, -3, null).andExpect(status().isUnprocessableContent());
             move(id, type, 1_000_001, null).andExpect(status().isUnprocessableContent());
             move(id, type, null, null).andExpect(status().isBadRequest());
-            move(id, type, 2.5, null).andExpect(status().isBadRequest());
+            // A fraction on a unit-counted item ("litro" label, no fractions) is a business rule, not a malformed body.
+            move(id, type, 2.5, null).andExpect(status().isUnprocessableContent());
             move(id, type, "mucho", null).andExpect(status().isBadRequest());
         }
         move(id, "ADJUSTMENT", -1, "Mal conteo").andExpect(status().isUnprocessableContent());

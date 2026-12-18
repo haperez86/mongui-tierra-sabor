@@ -1,6 +1,7 @@
 package co.mongui.gestion.menu.api;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import co.mongui.gestion.menu.application.ProductService;
 import co.mongui.gestion.menu.domain.Product;
+import co.mongui.gestion.options.application.OptionCatalog;
+import co.mongui.gestion.options.application.OptionViews.GroupView;
 import co.mongui.gestion.shared.security.CurrentUser;
 import jakarta.validation.Valid;
 
@@ -29,9 +32,11 @@ import jakarta.validation.Valid;
 class ProductController {
 
     private final ProductService products;
+    private final OptionCatalog options;
 
-    ProductController(ProductService products) {
+    ProductController(ProductService products, OptionCatalog options) {
         this.products = products;
+        this.options = options;
     }
 
     /** {@code active} solo lo respeta el administrador; el resto recibe siempre lo visible de la carta. */
@@ -41,34 +46,37 @@ class ProductController {
             @RequestParam(required = false) Long categoryId, Authentication authentication) {
         boolean admin = CurrentUser.hasRole(authentication, "ADMIN");
         List<Product> found = products.list(admin ? active : null, categoryId, !admin);
-        return found.stream().map(p -> view(p, authentication)).toList();
+        boolean kitchen = CurrentUser.hasRole(authentication, "KITCHEN");
+        // La cocina no ve precios (CA-15): sus productos no llevan opciones (que sí traen recargos).
+        Map<Long, List<GroupView>> groups = kitchen ? Map.of()
+                : options.groupsByProduct(found.stream().map(Product::getId).toList());
+        return found.stream().map(p -> kitchen ? (ProductView) KitchenProductResponse.from(p)
+                : ProductResponse.from(p, groups.get(p.getId()))).toList();
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     ProductResponse create(@Valid @RequestBody ProductRequests.Save body) {
-        return ProductResponse.from(products.create(body.name(), body.description(), body.categoryId(),
-                body.price(), body.kind()));
+        return withOptions(products.create(body.name(), body.description(), body.categoryId(), body.price(),
+                body.kind(), body.optionGroupIds()));
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductRequests.Save body) {
-        return ProductResponse.from(products.update(id, body.name(), body.description(), body.categoryId(),
-                body.price(), body.kind()));
+        return withOptions(products.update(id, body.name(), body.description(), body.categoryId(), body.price(),
+                body.kind(), body.optionGroupIds()));
     }
 
     /** Retira de la carta ({@code false}) o la vuelve a poner ({@code true}). */
     @PatchMapping("/{id}/active")
     @PreAuthorize("hasRole('ADMIN')")
     ProductResponse setActive(@PathVariable long id, @Valid @RequestBody ProductRequests.Active body) {
-        return ProductResponse.from(products.setActive(id, body.active()));
+        return withOptions(products.setActive(id, body.active()));
     }
 
-    private static ProductView view(Product product, Authentication authentication) {
-        return CurrentUser.hasRole(authentication, "KITCHEN")
-                ? KitchenProductResponse.from(product)
-                : ProductResponse.from(product);
+    private ProductResponse withOptions(Product product) {
+        return ProductResponse.from(product, options.groupsByProduct(List.of(product.getId())).get(product.getId()));
     }
 }

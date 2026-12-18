@@ -1,0 +1,80 @@
+<article class="ticket" [class]="'ticket age-' + severity()" data-testid="ticket" [attr.data-age]="severity()">
+  <header class="ticket-head">
+    <div class="table" aria-label="Mesa {{ ticket().table }}">
+      <span class="table-label">MESA</span>
+      <b class="table-num">{{ ticket().table }}</b>
+    </div>
+    <div class="meta">
+      <span class="cmd">Comanda {{ ticket().sequence }}</span>
+      @if (timer(); as t) {
+        <span class="timer" data-testid="ticket-timer" [class.frozen]="finished()">
+          <app-icon [name]="finished() ? 'check' : severityMeta()!.icon" [size]="16" />{{ t }}
+        </span>
+      }
+      @if (severityMeta(); as sev) {
+        @if (sev.text) {
+          <span class="late" data-testid="ticket-late">{{ sev.text }}</span>
+        }
+      }
+    </div>
+  </header>
+  @if (ticket().details?.length) {
+    <p class="details muted">
+      @for (d of ticket().details; track $index) {
+        <span>{{ d }}</span>
+      }
+    </p>
+  }
+  <ul class="lines">
+    @for (i of items(); track i.id) {
+      <li class="line" data-testid="ticket-item" [attr.data-status]="i.status">
+        <div class="line-main">
+          <span class="dish">{{ i.quantity }}× {{ i.product }}</span>
+          <app-status-chip [status]="i.status" data-testid="item-status" />
+        </div>
+        @if (i.options?.length) {
+          <ul class="options" data-testid="ticket-options" aria-label="Opciones elegidas">
+            @for (o of i.options; track $index) {
+              <li class="option" data-testid="ticket-option"><b>{{ o.name }}</b>@if (i.priceText && o.extraPrice > 0) { <span class="extra" data-testid="ticket-option-extra">+ {{ money(o.extraPrice) }}</span> }</li>
+            }
+          </ul>
+        }
+        @if (i.priceText) {
+          <span class="price" data-testid="item-price">{{ i.priceText }}</span>
+        }
+        @if (showItemTimer(i)) {
+          <span class="item-timer" data-testid="item-timer" [class.frozen]="i.status === 'READY'">
+            <app-icon name="clock" [size]="14" />{{ itemTimer(i) }}{{ i.status === 'READY' ? ' · listo' : '' }}
+          </span>
+        }
+        @if (i.note) {
+          <p class="note" data-testid="ticket-note"><app-icon name="alert" [size]="18" />OBS: {{ i.note }}</p>
+        }
+        @if (i.alertText) {
+          <p class="alert-state" [class.received]="i.alertReceived" data-testid="item-alert">{{ i.alertText }}</p>
+        }
+        @if (next(i); as action) {
+          <button type="button" class="btn primary action" data-testid="advance" [disabled]="isBusy(i)"
+            [attr.aria-label]="action.label + ': ' + i.product" (click)="advance.emit(i)">
+            {{ isBusy(i) ? 'Enviando…' : action.label }}
+          </button>
+        }
+        @if (canRevert(i)) {
+          <button type="button" class="revert" data-testid="revert" [disabled]="isBusy(i)"
+            [attr.aria-label]="'Devolver al estado anterior: ' + i.product" (click)="revert.emit(i)">
+            <app-icon name="undo" [size]="16" />Devolver al estado anterior
+          </button>
+        }
+        @if (canCancel()(i, ticket())) {
+          <button type="button" class="btn small" data-testid="cancel-item" (click)="cancelItem.emit({ ticket: ticket(), item: i })">Cancelar plato</button>
+        }
+      </li>
+    }
+  </ul>
+  @if (ticket().total) {
+    <p class="total">Total de la comanda <b data-testid="order-total">{{ ticket().total }}</b></p>
+  }
+  @if (ticket().accountLink) {
+    <a class="btn small account-link" data-testid="order-account" [routerLink]="ticket().accountLink">Ver cuenta</a>
+  }
+</article>

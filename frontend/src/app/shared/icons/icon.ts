@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 export type IconName =
   | 'home' | 'users' | 'menu' | 'close' | 'logout' | 'carta' | 'mesa' | 'qr' | 'inventario' | 'bell' | 'cuenta'
-  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings' | 'cart' | 'truck' | 'costos';
+  | 'dashboard' | 'pedidos' | 'caja' | 'arqueo' | 'historial' | 'cocina' | 'informes' | 'cobros' | 'more' | 'settings' | 'cart' | 'truck' | 'costos'
+  | 'clock' | 'flame' | 'check' | 'check-all' | 'ban' | 'undo' | 'alert' | 'opciones' | 'arrow-up' | 'arrow-down' | 'pencil';
 
 /** Strokes (viewBox 24x24) of each icon; inline SVG so there are no glyph or library dependencies. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -46,6 +47,20 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   truck: ['M3 6h11v10H3z', 'M14 9h4l3 3v4h-7', 'M8.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z', 'M18.5 18.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z'],
   // Price tag with a coin mark (costos y rentabilidad).
   costos: ['M4 12V5h7l9 9-7 7-9-9z', 'M8 8.5h.01', 'M13 12.5l3 3'],
+  // Clock: pending dishes and elapsed time.
+  clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'],
+  // Flame: in preparation.
+  flame: ['M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2.5-4.5C9.5 10.5 10.5 11 11 12c1-3 1-6 1-9z'],
+  check: ['M5 12.5l4.5 4.5L19 7.5'],
+  'check-all': ['M2.5 12.5L7 17l8-9.5', 'M12 15.5l1.5 1.5L21.5 7.5'],
+  ban: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M5.6 5.6l12.8 12.8'],
+  undo: ['M9 7L4 12l5 5', 'M4 12h9a5 5 0 0 1 0 10h-4'],
+  alert: ['M12 3l10 18H2L12 3z', 'M12 10v5', 'M12 18h.01'],
+  // Sliders: option groups (sabor, marca, tipo).
+  opciones: ['M4 7h10', 'M18 7h2', 'M16 5v4', 'M4 17h2', 'M10 17h10', 'M8 15v4'],
+  'arrow-up': ['M12 19V5', 'M6 11l6-6 6 6'],
+  'arrow-down': ['M12 5v14', 'M6 13l6 6 6-6'],
+  pencil: ['M4 20l1-4L16 5l3 3L8 19l-4 1z', 'M14 7l3 3'],
   qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M18 14h2v6h-4', 'M14 18h2v2h-2z'],
 };
 

@@ -1,0 +1,58 @@
+<app-qr-scanner [paused]="paused()" (scanned)="onScanned($event)" (closed)="closed.emit()" (unavailable)="onCameraProblem($event)">
+  @if (cameraProblem()) {
+    <ng-container [ngTemplateOutlet]="list" />
+  }
+</app-qr-scanner>
+
+<ng-template #list>
+    <section class="manual" aria-labelledby="manual-title">
+      <h3 id="manual-title">Elige la mesa</h3>
+      @if (activeTables().length === 0) {
+        <p data-testid="manual-empty">No hay mesas activas para elegir.</p>
+      } @else {
+        <ul class="manual-list" data-testid="manual-list">
+          @for (t of activeTables(); track t.id) {
+            <li>
+              <button type="button" class="btn manual-btn" data-testid="manual-table" (click)="pick(t)">
+                Mesa {{ t.number }}
+                <small>{{ t.status === 'OCCUPIED' ? '● Ocupada' : '○ Libre' }}</small>
+              </button>
+            </li>
+          }
+        </ul>
+        <p class="manual-note">Después te pediremos el PIN de la mesa.</p>
+      }
+    </section>
+</ng-template>
+
+@if (choosing() && !cameraProblem()) {
+  <div class="picker">
+    <div class="picker-body">
+      <button type="button" class="btn" data-testid="picker-back" (click)="choosing.set(false)">← Volver al escáner</button>
+      <ng-container [ngTemplateOutlet]="list" />
+    </div>
+  </div>
+}
+
+@if (!cameraProblem() && !choosing() && phase() !== 'scanning') {
+  <div class="result" [class.ok]="phase() !== 'error'" role="status" aria-live="assertive" data-testid="scan-result">
+    @switch (phase()) {
+      @case ('resolving') {
+        <p class="big">Buscando la mesa…</p>
+      }
+      @case ('success') {
+        <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M14 27l8 8 16-17" /></svg>
+        <p class="big" data-testid="scan-table-number">Mesa {{ tableNumber() }}</p>
+        <p>Abriendo el pedido…</p>
+      }
+      @case ('error') {
+        <p class="icon" aria-hidden="true">⚠</p>
+        <p class="big" data-testid="scan-error">{{ error() }}</p>
+        <div class="row">
+          <button type="button" class="btn primary" data-testid="scan-retry" (click)="retry()">Escanear de nuevo</button>
+          <button type="button" class="btn" data-testid="scan-manual" (click)="choosing.set(true)">Elegir de la lista</button>
+        </div>
+      }
+    }
+  </div>
+}

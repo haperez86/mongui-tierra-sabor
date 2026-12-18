@@ -14,6 +14,19 @@
   <p class="meta" data-testid="receipt-table">Mesa {{ receipt().tableNumber }}</p>
   <p class="meta" data-testid="receipt-when">{{ when(receipt().paidAt) }}</p>
   <hr />
+  @if (receipt().items?.length) {
+    <ul class="items" data-testid="receipt-items">
+      @for (i of receipt().items; track $index) {
+        <li data-testid="receipt-item">
+          <span class="row">{{ i.quantity }} x {{ i.product }}<span class="amount">{{ money(i.subtotal) }}</span></span>
+          @for (o of i.options ?? []; track $index) {
+            <span class="row opt" data-testid="receipt-option">· {{ o.name }}@if (o.extraPrice > 0) { (+ {{ money(o.extraPrice) }}) }</span>
+          }
+        </li>
+      }
+    </ul>
+    <hr />
+  }
   <ul>
     @for (l of receipt().lines; track l.method) {
       <li data-testid="receipt-line">

@@ -99,6 +99,10 @@ class InventoryRolesSliceTest {
 
     // El slice carga todos los controladores: sus dependencias se simulan (no se prueban aquí).
     @MockitoBean
+    private co.mongui.gestion.options.application.OptionCatalog optionCatalog;
+    @MockitoBean
+    private co.mongui.gestion.options.application.OptionGroupService optionGroupService;
+    @MockitoBean
     private UserService userService;
     @MockitoBean
     private AuthService authService;

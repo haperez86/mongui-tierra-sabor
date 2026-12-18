@@ -37,7 +37,7 @@ class MenuServiceRulesTest {
     @BeforeEach
     void setUp() {
         categoryService = new CategoryService(categories, clock);
-        productService = new ProductService(products, categories, clock);
+        productService = new ProductService(products, categories, mock(co.mongui.gestion.options.application.ProductOptionService.class), clock);
         when(categories.saveAndFlush(any(Category.class))).thenAnswer(i -> i.getArgument(0));
         when(products.saveAndFlush(any(Product.class))).thenAnswer(i -> i.getArgument(0));
         when(categories.maxPosition()).thenReturn(-1);

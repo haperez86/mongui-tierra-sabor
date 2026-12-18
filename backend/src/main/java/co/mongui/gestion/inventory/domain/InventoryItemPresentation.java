@@ -1,5 +1,7 @@
 package co.mongui.gestion.inventory.domain;
 
+import java.math.BigDecimal;
+
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -30,8 +32,8 @@ public class InventoryItemPresentation {
     @Column(nullable = false, length = 40)
     private String name;
 
-    @Column(name = "base_quantity", nullable = false)
-    private long baseQuantity;
+    @Column(name = "base_quantity", nullable = false, precision = 14, scale = 3)
+    private BigDecimal baseQuantity;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -42,7 +44,7 @@ public class InventoryItemPresentation {
     protected InventoryItemPresentation() {
     }
 
-    public InventoryItemPresentation(Long itemId, String name, long baseQuantity, Instant createdAt) {
+    public InventoryItemPresentation(Long itemId, String name, BigDecimal baseQuantity, Instant createdAt) {
         this.itemId = itemId;
         this.name = name;
         this.baseQuantity = baseQuantity;
@@ -61,7 +63,7 @@ public class InventoryItemPresentation {
         return name;
     }
 
-    public long getBaseQuantity() {
+    public BigDecimal getBaseQuantity() {
         return baseQuantity;
     }
 
@@ -69,7 +71,7 @@ public class InventoryItemPresentation {
         return active;
     }
 
-    public void edit(String name, long baseQuantity) {
+    public void edit(String name, BigDecimal baseQuantity) {
         this.name = name;
         this.baseQuantity = baseQuantity;
     }

@@ -1,4 +1,5 @@
 import { InputUnit } from '../inventory/inventory.model';
+import { normalizeDecimalText } from '../../shared/numbers/decimal';
 
 export type PurchaseStatus = 'DRAFT' | 'RECEIVED' | 'CANCELLED';
 
@@ -75,14 +76,10 @@ export const MAX_UNIT_COST = 100_000_000;
 export const DOCUMENT_MAX = 40;
 export const NOTES_MAX = 300;
 
-const QUANTITY = /^\d{1,11}([.,]\d{1,3})?$/;
-
 /** Parses a typed quantity (comma or point, up to 3 decimals) as its exact decimal text; `null` if it is not valid or is 0. */
 export function parseQuantity(text: string): string | null {
-  const clean = text.trim();
-  if (!QUANTITY.test(clean)) return null;
-  const normalized = clean.replace(',', '.');
-  return Number(normalized) > 0 ? normalized : null;
+  const normalized = normalizeDecimalText(text);
+  return normalized !== null && Number(normalized) > 0 ? normalized : null;
 }
 
 /** Integer pesos typed as digits only; `null` when empty, not an integer or outside 1..MAX_UNIT_COST. */

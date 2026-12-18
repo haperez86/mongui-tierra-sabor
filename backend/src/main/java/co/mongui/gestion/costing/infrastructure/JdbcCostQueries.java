@@ -30,7 +30,7 @@ class JdbcCostQueries implements CostQueries {
                 order by pl.inventory_item_id, p.received_at desc, p.id desc
                 """, rs -> {
             PurchaseCost cost = new PurchaseCost(rs.getLong(1), rs.getLong(2), rs.getTimestamp(3).toInstant(),
-                    rs.getLong(4), rs.getBigDecimal(5), rs.getLong(6));
+                    rs.getLong(4), rs.getBigDecimal(5), rs.getBigDecimal(6));
             costs.put(cost.itemId(), cost);
         });
         return costs;

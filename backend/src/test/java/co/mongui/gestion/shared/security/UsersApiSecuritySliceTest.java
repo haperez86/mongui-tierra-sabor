@@ -95,6 +95,10 @@ class UsersApiSecuritySliceTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private co.mongui.gestion.options.application.OptionCatalog optionCatalog;
+    @MockitoBean
+    private co.mongui.gestion.options.application.OptionGroupService optionGroupService;
+    @MockitoBean
     private UserService userService;
 
     @MockitoBean
@@ -1239,6 +1243,87 @@ class UsersApiSecuritySliceTest {
                 org.springframework.http.HttpStatus.CONFLICT, "ALREADY_RECEIVED", "La compra ya fue recibida: no se registró ningún movimiento nuevo."));
         call(post(PURCHASES + "/9/receive"), as("ADMIN"), null).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ALREADY_RECEIVED"));
+    }
+
+    private static final String OPTION_GROUPS = "/api/v1/option-groups";
+
+    @Test
+    @DisplayName("Opciones: sin sesión 401 y cajero, mesero y cocina 403 en todos los endpoints; el servicio no se invoca")
+    void optionEndpointsAreAdminOnly() throws Exception {
+        List<MockHttpServletRequestBuilder> requests = List.of(get(OPTION_GROUPS), post(OPTION_GROUPS),
+                put(OPTION_GROUPS + "/3"), patch(OPTION_GROUPS + "/3/active"), put(OPTION_GROUPS + "/order"),
+                post(OPTION_GROUPS + "/3/choices"), put(OPTION_GROUPS + "/3/choices/order"),
+                put("/api/v1/option-choices/9"), patch("/api/v1/option-choices/9/available"),
+                patch("/api/v1/option-choices/9/active"));
+        String body = "{\"name\":\"Sabor\",\"required\":true,\"multiple\":false,\"active\":true,\"available\":false,"
+                + "\"ids\":[1],\"extraPrice\":0}";
+        for (MockHttpServletRequestBuilder request : requests) {
+            assertDenied(call(request, null, body), true);
+        }
+        for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
+            for (MockHttpServletRequestBuilder request : requests) {
+                assertDenied(call(request, as(role), body), false);
+            }
+        }
+        verifyNoInteractions(optionGroupService);
+        verifyNoInteractions(optionCatalog);
+    }
+
+    @Test
+    @DisplayName("Opciones: el ADMIN lista, crea y marca una opción como agotada con un toque")
+    void adminManagesOptions() throws Exception {
+        var choice = new co.mongui.gestion.options.application.OptionViews.ChoiceView(9L, "Manzana", 0, 0, false, true,
+                null, new java.math.BigDecimal("1.000"), true);
+        var group = new co.mongui.gestion.options.application.OptionViews.GroupView(3L, "Sabor", true, false, 1, 1, 0,
+                true, 2L, List.of(choice));
+        when(optionCatalog.adminList(false)).thenReturn(List.of(group));
+        when(optionCatalog.adminGroup(3L)).thenReturn(group);
+        when(optionGroupService.create(any())).thenReturn(3L);
+        when(optionGroupService.setChoiceAvailable(9L, false)).thenReturn(3L);
+
+        call(get(OPTION_GROUPS), as("ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Sabor"))
+                .andExpect(jsonPath("$[0].productCount").value(2))
+                .andExpect(jsonPath("$[0].choices[0].soldOut").value(true))
+                .andExpect(jsonPath("$[0].choices[0].extraPrice").value(0));
+        call(post(OPTION_GROUPS), as("ADMIN"), "{\"name\":\"Sabor\",\"required\":true,\"multiple\":false}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(3));
+        call(post(OPTION_GROUPS), as("ADMIN"), "{\"name\":\" \",\"required\":true,\"multiple\":false}")
+                .andExpect(status().isBadRequest());
+        call(patch("/api/v1/option-choices/9/available"), as("ADMIN"), "{\"available\":false}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.choices[0].available").value(false));
+        call(put(OPTION_GROUPS + "/order"), as("ADMIN"), "{\"ids\":[3,4]}").andExpect(status().isNoContent());
+        org.mockito.Mockito.verify(optionGroupService).reorder(List.of(3L, 4L));
+    }
+
+    @Test
+    @DisplayName("Opciones: el mesero lee las opciones dentro del menú (productos), no en /option-groups")
+    void waiterReadsOptionsThroughTheMenu() throws Exception {
+        co.mongui.gestion.menu.domain.Product product = org.mockito.Mockito.mock(co.mongui.gestion.menu.domain.Product.class);
+        co.mongui.gestion.menu.domain.Category category = org.mockito.Mockito.mock(co.mongui.gestion.menu.domain.Category.class);
+        when(product.getId()).thenReturn(7L);
+        when(product.getName()).thenReturn("Gaseosa personal 350ml");
+        when(product.getCategory()).thenReturn(category);
+        when(category.getId()).thenReturn(1L);
+        when(category.getName()).thenReturn("Bebidas");
+        when(product.getPrice()).thenReturn(3000L);
+        when(product.getKind()).thenReturn(co.mongui.gestion.menu.domain.ProductKind.DIRECT);
+        when(product.isActive()).thenReturn(true);
+        when(productService.list(any(), any(), anyBoolean())).thenReturn(List.of(product));
+        var choice = new co.mongui.gestion.options.application.OptionViews.ChoiceView(9L, "Manzana", 500, 0, true, false,
+                null, new java.math.BigDecimal("1.000"), true);
+        var group = new co.mongui.gestion.options.application.OptionViews.GroupView(3L, "Sabor", true, false, 1, 1, 0,
+                true, null, List.of(choice));
+        when(optionCatalog.groupsByProduct(any())).thenReturn(java.util.Map.of(7L, List.of(group)));
+
+        call(get("/api/v1/products"), as("WAITER"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].optionGroups[0].name").value("Sabor"))
+                .andExpect(jsonPath("$[0].optionGroups[0].required").value(true))
+                .andExpect(jsonPath("$[0].optionGroups[0].choices[0].extraPrice").value(500))
+                .andExpect(jsonPath("$[0].optionGroups[0].productCount").doesNotExist());
+        call(get("/api/v1/products"), as("KITCHEN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].optionGroups").doesNotExist())
+                .andExpect(jsonPath("$[0].price").doesNotExist());
     }
 
     private static final String COSTING = "/api/v1/costing/products";

@@ -79,7 +79,8 @@ class NotificationServiceStreamTest {
             return n;
         });
         service = new NotificationService(notifications, commands, items, accounts, tables, users, hub,
-                mock(co.mongui.gestion.accounts.application.RealtimeEvents.class), JsonMapper.builder().build(),
+                mock(co.mongui.gestion.accounts.application.RealtimeEvents.class),
+                mock(co.mongui.gestion.options.application.ItemOptionReader.class), JsonMapper.builder().build(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 import co.mongui.gestion.accounts.application.AccountService;
+import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 
 /** Detalle de una cuenta: comandas con sus platos, total cobrable y {@code version}. */
 public record AccountDetailResponse(Long id, long ticketNumber, Table table, String status, Long waiterId,
@@ -15,7 +16,9 @@ public record AccountDetailResponse(Long id, long ticketNumber, Table table, Str
     public record CommandResponse(Long id, int sequence, Instant sentAt, List<ItemResponse> items) {
     }
 
-    public record ItemResponse(Long id, String product, int quantity, long unitPrice, String note, String status) {
+    /** {@code unitPrice} ya incluye los recargos de {@code options} (opciones congeladas al enviar). */
+    public record ItemResponse(Long id, String product, int quantity, long unitPrice, String note, String status,
+            List<ItemOptionView> options) {
     }
 
     static AccountDetailResponse from(AccountService.Detail d) {
@@ -25,7 +28,8 @@ public record AccountDetailResponse(Long id, long ticketNumber, Table table, Str
                 .map(c -> new CommandResponse(c.command().getId(), c.command().getSequence(),
                         c.command().getSentAt(), c.items().stream()
                                 .map(i -> new ItemResponse(i.getId(), i.getProductName(), i.getQuantity(),
-                                        i.getUnitPrice(), i.getNote(), i.getStatus().name()))
+                                        i.getUnitPrice(), i.getNote(), i.getStatus().name(),
+                                        d.options().getOrDefault(i.getId(), List.of())))
                                 .toList()))
                 .toList();
         return new AccountDetailResponse(a.getId(), a.getTicketNumber(), new Table(a.getTableId(), v.tableNumber()),

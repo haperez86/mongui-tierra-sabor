@@ -118,3 +118,50 @@ describe('Cart', () => {
     expect(newIdempotencyKey()).not.toBe(newIdempotencyKey());
   });
 });
+
+describe('Cart with options', () => {
+  const GASEOSA = { id: 20, name: 'Gaseosa', kind: 'DIRECT' as const, price: 3000 };
+  const COLA = { id: 1, groupName: 'Sabor', name: 'Coca-Cola', extraPrice: 0 };
+  const MANZANA = { id: 2, groupName: 'Sabor', name: 'Manzana', extraPrice: 500 };
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('keeps different options on separate lines and merges the same options', () => {
+    const cart = new Cart(1);
+    cart.add(GASEOSA, { options: [COLA], quantity: 2 });
+    cart.add(GASEOSA, { options: [MANZANA] });
+    cart.add(GASEOSA, { options: [COLA] });
+    expect(cart.lines().map((l) => [l.options?.[0].name, l.quantity])).toEqual([['Coca-Cola', 3], ['Manzana', 1]]);
+    expect(cart.total()).toBe(3 * 3000 + 3500);
+    expect(cart.body()).toEqual([
+      { productId: 20, quantity: 3, optionIds: [1] },
+      { productId: 20, quantity: 1, optionIds: [2] },
+    ]);
+  });
+
+  it('edits a line and merges it into an identical one', () => {
+    const cart = new Cart(1);
+    cart.add(GASEOSA, { options: [COLA] });
+    cart.add(GASEOSA, { options: [MANZANA] });
+    cart.edit(cart.lines()[1].lid, { options: [COLA] });
+    expect(cart.lines()).toHaveLength(1);
+    expect(cart.lines()[0].quantity).toBe(2);
+    cart.edit(cart.lines()[0].lid, { options: [MANZANA] });
+    expect(cart.lines()[0].unitPrice).toBe(3500);
+  });
+
+  it('persists options and still loads carts stored before options existed', () => {
+    new Cart(1).add(GASEOSA, { options: [MANZANA] });
+    expect(new Cart(1).lines()[0].options).toEqual([MANZANA]);
+    localStorage.setItem(
+      'mongui.cart.2',
+      JSON.stringify({ key: 'k-old', lines: [{ lid: 1, productId: 20, name: 'Gaseosa', unitPrice: 3000, kind: 'DIRECT', quantity: 2, note: '' }] }),
+    );
+    const old = new Cart(2);
+    expect(old.key()).toBe('k-old');
+    expect(old.lines()).toHaveLength(1);
+    expect(old.body()).toEqual([{ productId: 20, quantity: 2 }]);
+    old.add(GASEOSA);
+    expect(old.lines()[0].quantity).toBe(3);
+  });
+});

@@ -88,6 +88,9 @@
                 @if (canEdit()) {
                   <span class="desc"><span [class]="controlOf(p).css" data-testid="product-link">{{ controlOf(p).label }}</span></span>
                 }
+                @if (p.optionGroups?.length) {
+                  <span class="muted desc" data-testid="product-option-groups">Opciones: {{ optionGroupNames(p) }}</span>
+                }
                 @if (portionsOf(p); as portions) {
                   <span class="muted desc" data-testid="product-portions">{{ portions }}</span>
                 }

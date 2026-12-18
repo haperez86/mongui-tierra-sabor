@@ -18,6 +18,7 @@ describe('KitchenPage', () => {
   const connection = signal<Connection>('online');
   const offset = signal(0);
   const loadError = signal(false);
+  const loaded = signal(true);
   const change = vi.fn();
   const refresh = vi.fn();
   const start = vi.fn();
@@ -26,7 +27,7 @@ describe('KitchenPage', () => {
 
   async function create(): Promise<void> {
     TestBed.configureTestingModule({
-      providers: [{ provide: KitchenService, useValue: { tickets, connection, loadError, serverOffsetMs: offset, change, refresh, start, stop } }],
+      providers: [{ provide: KitchenService, useValue: { tickets, connection, loadError, loaded, serverOffsetMs: offset, change, refresh, start, stop } }],
     });
     const fixture = TestBed.createComponent(KitchenPage);
     root = fixture.nativeElement;
@@ -44,6 +45,7 @@ describe('KitchenPage', () => {
     connection.set('online');
     offset.set(0);
     loadError.set(false);
+    loaded.set(true);
     vi.clearAllMocks();
     change.mockResolvedValue(undefined);
     refresh.mockResolvedValue(undefined);
@@ -61,6 +63,13 @@ describe('KitchenPage', () => {
   it('shows an empty message when there is nothing on the board', async () => {
     await create();
     expect($('[data-testid="kitchen-empty"]')).not.toBeNull();
+  });
+
+  it('shows a loading message until the first load finishes', async () => {
+    loaded.set(false);
+    await create();
+    expect($('[data-testid="kitchen-loading"]')?.textContent).toContain('Cargando');
+    expect($('[data-testid="kitchen-empty"]')).toBeNull();
   });
 
   it('colors each ticket by age: normal under 10 min, warning 10 to 15, critical over 15', async () => {
@@ -86,13 +95,13 @@ describe('KitchenPage', () => {
       ]),
     ]);
     await create();
-    expect($('[data-testid="ticket-note"]')?.textContent).toContain('⚠ OBS: SIN CEBOLLA');
+    expect($('[data-testid="ticket-note"]')?.textContent).toContain('OBS: SIN CEBOLLA');
     expect($('[data-testid="item-alert"]')?.textContent).toContain('enterado');
     expect($('[data-testid="item-alert"]')?.textContent).toContain('Laura Gómez');
     expect(root.textContent).not.toMatch(/\$|precio/i);
   });
 
-  it('offers Iniciar on a pending dish, Listo on one in preparation, and nothing on a READY one', async () => {
+  it('offers ONLY the next action: Iniciar preparación on pending, Marcar listo in preparation, nothing on READY', async () => {
     tickets.set([
       ticket(1, 2, [
         { id: 1, product: 'A', quantity: 1, note: null, status: 'PENDING', readyAt: null },
@@ -101,24 +110,44 @@ describe('KitchenPage', () => {
       ]),
     ]);
     await create();
-    expect($$('[data-testid="advance"]').map((b) => b.textContent?.trim())).toEqual(['Iniciar', 'Listo']);
+    expect($$('[data-testid="advance"]').map((b) => b.textContent?.trim())).toEqual(['Iniciar preparación', 'Marcar listo']);
     $$('[data-testid="advance"]')[0].click();
     expect(change).toHaveBeenCalledWith(1, 'PENDING', 'IN_PREPARATION');
     $$('[data-testid="advance"]')[1].click();
     expect(change).toHaveBeenCalledWith(2, 'IN_PREPARATION', 'READY');
   });
 
-  it('filters are views of the same board and hide tickets with no matching dish', async () => {
+  it('groups the dishes of a command in one column per state, with its table and command number', async () => {
     tickets.set([
-      ticket(1, 2, [{ id: 1, product: 'A', quantity: 1, note: null, status: 'PENDING', readyAt: null }]),
-      ticket(2, 2, [{ id: 2, product: 'B', quantity: 1, note: null, status: 'READY', readyAt: at(1) }]),
+      ticket(1, 2, [item(1, 'PENDING')]),
+      ticket(2, 2, [item(2, 'READY', at(1))]),
     ]);
     await create();
-    expect($$('[data-testid="ticket"]')).toHaveLength(2);
-    $('[data-testid="filter-READY"]')?.click();
+    const inColumn = (s: string) => $$(`[data-testid="column-${s}"] [data-testid="ticket"]`).length;
+    expect([inColumn('PENDING'), inColumn('IN_PREPARATION'), inColumn('READY')]).toEqual([1, 0, 1]);
+    expect($('[data-testid="column-IN_PREPARATION"] [data-testid="column-empty"]')?.textContent).toContain('En preparación');
+    expect($('[data-testid="column-PENDING"] .table-num')?.textContent).toBe('1');
+  });
+
+  it('on a phone one tab is active at a time and the tab picks the visible column', async () => {
+    tickets.set([ticket(1, 2, [item(1, 'PENDING')]), ticket(2, 2, [item(2, 'READY', at(1))])]);
+    await create();
+    const active = () => $$('[role="tab"]').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.dataset['testid']);
+    expect(active()).toEqual(['tab-PENDING']);
+    expect($('[data-testid="column-PENDING"]')?.classList.contains('active')).toBe(true);
+    $('[data-testid="tab-READY"]')?.click();
     TestBed.tick();
-    expect($$('[data-testid="ticket"]')).toHaveLength(1);
-    expect($('[data-testid="ticket-item"]')?.dataset['status']).toBe('READY');
+    expect(active()).toEqual(['tab-READY']);
+    expect($('[data-testid="column-READY"]')?.classList.contains('active')).toBe(true);
+    expect($('[data-testid="column-PENDING"]')?.classList.contains('active')).toBe(false);
+  });
+
+  it('has no delivered column and no return button (the API has no backward transition)', async () => {
+    tickets.set([ticket(1, 2, [item(1, 'IN_PREPARATION')])]);
+    await create();
+    expect($('[data-testid="column-DELIVERED"]')).toBeNull();
+    expect($('[data-testid="toggle-closed"]')).toBeNull();
+    expect($('[data-testid="revert"]')).toBeNull();
   });
 
   it('a failed change shows the message and reloads the board (stale click)', async () => {
@@ -138,10 +167,10 @@ describe('KitchenPage', () => {
     tickets.set([ticket(1, 10, [item(1, 'PENDING'), item(2, 'READY', at(4))])]); // sent 10 min ago, ready 6 min after the send
     await create();
     const timers = () => $$('[data-testid="item-timer"]').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
-    expect(timers()).toEqual(['⏱ 10:00', '⏱ 06:00 · listo']);
+    expect(timers()).toEqual(['10:00', '06:00 · listo']);
     vi.advanceTimersByTime(65_000);
     TestBed.tick();
-    expect(timers()).toEqual(['⏱ 11:05', '⏱ 06:00 · listo']); // pending +65 s, ready still 06:00
+    expect(timers()).toEqual(['11:05', '06:00 · listo']); // pending +65 s, ready still 06:00
   });
 
   it('the command clock stops when every dish is ready (at the last one) and the ticket turns "done"', async () => {
@@ -162,14 +191,14 @@ describe('KitchenPage', () => {
     expect($('[data-testid="ticket-timer"]')?.textContent).toContain('12:00');
   });
 
-  it('shows how many dishes each filter holds and updates them with the board', async () => {
+  it('shows how many dishes each tab holds and updates them with the board', async () => {
     tickets.set([ticket(1, 2, [item(1, 'PENDING'), item(2, 'PENDING'), item(3, 'IN_PREPARATION'), item(4, 'READY', at(1))])]);
     await create();
-    const counts = () => ['ALL', 'PENDING', 'IN_PREPARATION', 'READY'].map((f) => $(`[data-testid="count-${f}"]`)?.textContent?.trim());
-    expect(counts()).toEqual(['4', '2', '1', '1']);
+    const counts = () => ['PENDING', 'IN_PREPARATION', 'READY'].map((f) => $(`[data-testid="count-${f}"]`)?.textContent?.trim());
+    expect(counts()).toEqual(['2', '1', '1']);
     tickets.set([ticket(1, 2, [item(1, 'IN_PREPARATION'), item(2, 'PENDING'), item(3, 'IN_PREPARATION'), item(4, 'READY', at(1))])]);
     TestBed.tick();
-    expect(counts()).toEqual(['4', '1', '2', '1']);
+    expect(counts()).toEqual(['1', '2', '1']);
   });
 
   it('a double tap sends one change, and the button waits while it is in flight', async () => {

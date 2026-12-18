@@ -12,7 +12,7 @@ import co.mongui.gestion.inventory.domain.UnitType;
 import co.mongui.gestion.shared.error.BusinessException;
 
 /**
- * Conversión exacta de lo que el usuario teclea (kg, lb, l, gramos reales...) a la unidad base entera del artículo.
+ * Conversión exacta de lo que el usuario teclea (kg, lb, l, gramos reales...) a la unidad base del artículo (hasta 3 decimales).
  *
  * <p>Todo se calcula con {@link BigDecimal}: nunca con {@code double}, nunca se redondea y los rangos se validan
  * <b>antes</b> de multiplicar, así que ninguna cantidad desborda ni queda negativa. La libra comercial de Monguí vale
@@ -78,20 +78,20 @@ public class UnitConversion {
     }
 
     /**
-     * Convierte {@code amount} a la unidad base del artículo.
+     * Convierte {@code amount} a la unidad base del artículo, siempre exacta y con 3 decimales ({@code numeric(14,3)}).
      *
-     * @param unit unidad de entrada; nula = la cantidad ya está en la unidad base y debe ser entera (400 si no)
+     * @param unit unidad de entrada; nula = la cantidad ya está en la unidad base (admite hasta 3 decimales)
      * @param max tope de la cantidad en unidad base, inclusive
      * @param allowZero si 0 es válido (conteos y mínimos); si no, la cantidad debe ser mayor que 0
      */
-    public long toBase(UnitType itemType, BigDecimal amount, InputUnit unit, long max, boolean allowZero) {
+    public BigDecimal toBase(UnitType itemType, BigDecimal amount, InputUnit unit, long max, boolean allowZero) {
         checkFormat(amount);
         BigDecimal stripped = amount.stripTrailingZeros();
         BigDecimal base;
         if (unit == null) {
-            if (stripped.scale() > 0) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST,
-                        "Sin unidad, la cantidad debe ser un entero en la unidad base.");
+            if (itemType == UnitType.UNIT && stripped.scale() > 0) {
+                throw coded(UNIT_INCOMPATIBLE,
+                        "Un artículo en unidades no admite fracciones: usa gramos o mililitros para consumos parciales.");
             }
             base = stripped;
         } else {
@@ -103,8 +103,8 @@ public class UnitConversion {
                         "Un artículo en unidades no admite fracciones: usa gramos o mililitros para consumos parciales.");
             }
             base = amount.multiply(BigDecimal.valueOf(factor(unit))).stripTrailingZeros();
-            if (base.scale() > 0) {
-                throw coded(NOT_EXACT, "La cantidad no equivale a un número entero en la unidad base del artículo.");
+            if (base.scale() > MAX_DECIMALS) {
+                throw coded(NOT_EXACT, "La cantidad en la unidad base admite como máximo " + MAX_DECIMALS + " decimales.");
             }
         }
         int sign = base.signum();
@@ -116,24 +116,24 @@ public class UnitConversion {
         if (base.compareTo(BigDecimal.valueOf(max)) > 0) {
             throw outOfRange("La cantidad máxima permitida es " + max + " en la unidad base.");
         }
-        return base.longValueExact();
+        return base.setScale(MAX_DECIMALS);
     }
 
     /**
      * Número de presentaciones: entero mayor o igual que 1 y no mayor que {@code max / baseQuantity}. Solo con ese
-     * tope validado se multiplica, con aritmética exacta.
+     * tope validado se multiplica, con aritmética exacta. El resultado es la cantidad base, con 3 decimales.
      */
-    public long presentationBase(BigDecimal packages, long baseQuantity, long max) {
+    public BigDecimal presentationBase(BigDecimal packages, BigDecimal baseQuantity, long max) {
         checkFormat(packages);
         BigDecimal stripped = packages.stripTrailingZeros();
         if (stripped.scale() > 0 || packages.signum() <= 0) {
             throw BusinessException.rule("El número de presentaciones debe ser un entero mayor o igual que 1.");
         }
-        long allowed = max / baseQuantity;
-        if (stripped.compareTo(BigDecimal.valueOf(allowed)) > 0) {
-            throw outOfRange("Con esta presentación se admiten como máximo " + allowed + " por movimiento.");
+        BigDecimal allowed = BigDecimal.valueOf(max).divideToIntegralValue(baseQuantity);
+        if (stripped.compareTo(allowed) > 0) {
+            throw outOfRange("Con esta presentación se admiten como máximo " + format(allowed) + " por movimiento.");
         }
-        return Math.multiplyExact(stripped.longValueExact(), baseQuantity);
+        return stripped.multiply(baseQuantity).setScale(MAX_DECIMALS);
     }
 
     /** Cantidad tecleada tal cual, sin ceros de más ni exponente: lo que se guarda como instantánea. */
@@ -147,13 +147,20 @@ public class UnitConversion {
         return unit == InputUnit.UNIT ? itemUnitLabel : unit.label();
     }
 
-    /** Cantidad base legible: 50000 g como "50 kg", 3000 ml como "3 l", 6 como "6 botella". */
-    public static String describe(UnitType unitType, String itemUnitLabel, long base) {
+    /** Cantidad base legible: 50000 g como "50 kg", 6,85 g como "6,85 g", 6 como "6 botella". */
+    public static String describe(UnitType unitType, String itemUnitLabel, BigDecimal base) {
+        BigDecimal thousand = BigDecimal.valueOf(1000);
+        boolean whole = base.remainder(thousand).signum() == 0;
         return switch (unitType) {
-            case GRAM -> base % 1000 == 0 ? (base / 1000) + " kg" : base + " g";
-            case MILLILITER -> base % 1000 == 0 ? (base / 1000) + " l" : base + " ml";
-            case UNIT -> base + " " + itemUnitLabel;
+            case GRAM -> whole ? format(base.divide(thousand)) + " kg" : format(base) + " g";
+            case MILLILITER -> whole ? format(base.divide(thousand)) + " l" : format(base) + " ml";
+            case UNIT -> format(base) + " " + itemUnitLabel;
         };
+    }
+
+    /** Cantidad sin ceros de más y con coma decimal (es-CO): 6.850 -> "6,85", 50000.000 -> "50000". */
+    public static String format(BigDecimal amount) {
+        return normalized(amount).toPlainString().replace('.', ',');
     }
 
     public static BusinessException outOfRange(String message) {

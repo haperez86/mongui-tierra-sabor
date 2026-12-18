@@ -9,7 +9,12 @@ import java.util.List;
  */
 public record CommandSentEvent(long commandId, long accountId, List<Item> items) {
 
-    /** Plato enviado: lo mínimo que necesita quien consuma el evento. */
-    public record Item(long commandItemId, long productId, int quantity) {
+    /** Plato enviado: lo mínimo que necesita quien consuma el evento, con las opciones elegidas (congeladas). */
+    public record Item(long commandItemId, long productId, int quantity,
+            List<co.mongui.gestion.options.application.OptionViews.ItemOptionView> options) {
+
+        public Item(long commandItemId, long productId, int quantity) {
+            this(commandItemId, productId, quantity, List.of());
+        }
     }
 }

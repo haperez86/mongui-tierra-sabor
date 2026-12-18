@@ -63,8 +63,9 @@ describe('OrdersPage (admin supervision)', () => {
 
   it('loads today by default and lists the command with table, waiter, ticket and account state', async () => {
     await create();
-    const row = $('[data-testid="order"]')!;
-    expect(row.textContent).toContain('Comanda 2 · Mesa 4');
+    const row = $('[data-testid="ticket"]')!;
+    expect(row.textContent).toContain('Comanda 2');
+    expect(row.querySelector('.table-num')?.textContent).toBe('4');
     expect(row.textContent).toContain('Mesero: Laura Gómez');
     expect(row.textContent).toContain('Ticket 12');
     expect(row.textContent).toContain('Abierta');
@@ -85,21 +86,18 @@ describe('OrdersPage (admin supervision)', () => {
     await settle();
   });
 
-  it('shows the dishes only when the detail is opened, with notes, states and the total without cancelled dishes', async () => {
+  it('lays the dishes out by state with notes, text states and the total without cancelled dishes; closed states stay collapsed', async () => {
     await create();
-    expect($('[data-testid="order-detail"]')).toBeNull();
-    $('[data-testid="order-toggle"]')?.click();
-    await settle();
-    const items = all('[data-testid="order-item"]');
-    expect(items).toHaveLength(3);
-    expect(items[0].textContent).toContain('Papas fritas ×1');
-    expect(items[0].textContent).toContain('Observación: sin sal');
-    expect(all('[data-testid="order-item-status"]').map((e) => e.textContent?.trim())).toEqual(['Listo', 'En preparación', 'Cancelado']);
+    expect(all('[data-testid="ticket-item"]')).toHaveLength(2); // READY + IN_PREPARATION; the cancelled one is hidden
+    expect($('[data-testid="column-READY"] [data-testid="ticket-item"]')?.textContent).toContain('1× Papas fritas');
+    expect($('[data-testid="column-READY"] [data-testid="ticket-note"]')?.textContent).toContain('OBS: sin sal');
+    expect(all('[data-testid="item-status"]').map((e) => e.textContent?.trim())).toEqual(['En preparación', 'Listo']);
     // 7.000 + 2 × 9.000; the cancelled soup is not counted
     expect($('[data-testid="order-total"]')?.textContent).toMatch(/25\.000/);
-    $('[data-testid="order-toggle"]')?.click();
+    expect($('[data-testid="column-CANCELLED"]')).toBeNull();
+    $('[data-testid="toggle-closed"]')?.click();
     await settle();
-    expect($('[data-testid="order-detail"]')).toBeNull();
+    expect($('[data-testid="column-CANCELLED"] [data-testid="item-status"]')?.textContent).toContain('Cancelado');
   });
 
   it('links to the account detail', async () => {
@@ -145,7 +143,7 @@ describe('OrdersPage (admin supervision)', () => {
   describe('server-side pagination', () => {
     const many = (from: number, to: number): Order[] =>
       Array.from({ length: to - from + 1 }, (_, i) => ({ ...ORDER, commandId: from + i, sequence: from + i }));
-    const label = (): string[] => all('[data-testid="order"] .order-head b').map((e) => e.textContent!.trim());
+    const label = (): string[] => all('[data-testid="column-READY"] .cmd').map((e) => e.textContent!.trim());
 
     it('asks for page 0 with the default size and shows total, range and page of pages', async () => {
       TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
@@ -236,13 +234,11 @@ describe('OrdersPage (admin supervision)', () => {
       expect($('[data-testid="pager-page"]')?.textContent).toContain('3 / 3');
     });
 
-    it('keeps the current page and the open detail when a dish is cancelled (reload of the same page)', async () => {
+    it('keeps the current page when a dish is cancelled (reload of the same page)', async () => {
       storeTestSession('ADMIN');
       await create(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' }] }], 45));
       ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
       answer(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'PENDING' }] }], 45, 1));
-      await settle();
-      $('[data-testid="order-toggle"]')?.click();
       await settle();
       ($('[data-testid="cancel-item"]') as HTMLElement).click();
       await settle();
@@ -253,7 +249,7 @@ describe('OrdersPage (admin supervision)', () => {
       expect(req.request.params.get('page')).toBe('1');
       req.flush(paged([{ ...ORDER, items: [{ id: 21, product: 'Sopa', quantity: 1, unitPrice: 5000, note: null, status: 'CANCELLED' }] }], 45, 1));
       await settle();
-      expect($('[data-testid="order-detail"]')).not.toBeNull();
+      expect($('[data-testid="column-PENDING"] [data-testid="ticket"]')).toBeNull();
       expect($('[data-testid="pager-page"]')?.textContent).toContain('2 / 3');
     });
   });
@@ -272,12 +268,9 @@ describe('OrdersPage (admin supervision)', () => {
         { id: 25, product: 'Jugo', quantity: 1, unitPrice: 3000, note: null, status: 'DELIVERED' },
       ],
     };
-    const open = async () => {
-      $('[data-testid="order-toggle"]')?.click();
-      await settle();
-    };
+    const open = async () => settle();
     const withCancel = () =>
-      all('[data-testid="order-item"]').filter((li) => li.querySelector('[data-testid="cancel-item"]')).map((li) => li.querySelector('b')?.textContent);
+      all('[data-testid="ticket-item"]').filter((li) => li.querySelector('[data-testid="cancel-item"]')).map((li) => li.querySelector('.dish')?.textContent?.trim());
 
     beforeEach(() => localStorage.clear());
     afterEach(() => localStorage.clear());
@@ -286,7 +279,7 @@ describe('OrdersPage (admin supervision)', () => {
       storeTestSession('ADMIN');
       await create(paged([MORE]));
       await open();
-      expect(withCancel()).toEqual(['Sopa ×1', 'Papas fritas ×1', 'Trucha ×2']);
+      expect(withCancel()).toEqual(['1× Sopa', '2× Trucha', '1× Papas fritas']);
     });
 
     it('is not offered when the account is not OPEN', async () => {
@@ -303,7 +296,7 @@ describe('OrdersPage (admin supervision)', () => {
       expect(withCancel()).toEqual([]);
     });
 
-    it('confirms, posts once, reloads keeping the detail open and shows the dish as cancelled', async () => {
+    it('confirms, posts once, reloads and shows the dish as cancelled', async () => {
       storeTestSession('ADMIN');
       await create(paged([MORE]));
       await open();
@@ -320,9 +313,10 @@ describe('OrdersPage (admin supervision)', () => {
       answer(paged([{ ...MORE, items: [{ ...MORE.items[0], status: 'CANCELLED' }, ...MORE.items.slice(1)] }]));
       await settle();
       expect($('[data-testid="confirm-cancel-item"]')).toBeNull();
-      expect($('[data-testid="order-detail"]')).not.toBeNull();
-      expect(all('[data-testid="order-item-status"]')[0].textContent).toContain('Cancelado');
       expect($('[data-testid="order-total"]')?.textContent).toMatch(/28.000/);
+      $('[data-testid="toggle-closed"]')?.click();
+      await settle();
+      expect($('[data-testid="column-CANCELLED"] [data-testid="item-status"]')?.textContent).toContain('Cancelado');
     });
 
     it('dismissing does nothing; a refusal shows the server message and keeps the dialog', async () => {

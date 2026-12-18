@@ -1,3 +1,4 @@
+import { OptionGroup } from '../../shared/options/option.model';
 /** DISH goes through the kitchen; DIRECT is sold directly (does not). */
 export type ProductKind = 'DISH' | 'DIRECT';
 
@@ -28,6 +29,7 @@ export interface Product {
   readonly price?: number;
   readonly kind: ProductKind;
   readonly active: boolean;
+  readonly optionGroups?: readonly OptionGroup[];
 }
 
 /** Body of `POST /categories` and `PATCH /categories/{id}`. */
@@ -43,6 +45,8 @@ export interface ProductBody {
   readonly categoryId: number;
   readonly price: number;
   readonly kind: ProductKind;
+  /** Option groups assigned to the product, in the order the waiter sees them. */
+  readonly optionGroupIds: readonly number[];
 }
 
 /** Rules shared with the backend. */

@@ -18,6 +18,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.costing.application.CostQueries.PurchaseCost;
 import co.mongui.gestion.inventory.domain.InventoryItem;
 import co.mongui.gestion.inventory.domain.RecipeLine;
@@ -60,8 +61,14 @@ public class CostingService {
      * Un insumo del producto. {@code unitCost} (por unidad base) y {@code lineCost} son nulos cuando el artículo no
      * tiene compras recibidas.
      */
-    public record Ingredient(long itemId, String itemName, long quantity, String unit, BigDecimal unitCost,
+    public record Ingredient(long itemId, String itemName, BigDecimal quantity, String unit, BigDecimal unitCost,
             BigDecimal lineCost, Long purchaseId, Instant receivedAt) {
+
+        /** Atajo para una cantidad base entera. */
+        public Ingredient(long itemId, String itemName, long quantity, String unit, BigDecimal unitCost,
+                BigDecimal lineCost, Long purchaseId, Instant receivedAt) {
+            this(itemId, itemName, BigDecimal.valueOf(quantity), unit, unitCost, lineCost, purchaseId, receivedAt);
+        }
 
         public boolean hasCost() {
             return unitCost != null;
@@ -152,13 +159,16 @@ public class CostingService {
         return result;
     }
 
+    private record Need(long itemId, BigDecimal quantity) {
+    }
+
     private ProductCost cost(Product p, List<RecipeLine> recipe, Map<Long, InventoryItem> catalog,
             Map<Long, PurchaseCost> purchased) {
-        List<long[]> needs = new ArrayList<>(); // {itemId, cantidad base por porción}
+        List<Need> needs = new ArrayList<>(); // artículo y cantidad base por porción
         if (p.getStockMode() == StockMode.ITEM && p.getInventoryItemId() != null) {
-            needs.add(new long[] { p.getInventoryItemId(), p.getUnitsPerSale() });
+            needs.add(new Need(p.getInventoryItemId(), BigDecimal.valueOf(p.getUnitsPerSale())));
         } else if (p.getStockMode() == StockMode.RECIPE) {
-            recipe.forEach(l -> needs.add(new long[] { l.getInventoryItemId(), l.getQuantity() }));
+            recipe.forEach(l -> needs.add(new Need(l.getInventoryItemId(), l.getQuantity())));
         }
         if (needs.isEmpty()) {
             Status status = p.getStockMode() == StockMode.RECIPE ? Status.NO_RECIPE : Status.NOT_TRACKED;
@@ -167,20 +177,20 @@ public class CostingService {
         BigDecimal total = BigDecimal.ZERO;
         boolean missing = false;
         List<Ingredient> ingredients = new ArrayList<>();
-        for (long[] need : needs) {
-            InventoryItem item = catalog.get(need[0]);
-            PurchaseCost source = purchased.get(need[0]);
-            String name = item == null ? "Artículo #" + need[0] : item.getName();
+        for (Need need : needs) {
+            InventoryItem item = catalog.get(need.itemId());
+            PurchaseCost source = purchased.get(need.itemId());
+            String name = item == null ? "Artículo #" + need.itemId() : item.getName();
             String unit = item == null ? "" : item.getUnit();
             if (source == null) {
                 missing = true;
-                ingredients.add(new Ingredient(need[0], name, need[1], unit, null, null, null, null));
+                ingredients.add(new Ingredient(need.itemId(), name, UnitConversion.normalized(need.quantity()), unit, null, null, null, null));
                 continue;
             }
             BigDecimal perBase = source.costPerBase();
-            BigDecimal line = perBase.multiply(BigDecimal.valueOf(need[1]), MC);
+            BigDecimal line = perBase.multiply(need.quantity(), MC);
             total = total.add(line, MC);
-            ingredients.add(new Ingredient(need[0], name, need[1], unit, perBase.setScale(4, RoundingMode.HALF_UP),
+            ingredients.add(new Ingredient(need.itemId(), name, UnitConversion.normalized(need.quantity()), unit, perBase.setScale(4, RoundingMode.HALF_UP),
                     money(line), source.purchaseId(), source.receivedAt()));
         }
         return result(p, missing ? Status.INCOMPLETE : Status.COMPLETE, total, ingredients);

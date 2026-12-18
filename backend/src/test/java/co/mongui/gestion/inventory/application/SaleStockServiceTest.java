@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -57,7 +58,7 @@ class SaleStockServiceTest {
     private InventoryItem item(long id, String name, long onHand, boolean active) {
         InventoryItem item = new InventoryItem(name, ItemType.INGREDIENT, UnitType.GRAM, "g", null, NOW);
         ReflectionTestUtils.setField(item, "id", id);
-        ReflectionTestUtils.setField(item, "quantityOnHand", onHand);
+        ReflectionTestUtils.setField(item, "quantityOnHand", BigDecimal.valueOf(onHand).setScale(3));
         item.setActive(active);
         when(items.lockById(id)).thenReturn(Optional.of(item));
         return item;
@@ -87,7 +88,7 @@ class SaleStockServiceTest {
     }
 
     private static RecipeLine line(long productId, long itemId, long quantity) {
-        return new RecipeLine(productId, itemId, quantity, 0);
+        return new RecipeLine(productId, itemId, BigDecimal.valueOf(quantity), 0);
     }
 
     @SuppressWarnings("unchecked")
@@ -104,13 +105,69 @@ class SaleStockServiceTest {
 
         service.deduct(List.of(new Sale(100, 20, 3)), USER, NOW);
 
-        assertThat(cola.getQuantityOnHand()).isEqualTo(4);
+        assertThat(cola.getQuantityOnHand()).isEqualByComparingTo("4");
         InventoryMovement m = saved().get(0);
         assertThat(m.getType()).isEqualTo(MovementType.SALE);
-        assertThat(m.getQuantityChange()).isEqualTo(-6);
-        assertThat(m.getQuantityAfter()).isEqualTo(4);
+        assertThat(m.getQuantityChange()).isEqualByComparingTo("-6");
+        assertThat(m.getQuantityAfter()).isEqualByComparingTo("4");
         assertThat(m.getCommandItemId()).isEqualTo(100);
         assertThat(m.getUserId()).isEqualTo(USER);
+    }
+
+    @Test
+    void optionLinkedToAnItemDeductsThatItemInsteadOfTheProductStock() {
+        InventoryItem generic = item(1, "Gaseosa genérica", 10, true);
+        InventoryItem apple = item(7, "Gaseosa de manzana", 10, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 3, List.of(
+                new SaleStockService.OptionStock(7, new BigDecimal("1.000"), "Manzana")))), USER, NOW);
+
+        assertThat(apple.getQuantityOnHand()).isEqualByComparingTo("7");
+        assertThat(generic.getQuantityOnHand()).isEqualByComparingTo("10");
+        assertThat(saved()).singleElement().satisfies(m -> {
+            assertThat(m.getItem().getId()).isEqualTo(7L);
+            assertThat(m.getQuantityChange()).isEqualByComparingTo("-3");
+        });
+    }
+
+    @Test
+    void optionWithoutInventoryFallsBackToTheBaseProduct() {
+        InventoryItem generic = item(1, "Gaseosa genérica", 10, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 2, List.of())), USER, NOW);
+
+        assertThat(generic.getQuantityOnHand()).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void optionStockIsSummedPerItemAndUnitsPerSaleCanBeDecimal() {
+        InventoryItem syrup = item(7, "Jarabe", 5, true);
+        itemProduct(20, "Limonada", 1, 1);
+
+        service.deduct(List.of(new Sale(100, 20, 4, List.of(
+                new SaleStockService.OptionStock(7, new BigDecimal("0.250"), "Cereza"),
+                new SaleStockService.OptionStock(7, new BigDecimal("0.500"), "Extra")))), USER, NOW);
+
+        // One movement per (line, item): 4 x (0,250 + 0,500) = 3.
+        assertThat(syrup.getQuantityOnHand()).isEqualByComparingTo("2");
+        assertThat(saved()).singleElement().satisfies(m -> assertThat(m.getQuantityChange()).isEqualByComparingTo("-3"));
+    }
+
+    @Test
+    void soldOutOptionItemRejectsTheWholeCommand() {
+        item(7, "Gaseosa de uva", 1, true);
+        itemProduct(20, "Gaseosa personal", 1, 1);
+
+        assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 20, 2, List.of(
+                new SaleStockService.OptionStock(7, BigDecimal.ONE, "Uva")))), USER, NOW))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getProperties()).containsEntry("code", SaleStockService.INSUFFICIENT_STOCK)
+                            .containsEntry("itemId", 7L);
+                });
+        verify(movements, never()).saveAllAndFlush(any());
     }
 
     @Test
@@ -121,9 +178,34 @@ class SaleStockServiceTest {
 
         service.deduct(List.of(new Sale(100, 30, 2)), USER, NOW);
 
-        assertThat(papa.getQuantityOnHand()).isEqualTo(600);
-        assertThat(trucha.getQuantityOnHand()).isEqualTo(300);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("600");
+        assertThat(trucha.getQuantityOnHand()).isEqualByComparingTo("300");
         assertThat(saved()).hasSize(2).allSatisfy(m -> assertThat(m.getType()).isEqualTo(MovementType.SALE));
+    }
+
+    @Test
+    void decimalRecipeQuantitiesAreDeductedExactly() {
+        // 6,850 g of saffron per portion, 3 portions: 20,550 g with no floating point drift.
+        InventoryItem saffron = item(1, "Azafrán", 100, true);
+        recipeProduct(30, "Paella", new RecipeLine(30L, 1L, new BigDecimal("6.850"), 0));
+
+        service.deduct(List.of(new Sale(100, 30, 3)), USER, NOW);
+
+        assertThat(saffron.getQuantityOnHand()).isEqualByComparingTo("79.45");
+        assertThat(saved()).singleElement().satisfies(m -> {
+            assertThat(m.getQuantityChange()).isEqualByComparingTo("-20.55");
+            assertThat(m.getQuantityAfter()).isEqualByComparingTo("79.45");
+        });
+    }
+
+    @Test
+    void decimalDeductionThatDoesNotFitReportsTheExactMissingAmount() {
+        item(1, "Azafrán", 20, true);
+        recipeProduct(30, "Paella", new RecipeLine(30L, 1L, new BigDecimal("6.850"), 0));
+
+        assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 30, 3)), USER, NOW))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getProperties())
+                        .containsEntry("missing", new BigDecimal("0.55")));
     }
 
     @Test
@@ -147,11 +229,12 @@ class SaleStockServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(e.getProperties()).containsEntry("code", "INSUFFICIENT_STOCK")
-                            .containsEntry("itemName", "Papa").containsEntry("required", 600L)
-                            .containsEntry("available", 500L).containsEntry("missing", 100L);
+                            .containsEntry("itemName", "Papa").containsEntry("required", BigDecimal.valueOf(600))
+                            .containsEntry("available", BigDecimal.valueOf(500))
+                            .containsEntry("missing", BigDecimal.valueOf(100));
                     assertThat(e.getMessage()).contains("Papa").contains("Papas").contains("100 g");
                 });
-        assertThat(papa.getQuantityOnHand()).isEqualTo(500);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("500");
         verify(movements, never()).saveAllAndFlush(any());
     }
 
@@ -164,8 +247,8 @@ class SaleStockServiceTest {
         assertThatThrownBy(() -> service.deduct(List.of(new Sale(100, 30, 1)), USER, NOW))
                 .isInstanceOf(BusinessException.class);
 
-        assertThat(papa.getQuantityOnHand()).isEqualTo(1000);
-        assertThat(trucha.getQuantityOnHand()).isEqualTo(100);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("1000");
+        assertThat(trucha.getQuantityOnHand()).isEqualByComparingTo("100");
         verify(movements, never()).saveAllAndFlush(any());
     }
 
@@ -212,7 +295,7 @@ class SaleStockServiceTest {
 
         service.deduct(List.of(new Sale(100, 30, 1), new Sale(101, 30, 1)), USER, NOW);
 
-        assertThat(saved()).extracting(InventoryMovement::getQuantityAfter).containsExactly(700L, 400L);
+        assertThat(saved()).extracting(m -> m.getQuantityAfter().intValueExact()).containsExactly(700, 400);
     }
 
     @Test
@@ -242,8 +325,8 @@ class SaleStockServiceTest {
     @Test
     void restoreAlsoKeepsTheRealCauseOfAnIntegrityErrorThatIsNotTheDuplicateKey() {
         item(1, "Papa", 700, true);
-        InventoryMovement sold = InventoryMovement.forCommandItem(item(1, "Papa", 700, true), MovementType.SALE, -300,
-                700, "Venta: Papas", 100L, USER, NOW);
+        InventoryMovement sold = InventoryMovement.forCommandItem(item(1, "Papa", 700, true), MovementType.SALE,
+                BigDecimal.valueOf(-300), BigDecimal.valueOf(700), "Venta: Papas", 100L, USER, NOW);
         when(movements.findByCommandItem(100L, MovementType.SALE)).thenReturn(List.of(sold));
         when(movements.findByCommandItem(100L, MovementType.SALE_REVERSAL)).thenReturn(List.of());
         DataIntegrityViolationException tooLong = integrity("ERROR: value too long for type character varying(12)");
@@ -264,18 +347,18 @@ class SaleStockServiceTest {
         InventoryItem trucha = item(2, "Trucha", 300, true);
         // La receta de hoy ya no es la de entonces: no se consulta.
         when(movements.findByCommandItem(100L, MovementType.SALE)).thenReturn(List.of(
-                InventoryMovement.forCommandItem(papa, MovementType.SALE, -300, 700, "Venta", 100, USER, NOW),
-                InventoryMovement.forCommandItem(trucha, MovementType.SALE, -200, 300, "Venta", 100, USER, NOW)));
+                InventoryMovement.forCommandItem(papa, MovementType.SALE, BigDecimal.valueOf(-300), BigDecimal.valueOf(700), "Venta", 100, USER, NOW),
+                InventoryMovement.forCommandItem(trucha, MovementType.SALE, BigDecimal.valueOf(-200), BigDecimal.valueOf(300), "Venta", 100, USER, NOW)));
         when(movements.findByCommandItem(100L, MovementType.SALE_REVERSAL)).thenReturn(List.of());
 
         service.restore(100, USER, NOW);
 
-        assertThat(papa.getQuantityOnHand()).isEqualTo(1000);
-        assertThat(trucha.getQuantityOnHand()).isEqualTo(500);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("1000");
+        assertThat(trucha.getQuantityOnHand()).isEqualByComparingTo("500");
         List<InventoryMovement> back = saved();
         assertThat(back).extracting(InventoryMovement::getType)
                 .containsOnly(MovementType.SALE_REVERSAL);
-        assertThat(back).extracting(InventoryMovement::getQuantityChange).containsExactly(300L, 200L);
+        assertThat(back).extracting(m -> m.getQuantityChange().intValueExact()).containsExactly(300, 200);
         verify(recipes, never()).findByProducts(any());
     }
 
@@ -283,7 +366,7 @@ class SaleStockServiceTest {
     void restoreOfADirectDrinkUsesTheOriginalMovementNotTheCurrentProduct() {
         InventoryItem cola = item(1, "Gaseosa", 4, true);
         when(movements.findByCommandItem(100L, MovementType.SALE)).thenReturn(List.of(
-                InventoryMovement.forCommandItem(cola, MovementType.SALE, -2, 4, "Venta", 100, USER, NOW)));
+                InventoryMovement.forCommandItem(cola, MovementType.SALE, BigDecimal.valueOf(-2), BigDecimal.valueOf(4), "Venta", 100, USER, NOW)));
         when(movements.findByCommandItem(100L, MovementType.SALE_REVERSAL)).thenReturn(List.of());
 
         service.restore(100, USER, NOW);
@@ -300,24 +383,24 @@ class SaleStockServiceTest {
 
         InventoryItem papa = item(1, "Papa", 700, true);
         when(movements.findByCommandItem(101L, MovementType.SALE)).thenReturn(List.of(
-                InventoryMovement.forCommandItem(papa, MovementType.SALE, -300, 700, "Venta", 101, USER, NOW)));
+                InventoryMovement.forCommandItem(papa, MovementType.SALE, BigDecimal.valueOf(-300), BigDecimal.valueOf(700), "Venta", 101, USER, NOW)));
         when(movements.findByCommandItem(101L, MovementType.SALE_REVERSAL)).thenReturn(List.of(
-                InventoryMovement.forCommandItem(papa, MovementType.SALE_REVERSAL, 300, 1000, "Repo", 101, USER, NOW)));
+                InventoryMovement.forCommandItem(papa, MovementType.SALE_REVERSAL, BigDecimal.valueOf(300), BigDecimal.valueOf(1000), "Repo", 101, USER, NOW)));
         service.restore(101, USER, NOW);
 
         verify(movements, never()).saveAllAndFlush(any());
-        assertThat(papa.getQuantityOnHand()).isEqualTo(700);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("700");
     }
 
     @Test
     void restoreWorksOnAnInactiveItem() {
         InventoryItem papa = item(1, "Papa", 0, false);
         when(movements.findByCommandItem(100L, MovementType.SALE)).thenReturn(List.of(
-                InventoryMovement.forCommandItem(papa, MovementType.SALE, -300, 0, "Venta", 100, USER, NOW)));
+                InventoryMovement.forCommandItem(papa, MovementType.SALE, BigDecimal.valueOf(-300), BigDecimal.valueOf(0), "Venta", 100, USER, NOW)));
         when(movements.findByCommandItem(100L, MovementType.SALE_REVERSAL)).thenReturn(List.of());
 
         service.restore(100, USER, NOW);
 
-        assertThat(papa.getQuantityOnHand()).isEqualTo(300);
+        assertThat(papa.getQuantityOnHand()).isEqualByComparingTo("300");
     }
 }

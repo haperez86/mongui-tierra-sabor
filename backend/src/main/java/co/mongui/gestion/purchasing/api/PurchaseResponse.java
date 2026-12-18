@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import co.mongui.gestion.inventory.application.UnitConversion;
 import co.mongui.gestion.purchasing.application.PurchaseService;
 
 /**
@@ -16,7 +17,7 @@ public record PurchaseResponse(Long id, Long supplierId, String supplierName, Lo
         Instant receivedAt, String receivedBy, Instant cancelledAt, String cancelledBy) {
 
     public record Line(Long id, int lineNumber, Long inventoryItemId, String itemName, Long presentationId,
-            BigDecimal quantity, String unit, String unitLabel, Long baseQuantity, long unitCost, long subtotal) {
+            BigDecimal quantity, String unit, String unitLabel, BigDecimal baseQuantity, long unitCost, long subtotal) {
     }
 
     static PurchaseResponse from(PurchaseService.Detail d) {
@@ -27,7 +28,9 @@ public record PurchaseResponse(Long id, Long supplierId, String supplierName, Lo
                         .map(v -> new Line(v.line().getId(), v.line().getLineNumber(), v.line().getInventoryItemId(),
                                 v.itemName(), v.line().getPresentationId(), v.line().getQuantity(),
                                 v.line().getInputUnit() == null ? null : v.line().getInputUnit().name(),
-                                v.line().getUnitLabel(), v.line().getBaseQuantity(), v.line().getUnitCost(),
+                                v.line().getUnitLabel(), v.line().getBaseQuantity() == null ? null
+                                        : UnitConversion.normalized(v.line().getBaseQuantity()),
+                                v.line().getUnitCost(),
                                 v.line().getSubtotal()))
                         .toList(),
                 p.getCreatedAt(), d.createdByName(), p.getReceivedAt(), d.receivedByName(), p.getCancelledAt(),

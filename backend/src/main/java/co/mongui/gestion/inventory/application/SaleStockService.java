@@ -1,5 +1,6 @@
 package co.mongui.gestion.inventory.application;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,7 +35,8 @@ import co.mongui.gestion.shared.error.BusinessException;
  * comanda o la cancelación completas se deshacen y no queda inventario a medias.
  *
  * <p><b>Bloqueos</b> (orden de {@code docs/20} §9): la cuenta (ya bloqueada por quien llama), los productos en orden
- * ascendente de id y luego los artículos en orden ascendente de id. La demanda se suma por artículo antes de
+ * ascendente de id y luego los artículos (los del producto y los de sus opciones, en un solo conjunto) en orden
+ * ascendente de id. La demanda se suma por artículo antes de
  * verificar, para que dos platos que comparten ingrediente no se aprueben cada uno por separado.
  *
  * <p><b>Sin doble descuento:</b> la clave única parcial {@code (command_item_id, inventory_item_id, type)} de V12 es la
@@ -49,12 +51,24 @@ public class SaleStockService {
     /** Índice único parcial de V12 contra el doble descuento y la doble reposición. */
     static final String SALE_UNIQUE_KEY = "uq_movement_command_item_item_type";
 
-    /** Un plato vendido: el plato de la comanda, su producto y cuántas porciones. */
-    public record Sale(long commandItemId, long productId, int quantity) {
+    /** Opción elegida ligada a un artículo: descuenta {@code unitsPerSale} de ese artículo por porción vendida. */
+    public record OptionStock(long inventoryItemId, BigDecimal unitsPerSale, String optionName) {
+    }
+
+    /**
+     * Un plato vendido: el plato de la comanda, su producto, cuántas porciones y las opciones elegidas que traen
+     * inventario propio. Si hay alguna, se descuentan ESAS en lugar del inventario del producto base; sin ellas (o si
+     * ninguna opción tiene inventario) se descuenta el del producto como siempre.
+     */
+    public record Sale(long commandItemId, long productId, int quantity, List<OptionStock> options) {
+
+        public Sale(long commandItemId, long productId, int quantity) {
+            this(commandItemId, productId, quantity, List.of());
+        }
     }
 
     /** Lo que un plato pide de un artículo, en unidad base. */
-    private record Need(long commandItemId, long itemId, long quantity, String productName) {
+    private record Need(long commandItemId, long itemId, BigDecimal quantity, String productName) {
     }
 
     private final ProductRepository products;
@@ -86,12 +100,12 @@ public class SaleStockService {
         if (needs.isEmpty()) {
             return;
         }
-        Map<Long, Long> totals = new TreeMap<>();
+        Map<Long, BigDecimal> totals = new TreeMap<>();
         for (Need need : needs) {
-            totals.merge(need.itemId(), need.quantity(), Math::addExact);
+            totals.merge(need.itemId(), need.quantity(), BigDecimal::add);
         }
         Map<Long, InventoryItem> stock = new HashMap<>();
-        for (Map.Entry<Long, Long> demand : totals.entrySet()) {
+        for (Map.Entry<Long, BigDecimal> demand : totals.entrySet()) {
             InventoryItem item = items.lockById(demand.getKey()).orElseThrow();
             stock.put(item.getId(), item);
             String product = needs.stream().filter(n -> n.itemId() == item.getId()).findFirst().orElseThrow()
@@ -101,21 +115,22 @@ public class SaleStockService {
                         "«" + product + "» no se puede enviar: el artículo «" + item.getName() + "» está inactivo.",
                         Map.of("code", ITEM_INACTIVE, "itemId", item.getId(), "itemName", item.getName()));
             }
-            if (item.getQuantityOnHand() < demand.getValue()) {
-                long missing = demand.getValue() - item.getQuantityOnHand();
+            if (item.getQuantityOnHand().compareTo(demand.getValue()) < 0) {
+                BigDecimal missing = demand.getValue().subtract(item.getQuantityOnHand());
                 throw new BusinessException(HttpStatus.CONFLICT,
                         "No hay inventario suficiente de «" + item.getName() + "» para «" + product + "»: faltan "
-                                + missing + " " + item.getUnit() + ".",
+                                + UnitConversion.format(missing) + " " + item.getUnit() + ".",
                         Map.of("code", INSUFFICIENT_STOCK, "itemId", item.getId(), "itemName", item.getName(),
-                                "required", demand.getValue(), "available", item.getQuantityOnHand(), "missing",
-                                missing));
+                                "required", UnitConversion.normalized(demand.getValue()), "available",
+                                UnitConversion.normalized(item.getQuantityOnHand()), "missing",
+                                UnitConversion.normalized(missing)));
             }
         }
         List<InventoryMovement> written = new ArrayList<>();
         for (Need need : needs) {
             InventoryItem item = stock.get(need.itemId());
-            long after = item.apply(-need.quantity());
-            written.add(InventoryMovement.forCommandItem(item, MovementType.SALE, -need.quantity(), after,
+            BigDecimal after = item.apply(need.quantity().negate());
+            written.add(InventoryMovement.forCommandItem(item, MovementType.SALE, need.quantity().negate(), after,
                     reason("Venta: ", need.productName()), need.commandItemId(), userId, now));
         }
         save(written);
@@ -140,8 +155,8 @@ public class SaleStockService {
         List<InventoryMovement> written = new ArrayList<>();
         for (InventoryMovement original : sold) {
             InventoryItem item = stock.get(original.getItem().getId());
-            long give = -original.getQuantityChange();
-            long after = item.apply(give);
+            BigDecimal give = original.getQuantityChange().negate();
+            BigDecimal after = item.apply(give);
             written.add(InventoryMovement.forCommandItem(item, MovementType.SALE_REVERSAL, give, after,
                     "Reposición por plato cancelado", commandItemId, userId, now));
         }
@@ -168,13 +183,30 @@ public class SaleStockService {
         List<Need> needs = new ArrayList<>();
         for (Sale sale : sales) {
             Product product = locked.get(sale.productId());
+            if (!sale.options().isEmpty()) {
+                // Opción con inventario propio: se descuenta ese artículo en lugar del producto base. Si dos opciones
+                // comparten artículo se suman (la clave única de V12 admite un movimiento por plato y artículo).
+                Map<Long, BigDecimal> perItem = new TreeMap<>();
+                Map<Long, String> label = new HashMap<>();
+                for (OptionStock option : sale.options()) {
+                    perItem.merge(option.inventoryItemId(),
+                            option.unitsPerSale().multiply(BigDecimal.valueOf(sale.quantity())).setScale(3),
+                            BigDecimal::add);
+                    label.putIfAbsent(option.inventoryItemId(), product.getName() + " · " + option.optionName());
+                }
+                perItem.forEach((itemId, quantity) -> needs.add(new Need(sale.commandItemId(), itemId, quantity,
+                        label.get(itemId))));
+                continue;
+            }
             if (product.getStockMode() == StockMode.ITEM && product.getInventoryItemId() != null) {
                 needs.add(new Need(sale.commandItemId(), product.getInventoryItemId(),
-                        Math.multiplyExact((long) sale.quantity(), (long) product.getUnitsPerSale()), product.getName()));
+                        BigDecimal.valueOf((long) sale.quantity() * product.getUnitsPerSale()).setScale(3),
+                        product.getName()));
             } else if (product.getStockMode() == StockMode.RECIPE) {
                 for (RecipeLine line : lines.getOrDefault(product.getId(), List.of())) {
                     needs.add(new Need(sale.commandItemId(), line.getInventoryItemId(),
-                            Math.multiplyExact((long) sale.quantity(), line.getQuantity()), product.getName()));
+                            line.getQuantity().multiply(BigDecimal.valueOf(sale.quantity())).setScale(3),
+                            product.getName()));
                 }
             }
         }

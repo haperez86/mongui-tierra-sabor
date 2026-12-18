@@ -223,7 +223,7 @@ public class PurchaseService {
         }
         String reason = "Compra #" + id + (purchase.getDocumentNumber() == null ? "" : " · " + purchase.getDocumentNumber());
         for (PurchaseLine line : toReceive) {
-            long base = inventory.receivePurchaseLine(new InventoryService.PurchaseEntry(line.getInventoryItemId(),
+            BigDecimal base = inventory.receivePurchaseLine(new InventoryService.PurchaseEntry(line.getInventoryItemId(),
                     line.getQuantity(), line.getInputUnit(), line.getPresentationId(), id, line.getId(),
                     supplier.getId(), line.getUnitCost(), line.getSubtotal(), reason), userId);
             line.received(base);

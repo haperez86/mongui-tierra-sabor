@@ -1,5 +1,7 @@
 package co.mongui.gestion.inventory.domain;
 
+import java.math.BigDecimal;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -29,8 +31,8 @@ public class RecipeLine {
     @Column(name = "inventory_item_id", nullable = false, updatable = false)
     private Long inventoryItemId;
 
-    @Column(nullable = false, updatable = false)
-    private long quantity;
+    @Column(nullable = false, updatable = false, precision = 14, scale = 3)
+    private BigDecimal quantity;
 
     @Column(nullable = false, updatable = false)
     private int position;
@@ -38,7 +40,7 @@ public class RecipeLine {
     protected RecipeLine() {
     }
 
-    public RecipeLine(Long productId, Long inventoryItemId, long quantity, int position) {
+    public RecipeLine(Long productId, Long inventoryItemId, BigDecimal quantity, int position) {
         this.productId = productId;
         this.inventoryItemId = inventoryItemId;
         this.quantity = quantity;
@@ -57,7 +59,7 @@ public class RecipeLine {
         return inventoryItemId;
     }
 
-    public long getQuantity() {
+    public BigDecimal getQuantity() {
         return quantity;
     }
 

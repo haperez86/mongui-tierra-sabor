@@ -9,6 +9,8 @@ describe('routes', () => {
     expect(child('dashboard')?.title).toBe('Dashboard · Monguí');
     expect(child('menu')?.title).toBe('Menú · Monguí');
     expect(child('mesas')?.title).toBe('Mesas · Monguí');
+    expect(child('opciones')?.title).toBe('Opciones · Monguí');
+    expect(child('opciones')?.data?.['roles']).toEqual(['ADMIN']);
     expect(child('inventario')?.title).toBe('Inventario · Monguí');
     expect(child('mesas/hoja-qr')?.title).toBe('Hoja de QR · Monguí');
     expect(child('usuarios')?.title).toBe('Usuarios · Monguí');
