@@ -1,20 +1,29 @@
-<a class="back no-print" routerLink="/cuentas">← Cuentas</a>
-
 @if (error()) {
-  <p class="form-error" role="alert" data-testid="account-error">{{ error() }}</p>
+  <a class="back no-print" routerLink="/cuentas">← Cuentas</a>
+  <div class="form-error state" role="alert" data-testid="account-error">
+    <p>{{ error() }}</p>
+    <button type="button" class="btn small" data-testid="account-retry" (click)="load()">Reintentar</button>
+  </div>
 } @else if (loading() && !account()) {
-  <p class="muted">Cargando cuenta…</p>
+  <a class="back no-print" routerLink="/cuentas">← Cuentas</a>
+  <p class="muted" role="status" data-testid="account-loading">Cargando cuenta…</p>
 }
 
 @if (account(); as a) {
   <div class="no-print">
-  <header class="page-head">
-    <div>
+  <header class="bar" data-testid="account-bar">
+    <a class="back-btn" routerLink="/cuentas" aria-label="Volver a Cuentas">
+      <span aria-hidden="true">←</span>
+    </a>
+    <div class="bar-main">
       <p class="eyebrow">Ticket {{ a.ticketNumber }}</p>
       <h1>Mesa {{ a.table.number }}</h1>
       <p class="muted" data-testid="account-waiter">Mesero: {{ a.waiterName }}</p>
     </div>
-    <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" data-testid="account-status">{{ accountLabels[a.status] }}</span>
+    <div class="bar-side">
+      <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" data-testid="account-status">{{ accountLabels[a.status] }}</span>
+      <b class="bar-total">{{ money(a.total) }}</b>
+    </div>
   </header>
 
   @if (actionError()) {
@@ -23,13 +32,13 @@
 
   <div class="toolbar">
     @if (canOrder()) {
-      <button type="button" class="btn primary" data-testid="add-items" (click)="ordering.set(true)">Agregar platos</button>
+      <button type="button" class="btn primary add-items" data-testid="add-items" (click)="ordering.set(true)">Agregar platos</button>
     }
-    <button type="button" class="btn small" data-testid="refresh" (click)="load()">Actualizar</button>
+    <button type="button" class="btn" data-testid="refresh" [disabled]="loading()" (click)="load()">{{ loading() ? 'Actualizando…' : 'Actualizar' }}</button>
   </div>
 
   @if (a.commands.length === 0) {
-    <p class="muted" data-testid="no-commands">Aún no hay comandas en esta cuenta.</p>
+    <p class="muted empty" data-testid="no-commands">Aún no hay comandas en esta cuenta. Toca «Agregar platos» para tomar el pedido.</p>
   }
   @for (c of a.commands; track c.id) {
     <section class="card command" data-testid="command">

@@ -1,0 +1,35 @@
+<div class="scanner" role="region" aria-label="Escáner de código QR">
+  <video #video class="feed" [hidden]="engine() !== 'native'" playsinline muted aria-hidden="true"></video>
+  @if (engine() === 'fallback') {
+    <div [id]="fallbackId" class="feed fallback"></div>
+  }
+
+  <div class="top">
+    <button type="button" class="ctl" data-testid="scanner-close" aria-label="Cerrar escáner" (click)="close()">
+      <span aria-hidden="true">✕</span> <span>Cerrar</span>
+    </button>
+    @if (torchSupported()) {
+      <button type="button" class="ctl" data-testid="scanner-torch" [attr.aria-pressed]="torchOn()" (click)="toggleTorch()">
+        <span aria-hidden="true">🔦</span> <span>{{ torchOn() ? 'Apagar linterna' : 'Linterna' }}</span>
+      </button>
+    }
+  </div>
+
+  @if (!problem()) {
+    <div class="frame" aria-hidden="true"><i></i></div>
+    <p class="hint" role="status" data-testid="scanner-hint">
+      {{ starting() ? 'Abriendo la cámara…' : 'Apunta al código QR de la mesa' }}
+    </p>
+  }
+
+  @if (problem(); as p) {
+    <div class="problem" role="alert" data-testid="scanner-problem">
+      <h2>{{ messages[p].title }}</h2>
+      <p>{{ messages[p].help }}</p>
+      @if (p !== 'insecure' && p !== 'no-camera') {
+        <button type="button" class="btn primary" data-testid="scanner-retry-camera" (click)="start()">Reintentar</button>
+      }
+      <ng-content />
+    </div>
+  }
+</div>

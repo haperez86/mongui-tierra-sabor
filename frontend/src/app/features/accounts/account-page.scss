@@ -62,3 +62,86 @@
     margin: 0;
   }
 }
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+
+  p {
+    margin: 0;
+  }
+}
+
+// Sticky header: back button, the active table (big) and its state + running total, always in view while ordering.
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 0 calc(var(--page-pad) * -1) 12px;
+  padding: 10px var(--page-pad);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow);
+
+  h1 {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.1;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 1.25rem;
+  text-decoration: none;
+
+  &:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.bar-side {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.bar-total {
+  font-size: 1.15rem;
+}
+
+.add-items {
+  flex: 1 1 200px;
+  min-height: 52px;
+}
+
+.empty {
+  padding: 24px 0;
+  text-align: center;
+}
+
+@media (min-width: 1024px) {
+  .bar {
+    margin: 0 0 16px;
+    border-radius: var(--radius-card);
+  }
+}

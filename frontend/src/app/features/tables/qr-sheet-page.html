@@ -13,7 +13,10 @@
 </div>
 
 @if (sheet.error()) {
-  <p class="form-error no-print" role="alert" data-testid="sheet-error">No se pudo cargar la hoja de QR.</p>
+  <p class="form-error no-print" role="alert" data-testid="sheet-error">
+    No se pudo cargar la hoja de QR.
+    <button type="button" class="btn small" (click)="sheet.reload()">Reintentar</button>
+  </p>
 }
 @if (cards().length === 0) {
   <p class="muted no-print" data-testid="sheet-empty">{{ sheet.isLoading() ? 'Cargando…' : 'No hay mesas activas.' }}</p>
@@ -25,6 +28,9 @@
         <app-qr-code [content]="c.qr" [label]="'QR de la mesa ' + c.number" />
         <p class="card-pin">PIN <b data-testid="qr-card-pin">{{ c.pin }}</b></p>
         <p class="muted card-brand">Monguí Tierra y Sabor</p>
+        <button type="button" class="btn small no-print" data-testid="download-qr" [attr.aria-label]="'Descargar el QR de la mesa ' + c.number" (click)="download(c)">
+          Descargar QR
+        </button>
       </article>
     }
   </div>

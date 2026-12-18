@@ -2,14 +2,25 @@
   <div class="order">
     <section class="menu" aria-labelledby="menu-title">
       <h3 id="menu-title" class="part-title">Carta</h3>
+      @if (groups().length > 1) {
+        <div class="chips" role="group" aria-label="Categorías de la carta" data-testid="category-chips">
+          <button type="button" class="chip" [attr.aria-pressed]="category() === null" (click)="category.set(null)">Todo</button>
+          @for (g of groups(); track g.name) {
+            <button type="button" class="chip" data-testid="category-chip" [attr.aria-pressed]="category() === g.name" (click)="category.set(g.name)">{{ g.name }}</button>
+          }
+        </div>
+      }
       @if (products.error()) {
-        <p class="form-error" role="alert" data-testid="menu-error">No se pudo cargar la carta.</p>
+        <div class="form-error state" role="alert" data-testid="menu-error">
+          <p>No se pudo cargar la carta. Revisa tu conexión e intenta de nuevo.</p>
+          <button type="button" class="btn small" data-testid="menu-retry" (click)="products.reload()">Reintentar</button>
+        </div>
       } @else if (products.isLoading()) {
-        <p class="muted">Cargando la carta…</p>
+        <p class="muted" role="status" data-testid="menu-loading">Cargando la carta…</p>
       } @else if (groups().length === 0) {
         <p class="muted" data-testid="menu-empty">La carta no tiene productos disponibles.</p>
       }
-      @for (group of groups(); track group.name) {
+      @for (group of visibleGroups(); track group.name) {
         <h4 class="group-name">{{ group.name }}</h4>
         <ul class="products">
           @for (p of group.products; track p.id) {
@@ -17,6 +28,9 @@
               <button type="button" class="product" data-testid="add-product" [attr.aria-label]="'Agregar ' + p.name" (click)="cart().add(p)">
                 <span class="product-name">{{ p.name }}</span>
                 <span class="product-price">{{ money(p.price ?? 0) }}</span>
+                @if (inCart(p.id) > 0) {
+                  <span class="product-count" data-testid="product-count"><span aria-hidden="true">✓</span> {{ inCart(p.id) }} en el pedido</span>
+                }
               </button>
             </li>
           }
@@ -63,7 +77,7 @@
                 <button type="button" class="btn small danger" data-testid="remove-line" [attr.aria-label]="'Quitar ' + line.name + ' del pedido'" (click)="cart().remove(line.lid)">Quitar</button>
               </div>
               <div class="field">
-                <label [for]="'note-' + line.lid">Observación (opcional)</label>
+                <label [for]="'note-' + line.lid">Nota para cocina (opcional)</label>
                 <input
                   [id]="'note-' + line.lid"
                   type="text"
@@ -96,7 +110,7 @@
     </div>
     <button type="button" class="btn" data-testid="close-order" [disabled]="busy()" (click)="closed.emit()">Cerrar</button>
     <button type="button" class="btn primary" data-testid="send-command" [disabled]="!canSend()" (click)="send()">
-      {{ busy() ? 'Enviando…' : 'Enviar comanda' }}
+      {{ busy() ? 'Enviando…' : 'Enviar a cocina' }}
     </button>
   </div>
 </app-dialog>

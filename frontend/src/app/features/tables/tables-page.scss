@@ -73,5 +73,46 @@
 
 .tile-number {
   font-family: var(--font-title);
+  font-size: 1.5rem;
+}
+
+// Waiter: the scanner is the main action, big and first.
+.scan-cta {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.scan-btn {
+  width: 100%;
+  min-height: 64px;
   font-size: 1.15rem;
+  font-weight: 800;
+
+  @include bp.up(bp.$bp-tablet) {
+    width: auto;
+    justify-self: start;
+    padding-inline: 32px;
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+
+  p {
+    margin: 0;
+  }
 }

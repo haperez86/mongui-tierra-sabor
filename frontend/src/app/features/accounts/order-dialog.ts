@@ -48,6 +48,12 @@ export class OrderDialog {
     }
     return [...byCategory].map(([name, products]) => ({ name, products }));
   });
+  /** Category filter chips: `null` shows every category. */
+  protected readonly category = signal<string | null>(null);
+  protected readonly visibleGroups = computed(() => {
+    const selected = this.category();
+    return selected === null ? this.groups() : this.groups().filter((g) => g.name === selected);
+  });
   protected readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -75,6 +81,14 @@ export class OrderDialog {
       window.removeEventListener('offline', off);
       query?.removeEventListener('change', onWidth);
     });
+  }
+
+  /** Portions of `productId` already in the order, shown on its card. */
+  protected inCart(productId: number): number {
+    return this.cart()
+      .lines()
+      .filter((l) => l.productId === productId)
+      .reduce((sum, l) => sum + l.quantity, 0);
   }
 
   protected noteOf(event: Event): string {
