@@ -157,13 +157,15 @@ check "reports the rollback" contains "$SCRATCH/rb.out" "Se restauró la versió
 
 begin "pre-deploy database backup"
 BK="$SCRATCH/backups"; export BACKUP_DIR="$BK" CLOCK_FILE="$SCRATCH/clock"
-fake runuser 'echo "runuser $*" >> "$SCRATCH_LOG"; if [ -n "${FAIL_DUMP:-}" ]; then exit 1; fi; echo "dump data"'
+fake runuser 'echo "runuser $*" >> "$SCRATCH_LOG"; if [ -n "${FAIL_DUMP:-}" ]; then exit 1; fi; out=""; while [ $# -gt 0 ]; do [ "$1" = -f ] && out="$2"; shift; done; [ -n "$out" ] && echo "dump data" > "$out" || exit 9'
 fake date 'if [ "$1" = "+%Y%m%d_%H%M%S" ]; then n=$(( $(cat "$CLOCK_FILE" 2>/dev/null || echo 0) + 1 )); echo $n > "$CLOCK_FILE"; printf "20260101_%06d\n" "$n"; else /bin/date "$@"; fi'
 make_package "$SCRATCH" mongui vb1
 make_package "$SCRATCH" mongui vb2
 check "dump is skipped when PREDEPLOY_BACKUP=0" bash -c "env PATH='$FAKES:$PATH' PREDEPLOY_BACKUP=0 bash '$DEPLOY_DIR/remote-install.sh' mongui 8082 '$SCRATCH/mongui-vb2.tar.gz' >/dev/null 2>&1; ! test -e '$BK'"
 check "an installed version triggers the dump" bash -c "env PATH='$FAKES:$PATH' PREDEPLOY_BACKUP=1 bash '$DEPLOY_DIR/remote-install.sh' mongui 8082 '$SCRATCH/mongui-vb1.tar.gz' >/dev/null 2>&1"
-check "dump runs as postgres with pg_dump -Fc on the database" contains "$SCRATCH_LOG" "runuser -u postgres -- pg_dump -Fc mongui"
+check "dump runs as postgres with pg_dump -Fc on the database" contains "$SCRATCH_LOG" "runuser -u postgres -- pg_dump -Fc -f"
+check "pg_dump writes the file itself with -f (no root redirection)" bash -c "grep -E 'runuser -u postgres -- pg_dump -Fc -f $BK/predeploy_vb1_[0-9_]+\\.dump mongui\$' '$SCRATCH_LOG'"
+check "install script has no redirection of pg_dump" bash -c "! grep -E 'pg_dump.*> *\"?\\\$file' '$DEPLOY_DIR/remote-install.sh'"
 check "dump file named with the version" bash -c "ls '$BK'/predeploy_vb1_*.dump"
 check "dump file is not empty" bash -c "test -s \"\$(ls '$BK'/predeploy_vb1_*.dump | head -n 1)\""
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -178,6 +180,18 @@ check "nothing was installed after the failed dump" bash -c "test \"\$(cat '$APP
 check "no empty dump left behind" bash -c "test -z \"\$(find '$BK' -name '*.dump' -empty)\""
 rm -f "$FAKES/date" "$FAKES/runuser"; unset BACKUP_DIR
 : > "$BROKEN_VERSIONS"
+
+begin "backup.sh rotates only its own dumps"
+bdir="$SCRATCH/bk-rotation"; mkdir -p "$bdir"
+for i in $(seq -w 1 20); do touch -d "2026-01-$i 03:00" "$bdir/mongui_202601${i}_030000.dump"; done
+for i in 1 2 3; do touch -d "2025-12-0$i 03:00" "$bdir/predeploy_v${i}_2025120${i}_030000.dump"; done
+fake pg_dump 'while [ $# -gt 0 ]; do [ "$1" = -f ] && echo dump > "$2"; shift; done'
+check "backup.sh exits 0" env PATH="$FAKES:$PATH" MONGUI_BACKUP_DIR="$bdir" bash "$DEPLOY_DIR/backup.sh"
+check "keeps the last 14 mongui dumps" bash -c "test \"\$(ls '$bdir'/mongui_*.dump | wc -l)\" -eq 14"
+check "keeps the 3 predeploy dumps" bash -c "test \"\$(ls '$bdir'/predeploy_*.dump | wc -l)\" -eq 3"
+check "the newest mongui dump survives" bash -c "ls '$bdir'/mongui_2026012*.dump >/dev/null"
+check "the oldest mongui dump was rotated" bash -c "! test -e '$bdir/mongui_20260101_030000.dump'"
+rm -f "$FAKES/pg_dump"
 
 # --- CA2 build-release.sh and deploy.sh ----------------------------------------------------------------------
 begin "CA2 build-release.sh"

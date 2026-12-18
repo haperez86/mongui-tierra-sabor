@@ -105,7 +105,8 @@ backup_database() {
   # The directory is created by the server setup (postgres:postgres 750) and shared with backup.sh; dumps are private (umask 077).
   mkdir -p "$dir"
   log "Respaldo de la base $db antes de instalar: $file"
-  if ! (umask 077; runuser -u postgres -- pg_dump -Fc "$db" > "$file") || [[ ! -s "$file" ]]; then
+  # postgres writes the file itself (-f), so it owns it and "sudo -u postgres pg_restore" can read it; a root redirection would not.
+  if ! (umask 077; runuser -u postgres -- pg_dump -Fc -f "$file" "$db") || [[ ! -s "$file" ]]; then
     rm -f "$file"
     log "Error: el respaldo previo falló; no se instaló nada."
     return 1

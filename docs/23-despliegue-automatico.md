@@ -128,6 +128,20 @@ Después, quitar `ADMIN_PASSWORD` de `/etc/mongui/mongui.env`.
 
 - **Deploy manual** (mismo script que CI): `bash deploy/build-release.sh deploy/apps/mongui.conf && bash deploy/deploy.sh deploy/apps/mongui.conf deploy/out/mongui-<versión>.tar.gz` (necesita llave SSH con acceso a `deploy@`).
 - **Rollback del jar:** automático si el health falla. Manual: descargar el artefacto `release-package` de una corrida anterior y pasarlo a `deploy.sh`.
-- **Rollback de datos:** las migraciones no se deshacen. Restaurar `/var/backups/mongui/predeploy_<versión>_<fecha>.dump` (ver `docs/22` §8) antes de volver a la versión anterior.
+- **Rollback de datos:** las migraciones no se deshacen. Si una versión migró la base y hay que volver atrás, restaurar el respaldo previo y reinstalar el jar anterior. `<versión>` es la que se estaba instalando cuando se tomó el respaldo; el jar anterior está en `/opt/mongui/previous/`.
+
+  ```bash
+  sudo systemctl stop mongui
+  sudo -u postgres dropdb mongui
+  sudo -u postgres createdb -O mongui -E UTF8 mongui
+  sudo -u postgres pg_restore -d mongui --no-owner --role=mongui /var/backups/mongui/predeploy_<versión>_<fecha>.dump
+  sudo cp /opt/mongui/previous/app.jar /opt/mongui/app.jar
+  sudo rm -rf /opt/mongui/dist && sudo cp -r /opt/mongui/previous/dist /opt/mongui/dist
+  sudo cp /opt/mongui/previous/VERSION /opt/mongui/VERSION
+  sudo chown -R root:mongui /opt/mongui && sudo systemctl start mongui
+  curl -s https://monguitierrasabor.innovaql.com/api/v1/health
+  ```
+
+  Los respaldos previos (`predeploy_*.dump`, últimos 10) y los diarios de `backup.sh` (`mongui_*.dump`, últimos 14) comparten carpeta pero cada mecanismo rota solo los suyos.
 - **Pruebas de los scripts:** `bash deploy/tests/run-tests.sh` (usa fakes de ssh, systemctl, curl, runuser; no toca ningún servidor).
 - Solo `backup.sh` (respaldo programado) se conserva fuera de este flujo: `sudo cp deploy/backup.sh /opt/mongui/backup.sh`.
