@@ -148,7 +148,8 @@ class OptionsIntegrationTest extends RoleApiIntegrationTest {
         long item = json.readTree(body).get("items").get(0).get("id").asLong();
         assertThat(onHand(appleStock)).isEqualTo(4);
 
-        as("laura", post("/api/v1/items/" + item + "/cancel"), null).andExpect(status().isOk());
+        // A direct drink is READY at once, so only the admin may cancel it (the waiter gets REQUIRES_APPROVAL).
+        as("admin", post("/api/v1/items/" + item + "/cancel"), null).andExpect(status().isOk());
 
         assertThat(onHand(appleStock)).isEqualTo(6);
     }

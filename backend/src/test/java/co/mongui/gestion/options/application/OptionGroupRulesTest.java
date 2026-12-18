@@ -29,6 +29,8 @@ class OptionGroupRulesTest {
         assertThat(OptionGroupService.normalize(true, true, 2, 2)).isEqualTo(new Range(2, 2));
         assertThatThrownBy(() -> OptionGroupService.normalize(false, true, 3, 2)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> OptionGroupService.normalize(false, true, 0, 0)).isInstanceOf(BusinessException.class);
+        assertThat(OptionGroupService.normalize(false, true, 0, 20)).isEqualTo(new Range(0, 20));
+        assertThatThrownBy(() -> OptionGroupService.normalize(false, true, 0, 21)).isInstanceOf(BusinessException.class);
     }
 
     @Test

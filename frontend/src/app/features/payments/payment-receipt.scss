@@ -71,6 +71,15 @@
     overflow-wrap: anywhere;
   }
 
+  .opt {
+    padding-left: 3mm;
+    font-size: 10pt;
+  }
+
+  .amount {
+    float: right;
+  }
+
   .total {
     font-size: 14pt;
     font-weight: 700;

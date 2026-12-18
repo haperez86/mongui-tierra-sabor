@@ -121,7 +121,7 @@ class ItemCancelStockIntegrationTest extends RoleApiIntegrationTest {
 
     private List<String> ledger(long commandItem) {
         return jdbcTemplate.query("""
-                SELECT type || ' ' || quantity_change || ' -> ' || quantity_after
+                SELECT type || ' ' || trim_scale(quantity_change) || ' -> ' || trim_scale(quantity_after)
                 FROM inventory_movement WHERE command_item_id = ? ORDER BY id
                 """, (rs, i) -> rs.getString(1), commandItem);
     }

@@ -1,3 +1,4 @@
+import { ItemOption } from '../../shared/options/option.model';
 /** Active payment method (`GET /payment-methods`). */
 export interface PaymentMethod {
   readonly code: string;
@@ -40,6 +41,14 @@ export interface PaymentReceipt {
   readonly tableNumber: number;
   readonly total: number;
   readonly paidAt: string;
+  /** Product lines of the account (absent in receipts from an older server). */
+  readonly items?: readonly {
+    readonly product: string;
+    readonly quantity: number;
+    readonly unitPrice: number;
+    readonly subtotal: number;
+    readonly options?: readonly ItemOption[];
+  }[];
   readonly lines: readonly {
     readonly method: string;
     readonly methodName: string;

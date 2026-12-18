@@ -164,6 +164,9 @@ public class OptionGroupService {
 
     // ---- rules (package-visible for the unit tests)
 
+    /** Same cap the admin screen applies: a group lets pick at most this many options. */
+    static final int MAX_SELECT = 20;
+
     static Range normalize(boolean required, boolean multiple, Integer min, Integer max) {
         if (!multiple) {
             return new Range(1, 1);
@@ -172,6 +175,9 @@ public class OptionGroupService {
         int lo = min == null ? (required ? 1 : 0) : min;
         if (required && lo < 1) {
             lo = 1;
+        }
+        if (hi > MAX_SELECT) {
+            throw BusinessException.rule("El máximo no puede superar " + MAX_SELECT + " opciones.");
         }
         if (hi < 1 || lo < 0 || lo > hi) {
             throw BusinessException.rule("Revisa el mínimo y el máximo: el máximo es al menos 1 y el mínimo no puede superarlo.");
