@@ -28,276 +28,101 @@
   </section>
   <app-payment-receipt [receipt]="p.receipt" />
 } @else {
-  <div class="cuentas" [class.has-detail]="account()">
-    <header class="bar no-print">
-      @if (account()) {
-        <button type="button" class="back-btn" data-testid="back-to-list" [disabled]="sending()" (click)="back()">
-          <span aria-hidden="true">‹</span> Cuentas
-        </button>
-      }
-      <div class="bar-title">
-        <p class="eyebrow">Cajero</p>
-        <h1>
-          <span class="t-list">Cuentas</span>
-          @if (account(); as a) {
-            <span class="t-detail">Mesa {{ a.table.number }}</span>
-          }
-        </h1>
-      </div>
-      <span class="counter" data-testid="open-count" [attr.aria-label]="pending().length + ' cuentas abiertas'">
-        <b>{{ pending().length }}</b> {{ pending().length === 1 ? 'abierta' : 'abiertas' }}
-      </span>
-      <button type="button" class="btn small bar-refresh" data-testid="refresh" (click)="refresh()">
-        <span aria-hidden="true">↻</span> Actualizar
+  <div class="cobros" [class.has-detail]="account()">
+    <div class="tabs no-print" role="tablist" aria-label="Cobros">
+      <button type="button" role="tab" id="tab-pending" class="tab" data-testid="tab-pending" aria-controls="panel-pending" [attr.aria-selected]="tab() === 'pending'" [class.on]="tab() === 'pending'" (click)="setTab('pending')">
+        Por cobrar
+        <span class="count" data-testid="open-count" [attr.aria-label]="pending().length + (pending().length === 1 ? ' cuenta abierta' : ' cuentas abiertas')">{{ pending().length }}</span>
       </button>
-    </header>
+      <button type="button" role="tab" id="tab-history" class="tab" data-testid="tab-history" aria-controls="panel-history" [attr.aria-selected]="tab() === 'history'" [class.on]="tab() === 'history'" (click)="setTab('history')">Historial</button>
+    </div>
 
-    <div class="split">
-      <section class="pane list-pane no-print" aria-label="Cuentas abiertas">
-        @if (notice()) {
-          <p class="warning" role="status" data-testid="pending-notice">{{ notice() }}</p>
-        }
-
-        @if (pending().length > 0) {
-          <div class="filters">
-            <label class="search">
-              <span class="sr-only">Buscar por mesa, pedido o mesero</span>
-              <input
-                type="search"
-                inputmode="search"
-                autocomplete="off"
-                placeholder="Buscar mesa, pedido o mesero"
-                data-testid="search"
-                [value]="query()"
-                (input)="setQuery(inputOf($event))"
-              />
-            </label>
-            @if (waiters().length > 1) {
-              <div class="chips" role="group" aria-label="Filtrar por mesero">
-                <button type="button" class="chip" data-testid="waiter-all" [class.on]="waiterFilter() === null" [attr.aria-pressed]="waiterFilter() === null" (click)="setWaiter(null)">Todos</button>
-                @for (w of waiters(); track w) {
-                  <button type="button" class="chip" data-testid="waiter-chip" [class.on]="waiterFilter() === w" [attr.aria-pressed]="waiterFilter() === w" (click)="setWaiter(w)">{{ w }}</button>
-                }
-              </div>
-            }
-          </div>
-        }
-
-        @if (listError()) {
-          <p class="form-error" role="alert" data-testid="pending-error">{{ listError() }}</p>
-        } @else if (loading() && pending().length === 0) {
-          <p class="muted" role="status" data-testid="pending-loading">Cargando cuentas por cobrar…</p>
-        } @else if (pending().length === 0) {
-          <p class="muted state" data-testid="pending-empty">No hay cuentas por cobrar. Cuando un mesero solicite el cierre, aparecerá aquí.</p>
-        } @else if (visible().length === 0) {
-          <div class="state" data-testid="no-match">
-            <p class="muted">Ninguna cuenta coincide con la búsqueda.</p>
-            <button type="button" class="btn small" data-testid="clear-filters" (click)="clearFilters()">Quitar filtros</button>
-          </div>
-        } @else {
-          <ul class="list">
-            @for (a of visible(); track a.id) {
-              <li>
-                <button type="button" class="card account" data-testid="pending-row" [class.selected]="account()?.id === a.id" [attr.aria-current]="account()?.id === a.id ? 'true' : null" [disabled]="opening()" (click)="open(a.id)">
-                  <span class="table-no"><span class="sr-only">Mesa {{ a.tableNumber }}</span><small aria-hidden="true">Mesa</small><b aria-hidden="true">{{ a.tableNumber }}</b></span>
-                  <span class="acc-body">
-                    <span class="acc-top">
-                      <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" [class.info]="a.status === 'OPEN'">
-                        <span aria-hidden="true">{{ cashierStatus[a.status].icon }}</span> {{ cashierStatus[a.status].label }}
-                      </span>
-                      <span class="ticket-no">Pedido #{{ a.ticketNumber }}</span>
-                    </span>
-                    <span class="acc-meta">Mesero: {{ a.waiterName }}</span>
-                    <span class="acc-meta">Abierta {{ clock(a.openedAt) }} · <b>{{ elapsed(a.openedAt) }}</b></span>
-                  </span>
-                  <span class="total">{{ money(a.total) }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        }
-
+    @if (tab() === 'history') {
+      <section class="panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history">
         <app-my-activity />
       </section>
-
-      <section class="pane detail-pane" aria-label="Detalle de la cuenta">
-        @if (account(); as a) {
-          <article class="ticket" data-testid="ticket">
-            <header class="ticket-head">
-              @if (restaurant.logoUrl(); as logo) {
-                <img class="ticket-logo" [src]="logo" alt="" />
-              }
-              <p class="ticket-name" data-testid="ticket-restaurant">{{ restaurant.identity().name }}</p>
-              @if (restaurant.identity().address) {
-                <p class="ticket-sub">{{ restaurant.identity().address }}</p>
-              }
-              @if (restaurant.identity().phone) {
-                <p class="ticket-sub">Tel. {{ restaurant.identity().phone }}</p>
-              }
-            </header>
-
-            <div class="ticket-who">
-              <p class="ticket-table" data-testid="ticket-table"><small>Mesa</small><b>{{ a.table.number }}</b></p>
-              <dl class="ticket-meta">
-                <div><dt>Pedido</dt><dd data-testid="ticket-number">#{{ a.ticketNumber }}</dd></div>
-                <div><dt>Fecha y hora</dt><dd>{{ dateTime(a.openedAt) }}</dd></div>
-                <div><dt>Mesero</dt><dd>{{ a.waiterName }}</dd></div>
-                <div><dt>Estado</dt><dd><span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" [class.info]="a.status === 'OPEN'"><span aria-hidden="true">{{ cashierStatus[a.status].icon }}</span> {{ cashierStatus[a.status].label }}</span></dd></div>
-                <div><dt>Productos</dt><dd data-testid="ticket-count">{{ itemCount() }}</dd></div>
-              </dl>
-            </div>
-
-            @if (a.commands.length === 0) {
-              <p class="muted" data-testid="no-commands">Esta cuenta no tiene comandas.</p>
-            }
-            @for (c of a.commands; track c.id) {
-              <section class="command" data-testid="pay-command">
-                <h2 class="section-title">Comanda {{ c.sequence }}</h2>
-                <ul class="items">
-                  @for (i of c.items; track i.id) {
-                    <li class="item" data-testid="pay-item" [class.cancelled]="i.status === 'CANCELLED'">
-                      <b class="item-name">{{ i.product }} ×{{ i.quantity }}</b>
-                      <span class="pill" [class.danger]="i.status === 'CANCELLED'" [class.busy]="i.status !== 'DELIVERED' && i.status !== 'CANCELLED'">{{ itemLabels[i.status] }}</span>
-                      <span class="unit">{{ i.quantity }} × {{ money(i.unitPrice) }}</span>
-                      <span class="price">{{ money(i.unitPrice * i.quantity) }}</span>
-                      @if (i.options?.length) {
-                        <ul class="options" data-testid="pay-options">
-                          @for (o of i.options; track $index) {
-                            <li data-testid="pay-option"><b>{{ o.name }}</b>@if (o.extraPrice > 0) { <span class="extra" data-testid="pay-option-extra">+ {{ money(o.extraPrice) }}</span> }</li>
-                          }
-                        </ul>
-                      }
-                      @if (i.note) {
-                        <span class="note">Nota: {{ i.note }}</span>
-                      }
-                    </li>
-                  }
-                </ul>
-              </section>
-            }
-
-            <p class="grand-total">Total a cobrar <b data-testid="pay-total">{{ money(a.total) }}</b></p>
-          </article>
-
-          @if (undelivered()) {
-            <p class="warning" role="status" data-testid="undelivered-warning">
-              Hay platos que aún no se han entregado. El cobro será rechazado hasta que se entreguen todos.
-            </p>
+    } @else {
+      <section class="panel split" id="panel-pending" role="tabpanel" aria-labelledby="tab-pending">
+        <div class="pane list-pane no-print" aria-label="Cuentas por cobrar">
+          @if (notice()) {
+            <p class="warning" role="status" data-testid="pending-notice">{{ notice() }}</p>
           }
 
-  @if (free()) {
-    <p class="muted">La cuenta no tiene valor a cobrar: se cierra sin registrar pagos.</p>
-  } @else {
-    <section class="card pay-form" aria-label="Pago">
-      <h2 class="section-title">Pago</h2>
-      <ul class="pay-lines">
-        @for (l of lines(); track l.lid; let n = $index) {
-          <li class="pay-line" data-testid="pay-line">
-            <div class="field">
-              <label [for]="'method-' + l.lid">Medio de pago</label>
-              <select [id]="'method-' + l.lid" data-testid="line-method" [disabled]="sending()" (change)="setMethod(l.lid, inputOf($event))">
-                @for (m of methods(); track m.code) {
-                  <option [value]="m.code" [selected]="m.code === l.method">{{ m.name }}</option>
-                }
-              </select>
-            </div>
-            <div class="field">
-              <label [for]="'amount-' + l.lid">Monto</label>
-              <input
-                [id]="'amount-' + l.lid"
-                type="text"
-                inputmode="numeric"
-                autocomplete="off"
-                data-testid="line-amount"
-                [disabled]="sending()"
-                [attr.aria-invalid]="amounts()[n] === null"
-                [value]="l.amount"
-                (input)="setAmount(l.lid, inputOf($event))"
-              />
-            </div>
-            @if (ruleOf(l.method) !== 'none') {
-              <div class="field reference-field">
-                <label [for]="'reference-' + l.lid">Referencia {{ ruleOf(l.method) === 'required' ? '(obligatoria)' : '(opcional)' }}</label>
+          <div class="filters">
+            @if (pending().length > 0) {
+              <label class="search">
+                <span class="sr-only">Buscar por mesa, pedido o mesero</span>
                 <input
-                  [id]="'reference-' + l.lid"
-                  type="text"
+                  type="search"
+                  inputmode="search"
                   autocomplete="off"
-                  autocapitalize="characters"
-                  spellcheck="false"
-                  [attr.maxlength]="referenceMax"
-                  data-testid="line-reference"
-                  [disabled]="sending()"
-                  [attr.aria-required]="ruleOf(l.method) === 'required'"
-                  [attr.aria-invalid]="ruleOf(l.method) === 'required' && l.reference.trim() === ''"
-                  [attr.placeholder]="'Número de la transacción de ' + methodName(l.method)"
-                  [value]="l.reference"
-                  (input)="setReference(l.lid, inputOf($event))"
+                  placeholder="Buscar mesa, pedido o mesero"
+                  data-testid="search"
+                  [value]="query()"
+                  (input)="setQuery(inputOf($event))"
                 />
-              </div>
+              </label>
             }
-            <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
-          </li>
-        }
-      </ul>
-      <button type="button" class="btn small" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
-        {{ lines().length === 0 ? 'Agregar medio de pago' : 'Agregar otro medio' }}
-      </button>
+            <button type="button" class="btn small bar-refresh" data-testid="refresh" (click)="refresh()">
+              <span aria-hidden="true">↻</span> Actualizar
+            </button>
+          </div>
+          @if (waiters().length > 1) {
+            <div class="chips" role="group" aria-label="Filtrar por mesero">
+              <button type="button" class="chip" data-testid="waiter-all" [class.on]="waiterFilter() === null" [attr.aria-pressed]="waiterFilter() === null" (click)="setWaiter(null)">Todos</button>
+              @for (w of waiters(); track w) {
+                <button type="button" class="chip" data-testid="waiter-chip" [class.on]="waiterFilter() === w" [attr.aria-pressed]="waiterFilter() === w" (click)="setWaiter(w)">{{ w }}</button>
+              }
+            </div>
+          }
 
-      @if (cashLine()) {
-        <div class="field short handover-field">
-          <label for="received">Efectivo recibido (opcional)</label>
-          <input id="received" type="text" inputmode="numeric" autocomplete="off" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
-          @if (changeDue() !== null) {
-            @if (changeDue()! >= 0) {
-              <p class="change-due" data-testid="pay-change" aria-live="polite">Cambio a devolver <b>{{ money(changeDue()!) }}</b></p>
-            } @else {
-              <p class="form-error" data-testid="pay-change-short" role="status">El efectivo recibido no alcanza: faltan {{ money(-changeDue()!) }}.</p>
-            }
+          @if (listError()) {
+            <p class="form-error" role="alert" data-testid="pending-error">{{ listError() }}</p>
+          } @else if (loading() && pending().length === 0) {
+            <p class="muted" role="status" data-testid="pending-loading">Cargando cuentas por cobrar…</p>
+          } @else if (pending().length === 0) {
+            <p class="muted state" data-testid="pending-empty">No hay cuentas por cobrar. Cuando un mesero solicite el cierre, aparecerá aquí.</p>
+          } @else if (visible().length === 0) {
+            <div class="state" data-testid="no-match">
+              <p class="muted">Ninguna cuenta coincide con la búsqueda.</p>
+              <button type="button" class="btn small" data-testid="clear-filters" (click)="clearFilters()">Quitar filtros</button>
+            </div>
+          } @else {
+            <ul class="list">
+              @for (a of visible(); track a.id) {
+                <li>
+                  <button type="button" class="card account" data-testid="pending-row" [class.requested]="a.status === 'PAYMENT_REQUESTED'" [class.selected]="account()?.id === a.id" [attr.aria-current]="account()?.id === a.id ? 'true' : null" [disabled]="opening()" (click)="open(a.id)">
+                    <span class="table-no"><span class="sr-only">Mesa {{ a.tableNumber }}</span><small aria-hidden="true">Mesa</small><b aria-hidden="true">{{ a.tableNumber }}</b></span>
+                    <span class="acc-body">
+                      <span class="acc-top">
+                        <span class="pill" [class.busy]="a.status === 'PAYMENT_REQUESTED'" [class.info]="a.status === 'OPEN'">
+                          <span aria-hidden="true">{{ cashierStatus[a.status].icon }}</span> {{ cashierStatus[a.status].label }}
+                        </span>
+                        <span class="ticket-no">#{{ a.ticketNumber }}</span>
+                      </span>
+                      <span class="acc-meta">{{ a.waiterName }}</span>
+                      <span class="acc-meta">{{ clock(a.openedAt) }} · <b>{{ elapsed(a.openedAt) }}</b></span>
+                    </span>
+                    <span class="total">{{ money(a.total) }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
           }
         </div>
-      }
 
-      <p class="sums" aria-live="polite">
-        <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
-        @if (lines().length > 0) {
-          <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
-            @if (difference() > 0) {
-              Faltan {{ money(difference()) }}
-            } @else if (difference() < 0) {
-              Sobran {{ money(-difference()) }}
-            } @else {
-              Cuadra con el total
-            }
-          </span>
-        }
-      </p>
-    </section>
-  }
-
-
-          @if (error()) {
-            <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
+        <div class="pane detail-pane" aria-label="Detalle de la cuenta">
+          @if (account(); as a) {
+            <app-pay-ticket [account]="a" [busy]="paying()" (back)="back()" (charge)="paying.set(true)" />
+          } @else {
+            <p class="muted placeholder no-print" data-testid="no-selection">Selecciona una cuenta para ver su ticket y cobrar.</p>
           }
-
-          @if (confirming()) {
-            <div class="confirm" role="alertdialog" aria-labelledby="confirm-title" data-testid="confirm-panel">
-              <p id="confirm-title">¿Registrar el pago de <b>{{ money(a.total) }}</b> de la mesa {{ a.table.number }} y cerrar la cuenta?</p>
-              <div class="confirm-actions">
-                <button type="button" class="btn primary" data-testid="confirm-payment" [disabled]="sending()" (click)="submit()">
-                  {{ sending() ? 'Registrando…' : 'Sí, registrar pago' }}
-                </button>
-                <button type="button" class="btn" data-testid="cancel-confirm" [disabled]="sending()" (click)="cancelConfirm()">Volver</button>
-              </div>
-            </div>
-          }
-
-          <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit() || confirming()" (click)="askConfirm()">
-            Registrar pago y cerrar cuenta
-          </button>
-        } @else {
-          <p class="muted placeholder" data-testid="no-selection">Selecciona una cuenta para ver su ticket y registrar el pago.</p>
-        }
+        </div>
       </section>
-    </div>
+    }
+
+    @if (paying() && account(); as a) {
+      <app-pay-sheet [account]="a" [methods]="methods()" (paid)="onPaid($event)" (closed)="paying.set(false)" (refreshed)="account.set($event)" (gone)="onGone($event)" />
+    }
   </div>
 }

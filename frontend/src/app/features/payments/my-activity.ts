@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { Pager } from '../../shared/pager/pager';
 import { formatCop } from '../accounts/accounts.model';
+import { normalize } from './accounts-view';
 import { formatWhen } from '../orders/orders.model';
 import { today } from '../orders/orders-page';
 import { PaymentReceiptTicket } from './payment-receipt';
@@ -11,7 +12,7 @@ import { PaymentsService } from './payments.service';
 export const ACTIVITY_RANGE_ORDER = 'La fecha inicial no puede ser posterior a la final.';
 
 /**
- * "Mi actividad" inside Cobros: the cashier's own indicators and payments for a day range (default: today). It reads only
+ * "Historial" inside Cobros: the cashier's own indicators and payments for a day range (default: today). It reads only
  * `/cashier/me/*`, where the server scopes everything to the signed-in cashier; it never mixes with the pending queue.
  */
 @Component({
@@ -38,6 +39,9 @@ export class MyActivity implements OnInit {
   protected readonly receiptError = signal('');
   protected readonly money = formatCop;
   protected readonly when = formatWhen;
+  /** Search text over the loaded page: table number or ticket number. */
+  protected readonly search = signal('');
+  protected readonly shown = computed(() => filterPayments(this.rows(), this.search()));
   protected readonly isToday = computed(() => this.from() === today() && this.to() === today());
 
   /** Ignores answers of a request that a newer one replaced (quick filter changes). */
@@ -45,6 +49,10 @@ export class MyActivity implements OnInit {
 
   ngOnInit(): void {
     void this.load(0);
+  }
+
+  protected onSearch(event: Event): void {
+    this.search.set((event.target as HTMLInputElement).value);
   }
 
   protected onInput(target: 'from' | 'to', event: Event): void {
@@ -117,4 +125,12 @@ export class MyActivity implements OnInit {
   protected methodLabels(row: ActivityPayment): string {
     return row.lines.map((l) => l.methodName).join(' + ');
   }
+}
+
+/** Table number (exact) or ticket number (exact or its start) when the query is digits; the ticket text otherwise. Empty = all. */
+export function filterPayments(rows: readonly ActivityPayment[], query: string): readonly ActivityPayment[] {
+  const q = normalize(query).replace(/^[#]/, '').replace(/^(mesa|ticket)\s*/, '');
+  if (q === '') return rows;
+  if (!/^\d+$/.test(q)) return [];
+  return rows.filter((r) => String(r.tableNumber) === q || String(r.ticketNumber).startsWith(q));
 }

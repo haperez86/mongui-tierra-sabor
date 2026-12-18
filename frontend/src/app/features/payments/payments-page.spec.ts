@@ -72,12 +72,28 @@ describe('PaymentsPage', () => {
     await settle();
   }
 
-  async function openDetail(detail: AccountDetail = DETAIL): Promise<void> {
+  /** Opens the ticket of the first account and, by default, the payment step ("Cobrar"). */
+  async function openDetail(detail: AccountDetail = DETAIL, openPay = true): Promise<void> {
     $('[data-testid="pending-row"]')?.click();
     http.expectOne(`${ACCOUNTS_URL}/5`).flush(detail);
     http.expectOne(PAYMENT_METHODS_URL).flush(METHODS);
     await settle();
+    if (openPay) {
+      $('[data-testid="charge"]')?.click();
+      await settle();
+    }
   }
+
+  /** The first line is made with a big method button (cash); the next ones with "Dividir / Agregar otro medio". */
+  async function addLine(): Promise<void> {
+    ($('[data-testid="add-line"]') ?? $('[data-testid="method-CASH"]'))?.click();
+    await settle();
+  }
+
+  const choose = async (code: string) => {
+    $(`[data-testid="method-${code}"]`)?.click();
+    await settle();
+  };
 
   async function type(testid: string, index: number, value: string): Promise<void> {
     const el = all(`[data-testid="${testid}"]`)[index] as HTMLInputElement | HTMLSelectElement;
@@ -88,11 +104,9 @@ describe('PaymentsPage', () => {
   }
 
   async function fillTwoLines(): Promise<void> {
-    $('[data-testid="add-line"]')?.click();
-    await settle();
+    await addLine();
+    await addLine();
     await type('line-amount', 0, '20000');
-    $('[data-testid="add-line"]')?.click();
-    await settle();
     await type('line-amount', 1, '25000');
     if (all('[data-testid="line-reference"]').length) await type('line-reference', 0, 'NQ123456');
   }
@@ -154,7 +168,8 @@ describe('PaymentsPage', () => {
     const other: Account = { ...ACCOUNT, id: 6, ticketNumber: 13, tableNumber: 9, waiterName: 'Andrés Ruiz' };
     await create([ACCOUNT, other]);
     expect(text('[data-testid="pending-row"]')).toContain('Cuenta solicitada');
-    expect(text('[data-testid="open-count"]')).toContain('2 abiertas');
+    expect(text('[data-testid="open-count"]')).toBe('2');
+    expect($('[data-testid="open-count"]')?.getAttribute('aria-label')).toBe('2 cuentas abiertas');
     const search = $('[data-testid="search"]') as HTMLInputElement;
     search.value = 'andres';
     search.dispatchEvent(new Event('input'));
@@ -176,13 +191,14 @@ describe('PaymentsPage', () => {
 
   it('renders the digital ticket and asks for confirmation before registering the payment', async () => {
     await create();
-    await openDetail();
-    expect(text('[data-testid="ticket-restaurant"]')).toContain('Monguí');
+    await openDetail(DETAIL, false);
     expect(text('[data-testid="ticket-number"]')).toBe('#12');
     expect(text('[data-testid="ticket-table"]')).toContain('4');
-    expect(text('[data-testid="ticket-count"]')).toBe('5');
-    $('[data-testid="add-line"]')?.click();
+    expect(text('[data-testid="ticket-count"]')).toBe('5 productos');
+    expect($('[data-testid="pay-sheet"]')).toBeNull();
+    $('[data-testid="charge"]')?.click();
     await settle();
+    await addLine();
     submit().click();
     fixture.detectChanges();
     expect($('[data-testid="confirm-panel"]')).not.toBeNull();
@@ -193,17 +209,65 @@ describe('PaymentsPage', () => {
     http.expectNone(PAY_URL);
   });
 
-  it('opens the detail: commands, items with state, cancelled ones struck out and excluded from the total', async () => {
+  it('shows each product on ONE line ("4 × Trucha" and its subtotal), with no kitchen status, and leaves cancelled ones out', async () => {
     await create();
-    await openDetail();
+    await openDetail(DETAIL, false);
     const items = all('[data-testid="pay-item"]');
-    expect(items).toHaveLength(3);
-    expect(items[1].textContent).toContain('Trucha ×4');
-    expect(items[1].textContent).toContain('Entregado');
-    expect(items[2].textContent).toContain('Cancelado');
-    expect(items[2].classList).toContain('cancelled');
+    expect(items).toHaveLength(2);
+    expect(text('[data-testid="pay-item-name"]')).toBe('1 × Papas fritas');
+    expect(items[1].querySelector('[data-testid="pay-item-name"]')?.textContent?.trim()).toBe('4 × Trucha');
+    expect(items[1].textContent).toMatch(/36\.000/);
+    expect(items[1].textContent).not.toMatch(/Entregado|Pendiente|Listo|preparación/);
+    expect(items[1].querySelector('.pill')).toBeNull();
+    expect(root.textContent).not.toContain('Gaseosa');
+    expect(text('[data-testid="cancelled-note"]')).toContain('1 producto cancelado');
     expect(text('[data-testid="pay-total"]')).toMatch(/45\.000/);
     expect($('[data-testid="undelivered-warning"]')).toBeNull();
+    // One command: no group title.
+    expect($('.command-title')).toBeNull();
+  });
+
+  it('groups by command with a quiet title only when there is more than one', async () => {
+    await create();
+    const second = { id: 10, sequence: 2, sentAt: '2026-12-02T18:30:00Z', items: [{ id: 30, product: 'Ajiaco', quantity: 2, unitPrice: 30000, note: null, status: 'DELIVERED' as const }] };
+    await openDetail({ ...DETAIL, commands: [...DETAIL.commands, second] }, false);
+    expect(all('.command-title').map((e) => e.textContent?.trim())).toEqual(['Comanda 1', 'Comanda 2']);
+    expect(all('[data-testid="pay-item-name"]').map((e) => e.textContent?.trim())).toContain('2 × Ajiaco');
+  });
+
+  it('keeps the TOTAL and the "Cobrar" button in the sticky footer of the ticket', async () => {
+    await create();
+    await openDetail(DETAIL, false);
+    expect($('.foot [data-testid="pay-total"]')?.textContent).toMatch(/45\.000/);
+    const charge = $('.foot [data-testid="charge"]') as HTMLButtonElement;
+    expect(charge.textContent?.trim()).toBe('Cobrar');
+    expect(charge.disabled).toBe(false);
+    expect($('.body [data-testid="charge"]')).toBeNull();
+  });
+
+  it('lists the requested bills first', async () => {
+    const open: Account = { ...ACCOUNT, id: 6, ticketNumber: 13, tableNumber: 9, status: 'OPEN', openedAt: '2026-12-02T17:00:00Z' };
+    await create([open, ACCOUNT]);
+    expect(all('[data-testid="pending-row"]').map((r) => r.textContent)).toEqual([expect.stringContaining('Mesa 4'), expect.stringContaining('Mesa 9')]);
+  });
+
+  it('opens on "Por cobrar" with the counter and switches to "Historial" and back', async () => {
+    await create([ACCOUNT, { ...ACCOUNT, id: 6, tableNumber: 9 }]);
+    expect($('[role="tablist"]')).not.toBeNull();
+    expect($('[data-testid="tab-pending"]')?.getAttribute('aria-selected')).toBe('true');
+    expect($('[data-testid="tab-history"]')?.getAttribute('aria-selected')).toBe('false');
+    expect(text('[data-testid="open-count"]')).toBe('2');
+    expect($('[data-testid="my-activity"]')).toBeNull();
+    $('[data-testid="tab-history"]')?.click();
+    await settle();
+    expect($('[data-testid="tab-history"]')?.getAttribute('aria-selected')).toBe('true');
+    expect($('[data-testid="my-activity"]')).not.toBeNull();
+    expect($('[data-testid="pending-row"]')).toBeNull();
+    expect(text('[data-testid="open-count"]')).toBe('2');
+    $('[data-testid="tab-pending"]')?.click();
+    await settle();
+    expect(all('[data-testid="pending-row"]')).toHaveLength(2);
+    expect($('[data-testid="my-activity"]')).toBeNull();
   });
 
   it('shows each line options and the surcharge only when it is above 0', async () => {
@@ -222,31 +286,35 @@ describe('PaymentsPage', () => {
   it('warns (without blocking) when a dish is not delivered yet', async () => {
     await create();
     const pending = { ...DETAIL, commands: [{ ...DETAIL.commands[0], items: [{ ...DETAIL.commands[0].items[0], status: 'READY' as const }] }] };
-    await openDetail(pending);
+    await openDetail(pending, false);
     expect(text('[data-testid="undelivered-warning"]')).toContain('platos que aún no se han entregado');
-    expect($('[data-testid="add-line"]')).not.toBeNull();
+    expect(($('[data-testid="charge"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('enables the submit only when the lines sum the total, with the running difference', async () => {
     await create();
     await openDetail();
     expect(submit().disabled).toBe(true);
-    $('[data-testid="add-line"]')?.click();
-    await settle();
-    // The first line is pre-filled with the remaining amount.
-    expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('45000');
+    await addLine();
+    // A single method carries the whole total: nothing to type, the pay button is ready.
+    expect(all('[data-testid="line-amount"]')).toHaveLength(0);
     expect(submit().disabled).toBe(false);
+    expect(submit().textContent).toMatch(/Cobrar.*45\.000/);
+    await addLine(); // split: the first line keeps the total, the second is empty
+    await type('line-method', 1, 'CARD'); // card: the reference is optional
+    expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('45000');
+    expect(submit().disabled).toBe(true);
     await type('line-amount', 0, '20000');
     expect(text('[data-testid="pay-remaining"]')).toMatch(/Faltan.*25\.000/);
     expect(submit().disabled).toBe(true);
-    await type('line-amount', 0, '50000');
+    await type('line-amount', 1, '30000');
     expect(text('[data-testid="pay-remaining"]')).toMatch(/Sobran.*5\.000/);
     expect(submit().disabled).toBe(true);
-    await type('line-amount', 0, '0');
+    await type('line-amount', 1, '0');
     expect(submit().disabled).toBe(true);
-    await type('line-amount', 0, '45000.5');
+    await type('line-amount', 1, '25000.5');
     expect(submit().disabled).toBe(true);
-    await type('line-amount', 0, '45000');
+    await type('line-amount', 1, '25000');
     expect(submit().disabled).toBe(false);
   });
 
@@ -262,8 +330,10 @@ describe('PaymentsPage', () => {
     expect($('[data-testid="pay-error"]')).toBeNull();
     all('[data-testid="remove-line"]')[1].click();
     await settle();
-    expect(all('[data-testid="line-amount"]')).toHaveLength(1);
-    expect(submit().disabled).toBe(true);
+    // Back to a single line: the big method buttons are back and the amount is the whole total again.
+    expect(all('[data-testid="line-amount"]')).toHaveLength(0);
+    expect($('[data-testid="method-NEQUI"]')).not.toBeNull();
+    expect(submit().disabled).toBe(true); // that single line holds 20000, not the total
   });
 
   it('pays with two methods: exact body and Idempotency-Key, then shows "Cuenta cerrada" and goes back to a fresh list', async () => {
@@ -295,8 +365,7 @@ describe('PaymentsPage', () => {
   it('protects against a double tap: one request while sending', async () => {
     await create();
     await openDetail();
-    $('[data-testid="add-line"]')?.click();
-    await settle();
+    await addLine();
     pay();
     pay();
     fixture.detectChanges();
@@ -309,8 +378,7 @@ describe('PaymentsPage', () => {
   it('retries the identical body with the SAME key after a network failure, and uses a NEW key when the lines change', async () => {
     await create();
     await openDetail();
-    $('[data-testid="add-line"]')?.click();
-    await settle();
+    await addLine();
     pay();
     const first = http.expectOne(PAY_URL);
     const key = first.request.headers.get('Idempotency-Key');
@@ -323,8 +391,7 @@ describe('PaymentsPage', () => {
     expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
     retry.error(new ProgressEvent('error'), { status: 0 });
     await settle();
-    await type('line-amount', 0, '40000');
-    await type('line-amount', 0, '45000');
+    await choose('CARD');
     pay();
     const changed = http.expectOne(PAY_URL);
     expect(changed.request.headers.get('Idempotency-Key')).not.toBe(key);
@@ -349,8 +416,7 @@ describe('PaymentsPage', () => {
   async function failWith(status: number, code: string | null): Promise<TestRequest> {
     await create();
     await openDetail();
-    $('[data-testid="add-line"]')?.click();
-    await settle();
+    await addLine();
     pay();
     const req = http.expectOne(PAY_URL);
     req.flush(code ? { status, code, detail: 'detalle del servidor' } : { status }, { status, statusText: 'Error' });
@@ -365,8 +431,7 @@ describe('PaymentsPage', () => {
     expect(text('[data-testid="pay-error"]')).toBe(PAYMENT_ERROR_MESSAGES['STALE_ACCOUNT']);
     expect(text('[data-testid="pay-total"]')).toMatch(/54\.000/);
     expect(all('[data-testid="line-amount"]')).toHaveLength(0);
-    $('[data-testid="add-line"]')?.click();
-    await settle();
+    await addLine();
     pay();
     expect(http.expectOne(PAY_URL).request.body.expectedVersion).toBe(8);
   });
@@ -424,11 +489,9 @@ describe('PaymentsPage', () => {
     const refs = () => all('[data-testid="line-reference"]') as HTMLInputElement[];
 
     async function twoLines(second: string): Promise<void> {
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
+      await addLine();
       await type('line-amount', 0, '20000');
-      $('[data-testid="add-line"]')?.click();
-      await settle();
       await type('line-amount', 1, '25000');
       await type('line-method', 1, second);
     }
@@ -484,16 +547,13 @@ describe('PaymentsPage', () => {
     it('a combined payment sends each line with its own reference and the cash line with none', async () => {
       await create();
       await openDetail();
-      $('[data-testid="add-line"]')?.click();
-      await settle();
-      await type('line-method', 0, 'NEQUI');
+      await addLine();
+      await choose('NEQUI');
+      await addLine();
       await type('line-amount', 0, '20000');
-      $('[data-testid="add-line"]')?.click();
-      await settle();
       await type('line-method', 1, 'DAVIPLATA');
       await type('line-amount', 1, '15000');
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
       expect(all('[data-testid="line-method"]').map((e) => (e as HTMLSelectElement).value)).toEqual(['NEQUI', 'DAVIPLATA', 'CASH']);
       await type('line-reference', 0, 'NQ123456');
       await type('line-reference', 1, ' DV987654 ');
@@ -585,9 +645,7 @@ describe('PaymentsPage', () => {
     it('$39.500 with $100.000 received: sends amount 39.500 and cashReceivedAmount 100.000, shows the change the server saved', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
-      expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('39500');
+      await addLine();
       await type('cash-received', 0, '100000');
       expect(text('[data-testid="pay-change"]')).toMatch(/60\.500/);
       expect(submit().disabled).toBe(false);
@@ -602,11 +660,44 @@ describe('PaymentsPage', () => {
       expect(text('[data-testid="result-total"]')).toMatch(/39\.500/);
     });
 
+    it('quick buttons: exact amount and the notes that cover it; tapping one fills the received value and the big change', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail(DETAIL_39500);
+      expect($('[data-testid="cash-box"]')).toBeNull();
+      await addLine();
+      const quick = () => all('[data-testid="quick-cash"]');
+      expect(quick().map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        expect.stringMatching(/^Exacto .*39\.500$/), expect.stringMatching(/50\.000$/), expect.stringMatching(/100\.000$/), expect.stringMatching(/200\.000$/),
+      ]);
+      quick()[0].click();
+      await settle();
+      expect((all('[data-testid="cash-received"]')[0] as HTMLInputElement).value).toBe('39500');
+      expect(text('[data-testid="pay-change"]')).toMatch(/Cambio a devolver.*\$\s?0/);
+      quick()[1].click();
+      await settle();
+      expect(text('[data-testid="pay-change"]')).toMatch(/10\.500/);
+      quick()[3].click();
+      await settle();
+      expect(text('[data-testid="pay-change"]')).toMatch(/160\.500/);
+      expect(submit().disabled).toBe(false);
+      pay();
+      expect(http.expectOne(PAY_URL).request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500, cashReceivedAmount: 200000 }] });
+    });
+
+    it('a note smaller than the cash line is not offered', async () => {
+      await create([ACCOUNT_39500]);
+      await openDetail({ ...DETAIL_39500, total: 120000, commands: [{ ...DETAIL_39500.commands[0], items: [{ ...DETAIL_39500.commands[0].items[0], unitPrice: 120000 }] }] });
+      await addLine();
+      expect(all('[data-testid="quick-cash"]').map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        expect.stringMatching(/^Exacto .*120\.000$/), expect.stringMatching(/200\.000$/),
+      ]);
+    });
+
     it('typing 100.000 as the CASH amount is still rejected (the account only takes its total)', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
+      await addLine();
       await type('line-amount', 0, '100000');
       expect(submit().disabled).toBe(true);
       expect(text('[data-testid="pay-remaining"]')).toContain('Sobran');
@@ -615,8 +706,7 @@ describe('PaymentsPage', () => {
     it('received below the cash line says how much is missing, shows no change and blocks the payment until fixed or cleared', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
       await type('cash-received', 0, '30000');
       expect(text('[data-testid="pay-change-short"]')).toMatch(/9\.500/);
       expect($('[data-testid="pay-change"]')).toBeNull();
@@ -628,8 +718,7 @@ describe('PaymentsPage', () => {
     it('without a received value the body carries no cashReceivedAmount (the server assumes an exact payment)', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
       pay();
       const req = http.expectOne(PAY_URL);
       expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 39500 }] });
@@ -642,11 +731,10 @@ describe('PaymentsPage', () => {
     it('with a combined payment the change is computed against the CASH line only', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await addLine();
+      await addLine();
       await type('line-amount', 0, '20000');
-      $('[data-testid="add-line"]')?.click();
-      await settle();
+      await type('line-amount', 1, '19500');
       await type('line-method', 1, 'NEQUI');
       await type('line-reference', 0, 'NQ777');
       await type('cash-received', 0, '50000');
@@ -665,9 +753,8 @@ describe('PaymentsPage', () => {
     it('without a cash line there is no cash-received field', async () => {
       await create([ACCOUNT_39500]);
       await openDetail(DETAIL_39500);
-      $('[data-testid="add-line"]')?.click();
-      await settle();
-      await type('line-method', 0, 'NEQUI');
+      await addLine();
+      await choose('NEQUI');
       expect($('[data-testid="cash-received"]')).toBeNull();
     });
   });

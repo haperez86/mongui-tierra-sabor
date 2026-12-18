@@ -106,6 +106,36 @@ describe('MyActivity', () => {
     expect(rows[1].querySelector('[data-testid="ma-cash"]')).toBeNull(); // historical cash: nothing invented
   });
 
+  it('searches by table or ticket over the loaded rows and says so when nothing matches', async () => {
+    await create();
+    const search = (v: string) => {
+      const el = $('[data-testid="ma-search"]') as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    search('4');
+    expect(all('[data-testid="ma-row"]')).toHaveLength(1);
+    expect(text('[data-testid="ma-row"]')).toContain('Mesa 4');
+    search('104');
+    expect(all('[data-testid="ma-row"]')).toHaveLength(1);
+    expect(text('[data-testid="ma-row"]')).toContain('Ticket 104');
+    search('#10');
+    expect(all('[data-testid="ma-row"]')).toHaveLength(2);
+    search('99');
+    expect(all('[data-testid="ma-row"]')).toHaveLength(0);
+    expect(text('[data-testid="ma-no-match"]')).toContain('99');
+    search('');
+    expect(all('[data-testid="ma-row"]')).toHaveLength(2);
+  });
+
+  it('keeps date, ticket and table in single-line cells and the secondary cash detail inside the methods cell', async () => {
+    await create();
+    const row = all('[data-testid="ma-row"]')[0];
+    expect(['when', 'ticket', 'mesa', 'total', 'act'].every((c) => row.querySelector(`td.${c === 'total' ? 'num' : c}`) !== null)).toBe(true);
+    expect(row.querySelector('td.lines [data-testid="ma-cash"]')).not.toBeNull();
+  });
+
   it('with no payments it says so (today wording)', async () => {
     await create({ ...SUMMARY, payments: 0, total: 0, average: 0, methods: [] }, { ...PAGE, content: [], totalElements: 0, totalPages: 0 });
     expect(text('[data-testid="ma-empty"]')).toContain('hoy');

@@ -47,3 +47,9 @@ const DATE_TIME = new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: '2-d
 
 export const clockOf = (iso: string): string => CLOCK.format(new Date(iso));
 export const dateTimeOf = (iso: string): string => DATE_TIME.format(new Date(iso));
+
+/** Accounts that asked for the bill go first; within each group the oldest is first (it has waited the longest). */
+export function sortPending(list: readonly Account[]): readonly Account[] {
+  const rank = (a: Account) => (a.status === 'PAYMENT_REQUESTED' ? 0 : 1);
+  return [...list].sort((x, y) => rank(x) - rank(y) || new Date(x.openedAt).getTime() - new Date(y.openedAt).getTime());
+}

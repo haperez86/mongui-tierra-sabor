@@ -1,0 +1,158 @@
+<div class="backdrop" data-testid="pay-backdrop" aria-hidden="true" (click)="close()"></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title" data-testid="pay-sheet" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+  <header class="head">
+    <div class="title">
+      <p class="eyebrow">Cobrar · Pedido #{{ account().ticketNumber }}</p>
+      <h2 id="pay-title">Mesa {{ account().table.number }}</h2>
+    </div>
+    <p class="due"><span>Total a cobrar</span> <b data-testid="sheet-total">{{ money(account().total) }}</b></p>
+    <button type="button" class="icon-btn" data-testid="pay-close" aria-label="Cerrar sin cobrar" [disabled]="sending()" (click)="close()">
+      <span aria-hidden="true">×</span>
+    </button>
+  </header>
+
+  <div class="body">
+    @if (free()) {
+      <p class="muted free" data-testid="free-note">La cuenta no tiene valor a cobrar: se cierra sin registrar pagos.</p>
+    } @else {
+      @if (!split()) {
+        <div class="methods" role="group" aria-label="Medio de pago">
+          @for (m of methods(); track m.code) {
+            <button
+              type="button"
+              class="method"
+              [attr.data-testid]="'method-' + m.code"
+              [class.on]="lines()[0]?.method === m.code"
+              [attr.aria-pressed]="lines()[0]?.method === m.code"
+              [disabled]="sending()"
+              (click)="pick(m.code)"
+            >{{ m.name }}</button>
+          }
+        </div>
+      }
+
+      <ul class="pay-lines">
+        @for (l of lines(); track l.lid; let n = $index) {
+          @if (split() || ruleOf(l.method) !== 'none') {
+            <li class="pay-line" data-testid="pay-line">
+              @if (split()) {
+                <div class="field">
+                  <label [for]="'method-' + l.lid">Medio de pago</label>
+                  <select [id]="'method-' + l.lid" data-testid="line-method" [disabled]="sending()" (change)="setMethod(l.lid, inputOf($event))">
+                    @for (m of methods(); track m.code) {
+                      <option [value]="m.code" [selected]="m.code === l.method">{{ m.name }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="field">
+                  <label [for]="'amount-' + l.lid">Monto</label>
+                  <input
+                    [id]="'amount-' + l.lid"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    data-testid="line-amount"
+                    [disabled]="sending()"
+                    [attr.aria-invalid]="amounts()[n] === null"
+                    [value]="l.amount"
+                    (input)="setAmount(l.lid, inputOf($event))"
+                  />
+                </div>
+              }
+              @if (ruleOf(l.method) !== 'none') {
+                <div class="field reference-field">
+                  <label [for]="'reference-' + l.lid">Referencia de {{ methodName(l.method) }} {{ ruleOf(l.method) === 'required' ? '(obligatoria)' : '(opcional)' }}</label>
+                  <input
+                    [id]="'reference-' + l.lid"
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    [attr.maxlength]="referenceMax"
+                    data-testid="line-reference"
+                    [disabled]="sending()"
+                    [attr.aria-required]="ruleOf(l.method) === 'required'"
+                    [attr.aria-invalid]="ruleOf(l.method) === 'required' && l.reference.trim() === ''"
+                    [attr.placeholder]="'Número de la transacción de ' + methodName(l.method)"
+                    [value]="l.reference"
+                    (input)="setReference(l.lid, inputOf($event))"
+                  />
+                </div>
+              }
+              @if (split()) {
+                <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
+              }
+            </li>
+          }
+        }
+      </ul>
+
+      @if (lines().length > 0) {
+        <button type="button" class="btn small split-btn" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
+          {{ split() ? 'Agregar otro medio' : 'Dividir el pago en varios medios' }}
+        </button>
+      }
+
+      @if (cashLine()) {
+        <div class="cash" data-testid="cash-box">
+          <div class="field">
+            <label for="received">Efectivo recibido</label>
+            <input id="received" type="text" inputmode="numeric" autocomplete="off" placeholder="Opcional: sin valor se cobra exacto" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
+          </div>
+          @if (quickAmounts().length > 0) {
+            <div class="quick" role="group" aria-label="Valores rápidos de efectivo recibido">
+              @for (q of quickAmounts(); track q; let first = $first) {
+                <button type="button" class="btn small" data-testid="quick-cash" [class.on]="received() === '' + q" [disabled]="sending()" (click)="setReceived('' + q)">
+                  {{ first ? 'Exacto ' : '' }}{{ money(q) }}
+                </button>
+              }
+            </div>
+          }
+          @if (changeDue() !== null) {
+            @if (changeDue()! >= 0) {
+              <p class="change" data-testid="pay-change" aria-live="polite"><span>Cambio a devolver</span> <b>{{ money(changeDue()!) }}</b></p>
+            } @else {
+              <p class="form-error" data-testid="pay-change-short" role="status">El efectivo recibido no alcanza: faltan {{ money(-changeDue()!) }}.</p>
+            }
+          }
+        </div>
+      }
+
+      @if (split()) {
+        <p class="sums" aria-live="polite">
+          <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
+          <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
+            @if (difference() > 0) {
+              Faltan {{ money(difference()) }}
+            } @else if (difference() < 0) {
+              Sobran {{ money(-difference()) }}
+            } @else {
+              Cuadra con el total
+            }
+          </span>
+        </p>
+      }
+    }
+
+    @if (error()) {
+      <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
+    }
+  </div>
+
+  <footer class="foot">
+    @if (confirming()) {
+      <div class="confirm" role="alertdialog" aria-labelledby="confirm-title" data-testid="confirm-panel">
+        <p id="confirm-title">¿Registrar el pago de <b>{{ money(account().total) }}</b> de la mesa {{ account().table.number }} y cerrar la cuenta?</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn primary" data-testid="confirm-payment" [disabled]="sending()" (click)="submit()">
+            {{ sending() ? 'Registrando…' : 'Sí, registrar pago' }}
+          </button>
+          <button type="button" class="btn" data-testid="cancel-confirm" [disabled]="sending()" (click)="cancelConfirm()">Volver</button>
+        </div>
+      </div>
+    }
+    <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit() || confirming()" (click)="askConfirm()">
+      Cobrar {{ money(account().total) }}
+    </button>
+  </footer>
+</section>

@@ -1,43 +1,61 @@
-.activity {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12));
-}
-
-.head h2 {
-  margin: 0 0 12px;
-  font-size: 1.25rem;
+// The history scrolls inside the Cobros panel; the receipt printed from here is shown alone when printing.
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 4px 12px;
-  margin-bottom: 12px;
+  gap: 0 12px;
+  margin-bottom: 10px;
+
+  .field {
+    margin-bottom: 8px;
+  }
+
+  .field.short {
+    flex: 1 1 130px;
+    max-width: 180px;
+  }
+
+  .search {
+    flex: 1 1 200px;
+    max-width: 320px;
+  }
+
+  .apply {
+    margin-bottom: 8px;
+  }
 
   .form-error {
     flex-basis: 100%;
   }
 }
 
+// Compact indicator strip: one row on tablet and desktop, two on phones.
 .kpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0 0 12px;
+  gap: 8px;
+  margin: 0 0 8px;
 }
 
 .kpi {
-  padding: 12px 14px;
-  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  background: var(--card, #fffdf8);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--surface);
 
   &.main {
     grid-column: 1 / -1;
-    order: -1;
-    border-color: var(--accent, #b8432b);
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
 
   dt {
@@ -46,31 +64,32 @@
   }
 
   dd {
-    margin: 2px 0 0;
+    margin: 0;
     font-weight: 800;
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     overflow-wrap: anywhere;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   &.main dd {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
   }
 }
 
 .methods {
   list-style: none;
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 8px;
 
   li {
     display: inline-flex;
     gap: 6px;
     padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.05);
+    border-radius: var(--radius-pill);
+    background: var(--surface-alt);
     font-size: 0.9rem;
   }
 }
@@ -78,6 +97,7 @@
 .payments {
   width: 100%;
   border-collapse: collapse;
+  background: var(--surface);
 
   th {
     text-align: left;
@@ -86,93 +106,43 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     padding: 8px 10px;
+    white-space: nowrap;
   }
 
   td {
     padding: 10px;
-    border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+    border-top: 1px solid var(--line);
     vertical-align: top;
+  }
+
+  // Date, ticket, table, amount and the action never break into two lines.
+  .when,
+  .ticket,
+  .mesa,
+  .num,
+  .act {
+    white-space: nowrap;
   }
 
   .num {
     text-align: right;
-    white-space: nowrap;
   }
 
+  .act {
+    text-align: right;
+  }
+
+  // Methods: each one on a line, with its reference or cash detail as a small secondary text right after it.
   .line {
-    display: block;
-
-    small {
-      display: block;
-    }
-  }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-// Mobile: each payment is a compact card; the cells carry their label.
-@media (max-width: 767px) {
-  .payments {
-    thead {
-      display: none;
-    }
-
-    tbody,
-    tr,
-    td {
-      display: block;
-    }
-
-    tr {
-      margin-bottom: 10px;
-      padding: 10px 12px;
-      border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
-      border-radius: 12px;
-      background: var(--card, #fffdf8);
-    }
-
-    td {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 4px 0;
-      border: 0;
-      text-align: right;
-
-      &[data-label]::before {
-        content: attr(data-label);
-        color: var(--muted);
-        font-size: 12px;
-        text-align: left;
-        flex: none;
-      }
-
-      &.lines {
-        flex-direction: column;
-        align-items: flex-end;
-      }
-    }
-
-    .act {
-      justify-content: stretch;
-
-      .btn {
-        width: 100%;
-        min-height: var(--tap-min);
-      }
-    }
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
   }
 }
 
 .receipt-view {
-  margin-top: 14px;
+  margin-bottom: 12px;
 
   h3 {
     margin: 0;
@@ -194,5 +164,101 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+}
+
+@media (min-width: 768px) {
+  .kpis {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi.main {
+    grid-column: auto;
+  }
+}
+
+// Phones: each payment is a card instead of a table row.
+@media (max-width: 767px) {
+  .payments {
+    background: none;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: grid;
+      gap: 10px;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'mesa total'
+        'when ticket'
+        'lines lines'
+        'act act';
+      gap: 2px 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-btn);
+      background: var(--surface);
+    }
+
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    .mesa {
+      grid-area: mesa;
+      font-family: var(--font-title);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .total {
+      grid-area: total;
+      font-size: 18px;
+    }
+
+    .when {
+      grid-area: when;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .ticket {
+      grid-area: ticket;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    .lines {
+      grid-area: lines;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+    }
+
+    .act {
+      grid-area: act;
+      margin-top: 8px;
+      text-align: left;
+
+      .btn {
+        width: 100%;
+        min-height: var(--tap-min);
+      }
+    }
+  }
+}
+
+@media print {
+  :host {
+    height: auto;
+    overflow: visible;
   }
 }
