@@ -20,7 +20,7 @@ Internet/LAN --HTTPS--> nginx (443) --/api/--> backend (127.0.0.1:8082)
 
 ## 2. Variables de entorno (backend, perfil `prod`)
 
-Se definen en `/etc/mongui/mongui.env` (plantilla `deploy/mongui.env.example`).
+Se definen en `/etc/mongui/mongui.env` (plantilla `deploy/env/mongui.env.example`).
 
 | Variable | Obligatoria | Notas (fuente) |
 |---|---|---|
@@ -49,35 +49,7 @@ cd ../frontend && npm ci && npm run build
 
 ## 4. Instalación en el servidor (primera vez)
 
-```bash
-# 1. Paquetes (Debian/Ubuntu)
-sudo apt install -y openjdk-21-jre-headless postgresql nginx certbot python3-certbot-nginx
-
-# 2. Base de datos
-sudo -u postgres psql -c "CREATE USER mongui WITH PASSWORD '<CAMBIAR>';"
-sudo -u postgres psql -c "CREATE DATABASE mongui OWNER mongui ENCODING 'UTF8';"
-
-# 3. Usuario y carpetas
-sudo useradd --system --home /opt/mongui --shell /usr/sbin/nologin mongui
-sudo mkdir -p /opt/mongui /etc/mongui /var/www/mongui
-sudo cp backend/target/gestion-*.jar /opt/mongui/mongui.jar
-sudo cp deploy/backup.sh /opt/mongui/backup.sh && sudo chmod +x /opt/mongui/backup.sh
-sudo cp -r frontend/dist/mongui-frontend/browser/. /var/www/mongui/
-sudo chown -R mongui:mongui /opt/mongui
-
-# 4. Variables (editar y completar <CAMBIAR>)
-sudo cp deploy/mongui.env.example /etc/mongui/mongui.env
-sudo chmod 600 /etc/mongui/mongui.env && sudoedit /etc/mongui/mongui.env
-
-# 5. Servicio
-sudo cp deploy/mongui.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now mongui
-
-# 6. nginx + HTTPS (editar <DOMINIO>)
-sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/mongui
-sudo ln -s /etc/nginx/sites-available/mongui /etc/nginx/sites-enabled/
-sudo certbot --nginx -d <DOMINIO> && sudo nginx -t && sudo systemctl reload nginx
-```
+El procedimiento vigente (usuario `mongui`, base, `/etc/mongui/mongui.env`, servicio, nginx + HTTPS, instalador fijado, llave de CI y secretos de GitHub) está en [`docs/23-despliegue-automatico.md`](23-despliegue-automatico.md), sección 2. Layout resultante: `/opt/mongui/{app.jar, dist/, VERSION, previous/}` (reemplaza el antiguo `/opt/mongui/mongui.jar` + `/var/www/mongui`).
 
 Si el servidor es solo de red local (sin dominio público), certbot no aplica: usar un certificado propio o HTTP interno (POR VERIFICAR: la cámara/QR y `window.print` del navegador pueden exigir HTTPS).
 
@@ -133,17 +105,14 @@ El logo y demás datos están en la base (`restaurant_profile`); POR VERIFICAR q
 
 ## 9. Actualizar
 
+Cada push a `main` despliega solo (pruebas → paquete → instalador del servidor), ver [`docs/23-despliegue-automatico.md`](23-despliegue-automatico.md). El instalador respalda la base antes de instalar (`/var/backups/mongui/predeploy_<versión>_<fecha>.dump`, últimos 10), reinicia el servicio y vuelve al jar anterior si `/api/v1/health` no responde.
+
 ```bash
-sudo -u postgres /opt/mongui/backup.sh                  # 1. respaldo
-sudo systemctl stop mongui                              # 2. detener
-sudo cp /opt/mongui/mongui.jar /opt/mongui/mongui.jar.prev
-sudo cp gestion-*.jar /opt/mongui/mongui.jar            # 3. nuevo jar
-sudo rm -rf /var/www/mongui/* && sudo cp -r browser/. /var/www/mongui/   # 3. nuevo dist
-sudo systemctl start mongui && journalctl -u mongui -f  # 4. Flyway migra al arrancar
 curl -s https://<DOMINIO>/api/v1/health
+journalctl -u mongui -n 50
 ```
 
-**Rollback:** las migraciones no se deshacen. Si la nueva versión falla: detener, restaurar el `.dump` de antes de actualizar (sección 8), volver `mongui.jar.prev` y el `dist` anterior. `flyway.clean-disabled: true` en prod impide borrar la base por error.
+**Rollback:** las migraciones no se deshacen. Si la nueva versión falla por datos: detener el servicio, restaurar el `.dump` de antes de actualizar (sección 8) y volver a desplegar la versión anterior.
 
 ## 10. Lista previa a la apertura
 
