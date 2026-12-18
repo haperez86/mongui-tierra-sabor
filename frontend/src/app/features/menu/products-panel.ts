@@ -115,6 +115,11 @@ export class ProductsPanel {
     return this.isListed(p) ? { label: 'En la carta', css: 'pill' } : { label: 'Categoría inactiva', css: 'pill busy' };
   }
 
+  /** Names of the option groups assigned to the product, in order: "Sabor, Marca". */
+  protected optionGroupNames(p: Product): string {
+    return (p.optionGroups ?? []).map((g) => g.name).join(', ');
+  }
+
   protected linkOf(p: Product): ProductLink | null {
     return this.#linkOf().get(p.id) ?? null;
   }

@@ -1,0 +1,47 @@
+<app-dialog [title]="group() ? 'Editar grupo de opciones' : 'Nuevo grupo de opciones'" [busy]="submitting()" (closed)="onClose()">
+  <form id="group-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+    <div class="field">
+      <label for="gf-name">Nombre del grupo * <span class="muted">(ej. Sabor, Marca, Tipo de arepa)</span></label>
+      <input id="gf-name" autocomplete="off" data-testid="group-name" [formField]="groupForm.name" [attr.aria-invalid]="!!errorOf(groupForm.name)" />
+      @if (errorOf(groupForm.name); as error) {
+        <p class="field-error" data-testid="error-group-name">{{ error }}</p>
+      }
+    </div>
+
+    <label class="check-row">
+      <input type="checkbox" data-testid="group-required" [formField]="groupForm.required" />
+      <span>Obligatorio: el mesero debe elegir antes de agregar el producto</span>
+    </label>
+
+    <label class="check-row">
+      <input type="checkbox" data-testid="group-multiple" [formField]="groupForm.multiple" />
+      <span>Se pueden elegir varias opciones (si no, se elige una sola)</span>
+    </label>
+
+    @if (multiple()) {
+      <div class="pair">
+        <div class="field">
+          <label for="gf-min">Mínimo a elegir</label>
+          <input id="gf-min" type="text" inputmode="numeric" autocomplete="off" data-testid="group-min" [formField]="groupForm.minSelect" [attr.aria-invalid]="!!errorOf(groupForm.minSelect)" />
+          @if (errorOf(groupForm.minSelect); as error) {
+            <p class="field-error" data-testid="error-group-min">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="gf-max">Máximo a elegir</label>
+          <input id="gf-max" type="text" inputmode="numeric" autocomplete="off" data-testid="group-max" [formField]="groupForm.maxSelect" [attr.aria-invalid]="!!errorOf(groupForm.maxSelect)" />
+          @if (errorOf(groupForm.maxSelect); as error) {
+            <p class="field-error" data-testid="error-group-max">{{ error }}</p>
+          }
+        </div>
+      </div>
+    }
+  </form>
+
+  <div dialogActions>
+    <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+    <button type="submit" form="group-form" class="btn primary" data-testid="save-group" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : group() ? 'Guardar cambios' : 'Crear grupo' }}
+    </button>
+  </div>
+</app-dialog>

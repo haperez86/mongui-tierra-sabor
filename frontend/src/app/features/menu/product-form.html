@@ -112,6 +112,53 @@
         </p>
       }
     </fieldset>
+    <fieldset class="link-group" data-testid="options-section">
+      <legend>Opciones del producto (opcional)</legend>
+      <p class="muted">Grupos que el mesero elige al pedir este producto, por ejemplo sabor o marca.</p>
+      @if (groupsLoading()) {
+        <p class="muted" data-testid="groups-loading">Cargando grupos de opciones…</p>
+      } @else if (groupsFailed() && groupChoices().length === 0) {
+        <p class="field-error" data-testid="groups-error">No se pudieron cargar los grupos de opciones.</p>
+      } @else if (groupChoices().length === 0) {
+        <p class="muted" data-testid="groups-empty">Todavía no hay grupos de opciones. Créalos en la sección Opciones.</p>
+      } @else {
+        <div class="chips" role="group" aria-label="Grupos de opciones">
+          @for (g of groupChoices(); track g.id) {
+            <button
+              type="button"
+              class="chip"
+              data-testid="group-chip"
+              [class.on]="assigned().includes(g.id)"
+              [attr.aria-pressed]="assigned().includes(g.id)"
+              (click)="toggleGroup(g.id)"
+            >
+              @if (assigned().includes(g.id)) {
+                <app-icon name="check" [size]="16" />
+              }
+              {{ g.name }}{{ g.active ? '' : ' (desactivado)' }}
+            </button>
+          }
+        </div>
+        @if (assignedGroups().length > 1) {
+          <p class="muted">Orden en que el mesero los ve:</p>
+        }
+        <ol class="assigned" data-testid="assigned-groups">
+          @for (g of assignedGroups(); track g.id; let first = $first; let last = $last) {
+            <li data-testid="assigned-group">
+              <span class="name">{{ g.name }}</span>
+              @if (assignedGroups().length > 1) {
+                <button type="button" class="btn icon" data-testid="assigned-up" [disabled]="first" (click)="moveGroup(g.id, 'UP')" [attr.aria-label]="'Subir ' + g.name">
+                  <app-icon name="arrow-up" />
+                </button>
+                <button type="button" class="btn icon" data-testid="assigned-down" [disabled]="last" (click)="moveGroup(g.id, 'DOWN')" [attr.aria-label]="'Bajar ' + g.name">
+                  <app-icon name="arrow-down" />
+                </button>
+              }
+            </li>
+          }
+        </ol>
+      }
+    </fieldset>
   </form>
 
   <div dialogActions>

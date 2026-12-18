@@ -2,6 +2,10 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { FieldTree, FormField, disabled, form, maxLength, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
+import { OptionGroup } from '../../shared/options/option.model';
+import { Direction, moveId, toggleAssignment } from '../options/option-rules';
+import { OptionAdminService } from '../options/option-admin.service';
+import { Icon } from '../../shared/icons/icon';
 import { Dialog } from '../../shared/dialog/dialog';
 import { serverFieldErrors } from '../../shared/forms/server-errors';
 import { Article, MAX_MOVEMENT, ProductLink, unitLabel } from '../inventory/inventory.model';
@@ -52,7 +56,7 @@ interface ProductModel {
  */
 @Component({
   selector: 'app-product-form',
-  imports: [FormField, Dialog],
+  imports: [FormField, Dialog, Icon],
   templateUrl: './product-form.html',
   styleUrl: './product-form.scss',
 })
@@ -60,6 +64,7 @@ export class ProductForm implements OnInit {
   readonly #service = inject(MenuService);
   readonly #inventory = inject(InventoryService);
   readonly #toast = inject(ToastService);
+  readonly #options = inject(OptionAdminService);
 
   /** The product to edit; `null` creates a new one. */
   readonly product = input<Product | null>(null);
@@ -88,6 +93,25 @@ export class ProductForm implements OnInit {
     return this.articles().filter((a) => a.active || a.id === own);
   });
   protected readonly submitting = signal(false);
+  /** Ids of the option groups assigned to the product, in order. */
+  protected readonly assigned = signal<readonly number[]>([]);
+  /** Active groups to choose from; `null` while loading. */
+  readonly #groups = signal<readonly OptionGroup[] | null>(null);
+  protected readonly groupsFailed = signal(false);
+  protected readonly groupsLoading = computed(() => this.#groups() === null && !this.groupsFailed());
+  /** Active groups plus the ones already assigned to the product (so an assignment is never silently dropped). */
+  protected readonly groupChoices = computed<readonly OptionGroup[]>(() => {
+    const all = [...(this.#groups() ?? [])];
+    for (const g of this.product()?.optionGroups ?? []) {
+      if (!all.some((x) => x.id === g.id)) {
+        all.push(g);
+      }
+    }
+    return all;
+  });
+  protected readonly assignedGroups = computed(() =>
+    this.assigned().flatMap((id) => this.groupChoices().find((g) => g.id === id) ?? []),
+  );
   protected readonly model = signal<ProductModel>({
     name: '',
     description: '',
@@ -138,8 +162,10 @@ export class ProductForm implements OnInit {
   });
 
   ngOnInit(): void {
+    void this.#loadGroups();
     const product = this.product();
     if (product) {
+      this.assigned.set((product.optionGroups ?? []).map((g) => g.id));
       const link = this.link();
       this.model.set({
         name: product.name,
@@ -152,6 +178,22 @@ export class ProductForm implements OnInit {
         unitsPerSale: link ? String(link.unitsPerSale) : '1',
       });
     }
+  }
+
+  async #loadGroups(): Promise<void> {
+    try {
+      this.#groups.set(await this.#options.list(false));
+    } catch {
+      this.groupsFailed.set(true);
+    }
+  }
+
+  protected toggleGroup(id: number): void {
+    this.assigned.update((ids) => toggleAssignment(ids, id));
+  }
+
+  protected moveGroup(id: number, direction: Direction): void {
+    this.assigned.update((ids) => moveId(ids, id, direction));
   }
 
   protected errorOf(field: FieldTree<unknown>): string {
@@ -174,6 +216,7 @@ export class ProductForm implements OnInit {
           categoryId: Number(m.categoryId),
           price: Number(m.price.trim()),
           kind: m.kind,
+          optionGroupIds: this.assigned(),
         };
         const current = this.product();
         const product = current

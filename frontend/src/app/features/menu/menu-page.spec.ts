@@ -9,6 +9,7 @@ import { Article, DEFAULT_UNITS, ProductLink, Recipe } from '../inventory/invent
 import { AVAILABILITY_URL, ITEMS_URL, LINKS_URL, PRODUCT_MODES_URL, RECIPES_URL, UNITS_URL } from '../inventory/inventory.service';
 import { Category, Product, ProductAvailability } from './menu.model';
 import { CATEGORIES_URL, MENU_AVAILABILITY_URL, PRODUCTS_URL } from './menu.service';
+import { OPTION_GROUPS_URL } from '../../shared/options/option.model';
 import { MenuPage } from './menu-page';
 import { ARTICLE_REQUIRED, CATEGORY_REQUIRED, LINK_FIRST, PRICE_INVALID, PRODUCT_NAME_REQUIRED, RECIPE_FIRST, UNITS_PER_SALE_INVALID } from './product-form';
 import { normalize } from './products-panel';
@@ -147,6 +148,8 @@ describe('MenuPage', () => {
   });
 
   afterEach(() => {
+    // The product form loads the active option groups when it opens: answer it so verify() only flags real leftovers.
+    http.match((r) => r.method === 'GET' && r.url === OPTION_GROUPS_URL).forEach((r) => r.flush([]));
     http.verify();
     localStorage.clear();
   });
@@ -286,6 +289,7 @@ describe('MenuPage', () => {
         categoryId: 1,
         price: 28000,
         kind: 'DISH',
+        optionGroupIds: [],
       });
       request.flush({ ...BANDEJA, id: 20, name: 'Ajiaco' });
       await settle();

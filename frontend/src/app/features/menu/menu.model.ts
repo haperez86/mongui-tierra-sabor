@@ -45,6 +45,8 @@ export interface ProductBody {
   readonly categoryId: number;
   readonly price: number;
   readonly kind: ProductKind;
+  /** Option groups assigned to the product, in the order the waiter sees them. */
+  readonly optionGroupIds: readonly number[];
 }
 
 /** Rules shared with the backend. */

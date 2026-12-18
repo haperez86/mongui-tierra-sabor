@@ -21,7 +21,7 @@ export interface NavItem {
 
 /**
  * Navigation policy: only destinations that exist are listed. The order of this array is the order of every role's menu
- * (the administrator's matches docs/04: Dashboard, Cuentas, Pedidos, Caja, Arqueo, Historial, Menú, Mesas, Cocina,
+ * (the administrator's matches docs/04: Dashboard, Cuentas, Pedidos, Caja, Arqueo, Historial, Menú, Opciones, Mesas, Cocina,
  * Inventario, Informes, Usuarios). The same list feeds the desktop sidebar, the user drawer and the phone bar, so no
  * destination is lost on small screens: what does not fit in the bar goes to "Más".
  */
@@ -36,6 +36,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'arqueo', label: 'Arqueo de caja', icon: 'arqueo', roles: ['ADMIN'], exact: true },
   { path: 'arqueo/historial', label: 'Historial de caja', icon: 'historial', roles: ['ADMIN'] },
   { path: 'menu', label: 'Menú', icon: 'carta', roles: ['ADMIN'] },
+  { path: 'opciones', label: 'Opciones', icon: 'opciones', roles: ['ADMIN'] },
   { path: 'mesas', label: 'Mesas', icon: 'mesa', roles: ['ADMIN', 'WAITER', 'CASHIER'], orderByRole: { WAITER: 5, CASHIER: 45 } },
   // The kitchen only works on its board: no dashboard and no menu.
   { path: 'cocina', label: 'Cocina', icon: 'cocina', roles: ['ADMIN', 'KITCHEN'] },

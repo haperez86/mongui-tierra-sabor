@@ -1,0 +1,115 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Menú</div>
+    <h1>Opciones de productos</h1>
+    <p class="muted">Grupos como sabor, marca o tipo que el mesero elige al tomar el pedido. Asígnalos a cada producto desde Menú.</p>
+  </div>
+  <button type="button" class="btn primary" data-testid="new-group" (click)="groupDialog.set({ group: null })">Nuevo grupo</button>
+</div>
+
+@if (failed()) {
+  <p class="form-error" role="alert" data-testid="options-error">
+    No se pudieron cargar las opciones.
+    <button type="button" class="btn small" data-testid="options-retry" (click)="load()">Reintentar</button>
+  </p>
+}
+
+@if (loading()) {
+  <p class="muted" data-testid="options-loading">Cargando opciones…</p>
+} @else if (!failed() && groups().length === 0) {
+  <p class="muted" data-testid="options-empty">Todavía no hay grupos de opciones. Crea el primero, por ejemplo "Sabor".</p>
+}
+
+<div class="group-list">
+  @for (g of groups(); track g.id; let first = $first; let last = $last) {
+    <section class="card group" [class.inactive]="!g.active" data-testid="group-card" [attr.aria-label]="'Grupo ' + g.name">
+      <header class="group-head">
+        <div class="group-title">
+          <h2 data-testid="group-title">{{ g.name }}</h2>
+          <p class="meta">
+            <span class="pill info" data-testid="group-summary">{{ summary(g) }}</span>
+            <span class="pill busy" data-testid="group-products">
+              {{ g.productCount ?? 0 }} {{ (g.productCount ?? 0) === 1 ? 'producto' : 'productos' }}
+            </span>
+            @if (!g.active) {
+              <span class="pill danger" data-testid="group-inactive">Desactivado</span>
+            }
+          </p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn icon" data-testid="group-up" [disabled]="first" (click)="moveGroup(g, 'UP')" [attr.aria-label]="'Subir grupo ' + g.name">
+            <app-icon name="arrow-up" />
+          </button>
+          <button type="button" class="btn icon" data-testid="group-down" [disabled]="last" (click)="moveGroup(g, 'DOWN')" [attr.aria-label]="'Bajar grupo ' + g.name">
+            <app-icon name="arrow-down" />
+          </button>
+          <button type="button" class="btn" data-testid="edit-group" (click)="groupDialog.set({ group: g })" [attr.aria-label]="'Editar grupo ' + g.name">Editar</button>
+          <button type="button" class="btn" data-testid="toggle-group" [disabled]="busy() === 'g' + g.id" (click)="toggleGroupActive(g)" [attr.aria-label]="(g.active ? 'Desactivar grupo ' : 'Activar grupo ') + g.name">
+            {{ g.active ? 'Desactivar' : 'Activar' }}
+          </button>
+        </div>
+      </header>
+
+      @if (g.choices.length === 0) {
+        <p class="muted" data-testid="choices-empty">Este grupo todavía no tiene opciones.</p>
+      }
+      <ul class="choice-list">
+        @for (c of g.choices; track c.id; let cFirst = $first; let cLast = $last) {
+          <li class="choice" [class.inactive]="!c.active" data-testid="choice-row">
+            <div class="choice-main">
+              <b class="choice-name" data-testid="choice-label">{{ c.name }}</b>
+              <span class="muted" data-testid="choice-price-label">{{ c.extraPrice > 0 ? '+ ' + (c.extraPrice | cop) : 'Sin costo adicional' }}</span>
+              <span class="muted" data-testid="choice-stock">
+                {{ c.inventoryItemId === null ? 'Descuenta el producto base' : 'Descuenta: ' + (articleName(c.inventoryItemId) ?? '') + ' (×' + c.unitsPerSale + ')' }}
+              </span>
+              @if (!c.active) {
+                <span class="pill danger">Desactivada</span>
+              }
+            </div>
+            <div class="actions">
+              @switch (stateOf(c)) {
+                @case ('manual') {
+                  <span class="pill danger" data-testid="choice-state"><app-icon name="ban" [size]="14" /> Agotado</span>
+                }
+                @case ('inventory') {
+                  <span class="pill danger" data-testid="choice-state"><app-icon name="alert" [size]="14" /> Agotado por inventario</span>
+                }
+                @default {
+                  <span class="pill" data-testid="choice-state"><app-icon name="check" [size]="14" /> Disponible</span>
+                }
+              }
+              <button
+                type="button"
+                class="btn"
+                data-testid="toggle-available"
+                [disabled]="busy() === 'c' + c.id"
+                (click)="toggleAvailable(g, c)"
+                [attr.aria-label]="(c.available ? 'Marcar agotada la opción ' : 'Marcar disponible la opción ') + c.name"
+              >
+                {{ c.available ? 'Marcar agotado' : 'Marcar disponible' }}
+              </button>
+              <button type="button" class="btn icon" data-testid="choice-up" [disabled]="cFirst" (click)="moveChoice(g, c, 'UP')" [attr.aria-label]="'Subir ' + c.name">
+                <app-icon name="arrow-up" />
+              </button>
+              <button type="button" class="btn icon" data-testid="choice-down" [disabled]="cLast" (click)="moveChoice(g, c, 'DOWN')" [attr.aria-label]="'Bajar ' + c.name">
+                <app-icon name="arrow-down" />
+              </button>
+              <button type="button" class="btn" data-testid="edit-choice" (click)="choiceDialog.set({ groupId: g.id, choice: c })" [attr.aria-label]="'Editar opción ' + c.name">Editar</button>
+              <button type="button" class="btn" data-testid="toggle-choice" [disabled]="busy() === 'c' + c.id" (click)="toggleChoiceActive(c)" [attr.aria-label]="(c.active ? 'Desactivar opción ' : 'Activar opción ') + c.name">
+                {{ c.active ? 'Desactivar' : 'Activar' }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+      <button type="button" class="btn soft" data-testid="new-choice" (click)="choiceDialog.set({ groupId: g.id, choice: null })">Agregar opción</button>
+    </section>
+  }
+</div>
+
+@if (groupDialog(); as d) {
+  <app-group-form [group]="d.group" (saved)="onGroupSaved($event)" (closed)="groupDialog.set(null)" />
+}
+@if (choiceDialog(); as d) {
+  <app-choice-form [groupId]="d.groupId" [choice]="d.choice" [articles]="articleRows()" (saved)="onChoiceSaved($event)" (closed)="choiceDialog.set(null)" />
+}
