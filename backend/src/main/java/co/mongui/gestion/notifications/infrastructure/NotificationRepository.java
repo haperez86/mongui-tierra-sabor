@@ -86,7 +86,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             """)
     List<ItemAlertRow> findItemAlerts(@Param("itemIds") Collection<Long> itemIds);
 
-    /** Platos {@code READY} de las cuentas no cerradas del mesero: la fuente de la pestaña "Listos". */
+    /** Platos {@code READY} de las cuentas vivas del mesero: la fuente de la pestaña "Listos". */
     @Query("""
             select new co.mongui.gestion.notifications.infrastructure.ReadyItemRow(i.id, i.commandId, i.accountId,
                 t.number, i.productName, i.quantity, i.note, i.readyAt, n.id, n.status)
@@ -95,7 +95,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             join co.mongui.gestion.tables.domain.DiningTable t on t.id = a.tableId
             left join Notification n on n.commandItemId = i.id
             where a.waiterId = :waiterId
-              and a.status <> co.mongui.gestion.accounts.domain.AccountStatus.CLOSED
+              and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
               and i.status = co.mongui.gestion.accounts.domain.ItemStatus.READY
             order by i.readyAt, i.id
             """)

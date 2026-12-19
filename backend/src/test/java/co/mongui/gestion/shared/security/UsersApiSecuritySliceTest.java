@@ -48,6 +48,7 @@ import co.mongui.gestion.accounts.application.AccountService;
 import co.mongui.gestion.accounts.application.OrderQueryService;
 import co.mongui.gestion.accounts.application.CommandService;
 import co.mongui.gestion.accounts.application.ItemCancellationService;
+import co.mongui.gestion.accounts.application.TableReleaseService;
 import co.mongui.gestion.accounts.application.ItemStatusService;
 import co.mongui.gestion.accounts.application.KitchenBoardService;
 import co.mongui.gestion.notifications.application.NotificationService;
@@ -119,6 +120,9 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private ItemCancellationService itemCancellationService;
+
+    @MockitoBean
+    private TableReleaseService tableReleaseService;
 
     @MockitoBean
     private NotificationService notificationService;

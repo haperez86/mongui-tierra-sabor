@@ -49,7 +49,8 @@ class TableServiceTest {
     @Test
     @DisplayName("H-08 una mesa con cuenta no cerrada no se desactiva: 409 y ni el estado ni el QR cambian")
     void occupiedTableIsNotDeactivated() {
-        when(occupancy.occupiedTables()).thenReturn(Map.of(ID, new Responsible(3L, "Laura Gómez")));
+        when(occupancy.occupiedTables()).thenReturn(Map.of(ID, new TableOccupancy.Occupation(new Responsible(3L, "Laura Gómez"),
+                new TableOccupancy.AccountRef(9L, 1L, 1L, false))));
         int qr = table.getQrVersion();
         int pin = table.getPinVersion();
 

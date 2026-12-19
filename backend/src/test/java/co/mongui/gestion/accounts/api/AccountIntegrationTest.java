@@ -216,15 +216,27 @@ class AccountIntegrationTest extends RoleApiIntegrationTest {
     void tablesShowResponsible() throws Exception {
         long busy = createTable(1);
         createTable(2);
-        open("laura", busy);
+        long id = open("laura", busy);
         Long lauraId = jdbcTemplate.queryForObject("SELECT id FROM app_user WHERE username = 'laura'", Long.class);
         for (String role : List.of("pedro", "camila", "admin")) {
-            as(role, get(TABLES), null).andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("OCCUPIED"))
+            var result = as(role, get(TABLES), null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].status").value("OCCUPIED"))
                     .andExpect(jsonPath("$[0].account.waiter.id").value(lauraId))
                     .andExpect(jsonPath("$[0].account.waiter.name").value("Laura Gómez"))
                     .andExpect(jsonPath("$[0].account.waiter.username").doesNotExist())
-                    .andExpect(jsonPath("$[0].account.id").doesNotExist())
                     .andExpect(jsonPath("$[1].status").value("FREE")).andExpect(jsonPath("$[1].account").doesNotExist());
+            // Los datos de la cuenta (para liberar la mesa) los reciben el cajero y el administrador, no el mesero.
+            if (role.equals("pedro")) {
+                result.andExpect(jsonPath("$[0].account.id").doesNotExist())
+                        .andExpect(jsonPath("$[0].account.version").doesNotExist())
+                        .andExpect(jsonPath("$[0].account.ticketNumber").doesNotExist())
+                        .andExpect(jsonPath("$[0].account.hasOrders").doesNotExist());
+            } else {
+                result.andExpect(jsonPath("$[0].account.id").value(id))
+                        .andExpect(jsonPath("$[0].account.version").value(1))
+                        .andExpect(jsonPath("$[0].account.ticketNumber").isNumber())
+                        .andExpect(jsonPath("$[0].account.hasOrders").value(false));
+            }
         }
     }
 
