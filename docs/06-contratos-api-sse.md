@@ -27,11 +27,12 @@ Un error sin código (por ejemplo, un `404` de recurso inexistente o un `400` de
 
 | Método y ruta | Rol | Descripción |
 |---|---|---|
-| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado (`FREE`, `OCCUPIED` o `INACTIVE`) y, en mesas ocupadas, el responsable (`account.waiter.id` y `name`; ningún otro dato del mesero) |
+| `GET /tables` | ADMIN, WAITER, CASHIER | Lista con estado derivado (`FREE`, `OCCUPIED` o `INACTIVE`) y, en mesas ocupadas, el responsable (`account.waiter.id` y `name`). Solo ADMIN y CASHIER reciben además `account.id`, `account.version` (el `expectedVersion` de liberar), `account.ticketNumber` y `account.hasOrders`; el mesero no |
 | `POST /tables` | ADMIN | Crea mesa (genera QR activo) |
 | `PATCH /tables/{id}` | ADMIN | Edita capacidad / activa / desactiva |
 | `GET /tables/{id}/qr` | ADMIN | Token y URL del QR activo |
 | `POST /tables/{id}/qr/regenerate` | ADMIN | Desactiva el anterior y crea otro |
+| `POST /tables/{id}/release` | ADMIN, CASHIER (`force=true`: solo ADMIN) | Libera una mesa ocupada. Cuerpo `{ expectedVersion, force, reason }`. La cuenta pasa a `CANCELLED` y la mesa queda libre; queda una fila en `table_release_audit`. Sin pedidos (ningún plato no cancelado): libera. Con pedidos y sin `force`: `409 TABLE_HAS_ORDERS`. Con `force=true`: exige `reason` (`400 REASON_REQUIRED`), cancela los platos no entregados (repone stock, avisa a cocina) y registra los entregados como no cobrados; nunca borra pedidos, pagos ni movimientos. `403 FORCE_ADMIN_ONLY` si un cajero envía `force=true`; el mesero siempre recibe `403`. `409 STALE_ACCOUNT` si `expectedVersion` ya no es la de la cuenta; `409 TABLE_NOT_OCCUPIED` si la mesa está libre |
 | `GET /tables/by-qr/{token}` | WAITER | Resuelve mesa por QR (`404 QR_INVALID` si inactivo) |
 
 `POST /tables` — solicitud `{ "number": 6, "capacity": 4 }` → `201`
@@ -326,6 +327,7 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 | `command.complete` | Mesero responsable | `notificationId, commandId, accountId, table, sequence` (solo comandas con ≥2 platos activos todos `READY`/`DELIVERED`; `id` = `eventSeq`; T8b Unidad 1, implementado) |
 | `kds.command.created` | KITCHEN | `commandId, sequence, sentAt, table, items[{id, product, quantity, note}]` (sin precios; solo si hay platos de cocina) |
 | `kds.item.cancelled` | KITCHEN y el mesero responsable del plato (`account.waiter_id`) | `itemId, table` (un plato `READY` cancelado descarta su notificación pendiente; ver §7.3) |
+| `table.released` | ADMIN, CASHIER y todos los meseros (el vinculado retira la mesa) | `tableId, table, accountId, waiterId`; las pantallas de mesas y cuentas se refrescan. Al reconectar el canal, todas las pantallas recargan sus datos |
 | `kds.item.updated` | KITCHEN, ADMIN | `itemId, status` y, con T8b Unidad 2 (implementado), `alert: { status, recipient }` opcional (sincroniza tableros y el estado de la alerta) |
 | `account.payment-requested` | CASHIER, ADMIN | `accountId, table, total` |
 | `account.closed` | WAITER responsable | `accountId, table` |
