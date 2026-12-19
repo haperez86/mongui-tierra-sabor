@@ -1,0 +1,58 @@
+<app-dialog [title]="'Liberar la mesa ' + table().number" [busy]="busy()" (closed)="closed.emit()">
+  <dl class="release-facts" data-testid="release-facts">
+    <div>
+      <dt>Mesero</dt>
+      <dd data-testid="release-waiter">{{ account()?.waiter?.name ?? '—' }}</dd>
+    </div>
+    <div>
+      <dt>Ticket</dt>
+      <dd data-testid="release-ticket">{{ account()?.ticketNumber !== undefined ? '#' + account()?.ticketNumber : '—' }}</dd>
+    </div>
+    <div>
+      <dt>Pedidos</dt>
+      <dd data-testid="release-orders">{{ hasOrders() ? 'Tiene pedidos sin cobrar' : 'Sin pedidos' }}</dd>
+    </div>
+  </dl>
+
+  @if (!hasOrders()) {
+    <p data-testid="release-plain">La cuenta se cancela y la mesa queda libre. El mesero deja de verla.</p>
+    <div class="field">
+      <label for="release-reason">Motivo (opcional)</label>
+      <textarea id="release-reason" rows="2" data-testid="release-reason" [attr.maxlength]="maxReason" [value]="reason()" (input)="setReason($event)"></textarea>
+    </div>
+  } @else if (canForce()) {
+    <p class="form-error" data-testid="release-warning">
+      La mesa tiene pedidos sin cobrar. Si la liberas a la fuerza, los platos que aún no se entregaron se cancelan (se
+      repone el inventario y cocina se entera) y los entregados quedan registrados como <b>no cobrados</b>. No se borra
+      ningún pedido.
+    </p>
+    <label class="check-row">
+      <input type="checkbox" data-testid="release-force" [checked]="force()" (change)="setForce($event)" />
+      <span>Liberar a la fuerza</span>
+    </label>
+    @if (force()) {
+      <div class="field">
+        <label for="release-reason">Motivo (obligatorio)</label>
+        <textarea id="release-reason" rows="2" data-testid="release-reason" [attr.maxlength]="maxReason" [value]="reason()" (input)="setReason($event)"></textarea>
+        @if (reasonMissing()) {
+          <p class="field-error" data-testid="release-reason-error">Indica el motivo para liberar una mesa con pedidos.</p>
+        }
+      </div>
+    }
+  } @else {
+    <p class="form-error" role="alert" data-testid="release-blocked">
+      La mesa tiene pedidos sin cobrar. Solo un administrador puede liberarla a la fuerza; cóbrala antes si el cliente va a pagar.
+    </p>
+  }
+
+  @if (error(); as message) {
+    <p class="form-error" role="alert" data-testid="release-error">{{ message }}</p>
+  }
+
+  <div dialogActions>
+    <button type="button" class="btn" data-testid="cancel-release" [disabled]="busy()" (click)="closed.emit()">Volver</button>
+    <button type="button" class="btn danger" data-testid="confirm-release" [disabled]="!canConfirm()" (click)="confirm()">
+      {{ busy() ? 'Liberando…' : 'Liberar mesa' }}
+    </button>
+  </div>
+</app-dialog>

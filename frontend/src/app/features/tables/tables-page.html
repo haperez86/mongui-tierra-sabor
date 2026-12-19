@@ -89,7 +89,7 @@
             <th scope="col">Mesa</th>
             <th scope="col">Capacidad</th>
             <th scope="col">Estado</th>
-            @if (isAdmin()) {
+            @if (isAdmin() || canRelease()) {
               <th scope="col"><span class="sr-only">Acciones</span></th>
             }
           </tr>
@@ -107,8 +107,14 @@
                   <small class="muted" data-testid="table-waiter">{{ w.name }}</small>
                 }
               </td>
-              @if (isAdmin()) {
+              @if (isAdmin() || canRelease()) {
                 <td class="cell-actions wrap">
+                  @if (canRelease() && t.status === 'OCCUPIED') {
+                    <button type="button" class="btn small danger" data-testid="release-table" [attr.aria-label]="'Liberar mesa ' + t.number" (click)="askRelease(t)">
+                      Liberar mesa
+                    </button>
+                  }
+                  @if (isAdmin()) {
                   <button type="button" class="btn small" data-testid="edit-table" [attr.aria-label]="'Editar mesa ' + t.number" (click)="editing.set(t)">
                     Editar
                   </button>
@@ -126,6 +132,7 @@
                   >
                     {{ t.active ? 'Desactivar' : 'Activar' }}
                   </button>
+                  }
                 </td>
               }
             </tr>
@@ -147,6 +154,15 @@
 }
 @if (toggling(); as t) {
   <app-table-toggle-dialog [table]="t" (changed)="onToggled($event)" (closed)="toggling.set(null)" />
+}
+@if (releasing(); as t) {
+  <app-release-table-dialog
+    [table]="t"
+    [canForce]="isAdmin()"
+    (released)="onReleased($event)"
+    (stale)="tables.reload()"
+    (closed)="closeRelease()"
+  />
 }
 @if (scanning()) {
   <app-scan-table [tables]="rows()" (closed)="scanning.set(false)" (picked)="onScanPicked($event)" />

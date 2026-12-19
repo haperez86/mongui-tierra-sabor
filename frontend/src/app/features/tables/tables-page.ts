@@ -3,21 +3,25 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/notifications/toast.service';
+import { watchRealtime } from '../../core/realtime/watch-realtime';
+import { formatCop } from '../accounts/accounts.model';
+import { ReleaseTableDialog } from './release-table-dialog';
 import { IdentifyPanel } from './identify-panel';
 import { ScanTable } from './scan-table';
 import { TableAccessDialog } from './table-access-dialog';
 import { TableForm } from './table-form';
 import { TableToggleDialog } from './table-toggle-dialog';
-import { DiningTable } from './tables.model';
+import { DiningTable, Released } from './tables.model';
 import { TABLES_URL, TablesService } from './tables.service';
 
 /**
  * Tables. The administrator manages them (create, capacity, activate, QR and PIN, printable QR sheet); the waiter
- * identifies a table by QR or number + PIN; the cashier only reads the active tables.
+ * identifies a table by QR or number + PIN; the cashier reads the active tables. Administrator and cashier free an
+ * occupied table ("Liberar mesa").
  */
 @Component({
   selector: 'app-tables-page',
-  imports: [TableForm, TableAccessDialog, TableToggleDialog, IdentifyPanel, ScanTable, RouterLink],
+  imports: [TableForm, TableAccessDialog, TableToggleDialog, ReleaseTableDialog, IdentifyPanel, ScanTable, RouterLink],
   templateUrl: './tables-page.html',
   styleUrl: './tables-page.scss',
 })
@@ -33,6 +37,8 @@ export class TablesPage {
   );
   protected readonly isAdmin = computed(() => this.#auth.role() === 'ADMIN');
   protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
+  /** Administrator and cashier free an occupied table; only the administrator may force one that has orders. */
+  protected readonly canRelease = computed(() => this.#auth.role() === 'ADMIN' || this.#auth.role() === 'CASHIER');
 
   /** Waiter: the identification form is a secondary action; it opens on demand, or by itself while a table is identified. */
   protected readonly identifyOpen = signal(false);
@@ -45,8 +51,39 @@ export class TablesPage {
   protected readonly editing = signal<DiningTable | null>(null);
   protected readonly showing = signal<DiningTable | null>(null);
   protected readonly toggling = signal<DiningTable | null>(null);
+  /** Id of the table whose release dialog is open: the dialog follows the list, so a reload never leaves it stale. */
+  readonly #releasingId = signal<number | null>(null);
+  protected readonly releasing = computed(() => {
+    const id = this.#releasingId();
+    const table = this.rows().find((t) => t.id === id);
+    return table && table.status === 'OCCUPIED' ? table : null;
+  });
   /** After activating a table: its current QR opens with a notice so it can be printed right away. */
   protected readonly reprint = signal(false);
+
+  constructor() {
+    // A released table (anyone's) or a reconnection of the live channel: the list is read again.
+    watchRealtime({ reload: () => this.tables.reload() });
+  }
+
+  protected askRelease(table: DiningTable): void {
+    this.#releasingId.set(table.id);
+  }
+
+  protected closeRelease(): void {
+    this.#releasingId.set(null);
+  }
+
+  protected onReleased(result: Released): void {
+    this.#releasingId.set(null);
+    const unpaid = result.deliveredUnpaidItems;
+    this.#toast.success(
+      unpaid > 0
+        ? `Mesa ${result.tableNumber} liberada. Quedaron ${unpaid} ${unpaid === 1 ? 'plato entregado' : 'platos entregados'} sin cobrar por ${formatCop(result.deliveredUnpaidTotal)}.`
+        : `Mesa ${result.tableNumber} liberada.`,
+    );
+    this.tables.reload();
+  }
 
   protected onScanPicked(table: DiningTable): void {
     this.scanning.set(false);

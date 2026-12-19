@@ -3,10 +3,14 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
+import { vi } from 'vitest';
 import { AlertsService } from '../alerts/alerts.service';
 import { SSE_FETCH } from '../alerts/alerts.service';
 import { Role } from '../auth/role';
 import { storeTestSession } from '../auth/testing';
+import { ToastService } from '../notifications/toast.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { TablesService } from '../../features/tables/tables.service';
 import { Shell } from './shell';
 
 @Component({ template: 'page' })
@@ -144,6 +148,22 @@ describe('Shell', () => {
     TestBed.resetTestingModule();
     await create('KITCHEN');
     expect(TestBed.inject(AlertsService).connection()).toBe('offline');
+  });
+
+  it('the waiter a table was released from forgets the identified table and is told', async () => {
+    await create('WAITER'); // the test session user has id 1
+    const tables = TestBed.inject(TablesService);
+    (tables as unknown as { clearCurrent: () => void }).clearCurrent = vi.fn();
+    const toast = TestBed.inject(ToastService);
+    const realtime = TestBed.inject(RealtimeService);
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 50, waiterId: 99 }); // another waiter's table
+    fixture.detectChanges();
+    expect(toast.toasts()).toHaveLength(0);
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 51, waiterId: 1 });
+    fixture.detectChanges();
+    expect(toast.toasts().map((t) => t.message)).toEqual(['La mesa 4 fue liberada.']);
   });
 
   it('stops the live alerts when the waiter logs out', async () => {

@@ -1,8 +1,10 @@
 import { ApplicationRef, Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { ToastService } from '../../core/notifications/toast.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { AlertsService } from '../../core/alerts/alerts.service';
+import { watchRealtime } from '../../core/realtime/watch-realtime';
 import {
   ACCOUNT_STATUS_LABELS, ADMIN_CANCELLABLE, AccountDetail, AccountItem, CancelTarget, ITEM_STATUS_LABELS, ItemStatus, SendResult, formatCop,
 } from './accounts.model';
@@ -27,6 +29,8 @@ export class AccountPage implements OnInit {
   readonly #alerts = inject(AlertsService);
   readonly #auth = inject(AuthService);
   readonly #app = inject(ApplicationRef);
+  readonly #router = inject(Router);
+  readonly #toast = inject(ToastService);
 
   protected readonly account = signal<AccountDetail | null>(null);
   protected readonly loading = signal(true);
@@ -67,6 +71,19 @@ export class AccountPage implements OnInit {
     this.cancelTarget.set(null);
     await this.#alerts.refresh();
     await this.load();
+  }
+
+  constructor() {
+    watchRealtime({
+      // The account of the screen was cancelled by a release: there is nothing left to operate, back to the list.
+      onReleased: (event) => {
+        if (event.accountId === Number(this.id())) {
+          this.#toast.info(`La mesa ${event.table} fue liberada: la cuenta se canceló.`);
+          void this.#router.navigate(['/cuentas']);
+        }
+      },
+      reload: () => void this.load(),
+    });
   }
 
   ngOnInit(): void {

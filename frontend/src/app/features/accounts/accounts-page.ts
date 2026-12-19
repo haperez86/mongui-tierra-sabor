@@ -4,6 +4,7 @@ import { Pager } from '../../shared/pager/pager';
 import { createPaging } from '../../shared/pager/paging';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
+import { watchRealtime } from '../../core/realtime/watch-realtime';
 import { ACCOUNT_STATUS_LABELS, Account, formatCop } from './accounts.model';
 import { AccountsService } from './accounts.service';
 
@@ -26,6 +27,11 @@ export class AccountsPage implements OnInit {
   protected readonly supervising = computed(() => this.#auth.role() === 'ADMIN');
   protected readonly labels = ACCOUNT_STATUS_LABELS;
   protected readonly money = formatCop;
+
+  constructor() {
+    // The waiter's list drops a table released from the cashier or the administrator screen, and reloads on reconnection.
+    watchRealtime({ reload: () => void this.load() });
+  }
 
   ngOnInit(): void {
     void this.load();

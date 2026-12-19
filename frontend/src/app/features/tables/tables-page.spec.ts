@@ -8,6 +8,7 @@ import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { CAPACITY_INVALID, NUMBER_INVALID } from './table-form';
 import { DiningTable, Resolved, TableAccess } from './tables.model';
+import { RealtimeService } from '../../core/realtime/realtime.service';
 import { TABLES_URL } from './tables.service';
 import { TablesPage } from './tables-page';
 
@@ -455,6 +456,136 @@ describe('TablesPage', () => {
         fixture.detectChanges();
         expect(text('[data-testid="open-account-error"]')).toBe('La mesa está inactiva.');
       });
+    });
+  });
+
+  describe('release table (administrator and cashier)', () => {
+    const account = (hasOrders: boolean, version = 3) => ({
+      waiter: { id: 4, name: 'Laura Gómez' },
+      id: 50,
+      version,
+      ticketNumber: 17,
+      hasOrders,
+    });
+    const busy = (hasOrders: boolean, version = 3): DiningTable => ({ ...T1, status: 'OCCUPIED', account: account(hasOrders, version) });
+    const RELEASE = `${TABLES_URL}/1/release`;
+    const RELEASED = {
+      accountId: 50,
+      ticketNumber: 17,
+      tableId: 1,
+      tableNumber: 1,
+      status: 'CANCELLED',
+      forced: false,
+      cancelledItems: 0,
+      deliveredUnpaidItems: 0,
+      deliveredUnpaidTotal: 0,
+    };
+
+    it.each(['ADMIN', 'CASHIER'] as const)('%s sees the button only on occupied tables', async (role) => {
+      await create(role, [busy(false), T2]);
+      expect(all('[data-testid="release-table"]').length).toBe(1);
+    });
+
+    it('the waiter never sees the button', async () => {
+      await create('WAITER', [busy(false), T2]);
+      expect($('[data-testid="release-table"]')).toBeNull();
+    });
+
+    it('shows the waiter, the ticket and that there are no orders, and frees the table with the account version', async () => {
+      await create('CASHIER', [busy(false, 5), T2]);
+      await click('[data-testid="release-table"]');
+
+      expect(text('[data-testid="release-waiter"]')).toBe('Laura Gómez');
+      expect(text('[data-testid="release-ticket"]')).toBe('#17');
+      expect(text('[data-testid="release-orders"]')).toBe('Sin pedidos');
+
+      await click('[data-testid="confirm-release"]');
+      const req = http.expectOne((r) => r.method === 'POST' && r.url === RELEASE);
+      expect(req.request.body).toEqual({ expectedVersion: 5, force: false });
+      req.flush(RELEASED);
+      await settle();
+      await reloaded([T1, T2]);
+
+      expect($('app-release-table-dialog')).toBeNull();
+      expect(all('[data-testid="table-status"]').map((e) => e.textContent?.trim())).toEqual(['Libre', 'Libre']);
+    });
+
+    it('a table with orders: the cashier cannot force it (confirm disabled, nothing sent)', async () => {
+      await create('CASHIER', [busy(true), T2]);
+      await click('[data-testid="release-table"]');
+
+      expect(text('[data-testid="release-orders"]')).toBe('Tiene pedidos sin cobrar');
+      expect(text('[data-testid="release-blocked"]')).toContain('Solo un administrador');
+      expect($('[data-testid="release-force"]')).toBeNull();
+      expect(($('[data-testid="confirm-release"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('a table with orders: the administrator must choose to force it and give a reason', async () => {
+      await create('ADMIN', [busy(true), T2]);
+      await click('[data-testid="release-table"]');
+
+      expect(($('[data-testid="confirm-release"]') as HTMLButtonElement).disabled).toBe(true);
+      expect($('[data-testid="release-reason"]')).toBeNull();
+
+      await click('[data-testid="release-force"]');
+      expect(text('[data-testid="release-warning"]')).toContain('no cobrados');
+      expect(($('[data-testid="confirm-release"]') as HTMLButtonElement).disabled).toBe(true); // reason is mandatory
+      expect(text('[data-testid="release-reason-error"]')).toContain('motivo');
+
+      await type('[data-testid="release-reason"]', '   ');
+      expect(($('[data-testid="confirm-release"]') as HTMLButtonElement).disabled).toBe(true);
+      await type('[data-testid="release-reason"]', 'Se fueron sin pagar');
+      expect(($('[data-testid="confirm-release"]') as HTMLButtonElement).disabled).toBe(false);
+
+      await click('[data-testid="confirm-release"]');
+      const req = http.expectOne((r) => r.method === 'POST' && r.url === RELEASE);
+      expect(req.request.body).toEqual({ expectedVersion: 3, force: true, reason: 'Se fueron sin pagar' });
+      req.flush({ ...RELEASED, forced: true, cancelledItems: 2, deliveredUnpaidItems: 1, deliveredUnpaidTotal: 12000 });
+      await settle();
+      await reloaded([T1, T2]);
+      expect($('app-release-table-dialog')).toBeNull();
+    });
+
+    it('a 409 (the account changed) stays in the dialog with the server message and reloads the list', async () => {
+      await create('ADMIN', [busy(false), T2]);
+      await click('[data-testid="release-table"]');
+      await click('[data-testid="confirm-release"]');
+      http
+        .expectOne((r) => r.method === 'POST' && r.url === RELEASE)
+        .flush({ detail: 'La cuenta cambió mientras la revisabas. Actualiza e inténtalo de nuevo.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      await reloaded([busy(true, 4), T2]);
+
+      expect(text('[data-testid="release-error"]')).toContain('La cuenta cambió');
+      // The dialog follows the refreshed list: now it shows the orders that arrived.
+      expect(text('[data-testid="release-orders"]')).toBe('Tiene pedidos sin cobrar');
+    });
+
+    it('the dialog closes by itself when the list shows the table free (released from another screen)', async () => {
+      await create('ADMIN', [busy(false), T2]);
+      await click('[data-testid="release-table"]');
+      expect($('app-release-table-dialog')).not.toBeNull();
+
+      TestBed.inject(RealtimeService).publishTableReleased({ tableId: 1, table: 1, accountId: 50, waiterId: 4 });
+      await reloaded([T1, T2]);
+      expect($('app-release-table-dialog')).toBeNull();
+    });
+  });
+
+  describe('live updates', () => {
+    it('reloads the list when a table is released and when the channel reconnects, not on creation', async () => {
+      await create('CASHIER', [T1, T2]);
+      const realtime = TestBed.inject(RealtimeService);
+
+      realtime.publishTableReleased({ tableId: 9, table: 9, accountId: 1, waiterId: 2 });
+      await reloaded([T1, T2]);
+
+      realtime.publishConnected(); // first connection: nothing to reload
+      fixture.detectChanges();
+      await settle();
+      http.expectNone((r) => r.url === TABLES_URL);
+      realtime.publishConnected(); // a reconnection
+      await reloaded([T1, T2]);
     });
   });
 

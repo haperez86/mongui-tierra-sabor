@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { storeTestSession } from '../../core/auth/testing';
+import { RealtimeService } from '../../core/realtime/realtime.service';
 import { Account } from './accounts.model';
 import { ACCOUNTS_URL } from './accounts.service';
 import { AccountsPage } from './accounts-page';
@@ -47,6 +48,26 @@ describe('AccountsPage', () => {
     expect(rows[0].textContent).toMatch(/25\.000/);
     expect(rows[0].getAttribute('href')).toBe('/cuentas/5');
     expect(rows[1].textContent).toContain('Cierre solicitado');
+  });
+
+  it('drops a released table without a manual reload, and reloads when the channel reconnects', async () => {
+    await create();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    const realtime = TestBed.inject(RealtimeService);
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 5, waiterId: 1 });
+    await settle();
+    http.expectOne(ACCOUNTS_URL).flush([]);
+    await settle();
+    expect($('[data-testid="accounts-empty"]')).not.toBeNull();
+
+    realtime.publishConnected(); // first connection: no reload
+    realtime.publishConnected();
+    await settle();
+    http.expectOne(ACCOUNTS_URL).flush([ACCOUNT]);
+    await settle();
+    expect(root.querySelectorAll('[data-testid="account-row"]')).toHaveLength(1);
   });
 
   it('says so when the waiter has no open accounts', async () => {
