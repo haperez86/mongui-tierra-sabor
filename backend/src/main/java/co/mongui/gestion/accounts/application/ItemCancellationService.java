@@ -76,15 +76,8 @@ public class ItemCancellationService {
         if (role == Role.WAITER && item.getStatus() != ItemStatus.PENDING) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "REQUIRES_APPROVAL", REQUIRES_APPROVAL);
         }
-        // D2: se repone si el plato aún no se preparó: PENDING, o una venta directa (sin cocina) que nació READY y no se
-        // entregó. Un plato de cocina en preparación o listo ya usó sus ingredientes.
-        boolean restock = item.getStatus() == ItemStatus.PENDING
-                || (item.getStatus() == ItemStatus.READY && !item.isRoutesToKitchen());
         Instant now = clock.instant();
-        item.cancel(now, userId);
-        if (restock) {
-            stock.restore(item.getId(), userId, now);
-        }
+        applyCancellation(item, userId, now);
         account.registerCancellation();
         // Un plato READY cancelado descarta su notificación sin pasar a ATTENDED: las consultas de notificaciones y de
         // "Listos" ya excluyen los platos CANCELLED, así que no hay estado que cambiar (Q2).
@@ -93,5 +86,41 @@ public class ItemCancellationService {
         // Con el plato fuera, los restantes pueden haber quedado todos listos: resumen "comanda completa" (E6-6).
         alerts.commandProgress(item.getCommandId(), accountId);
         return new Cancelled(item.getId(), item.getStatus(), account.getVersion());
+    }
+
+    /**
+     * Cancela un plato no entregado como parte de liberar la mesa (solo un administrador, con la cuenta ya bloqueada
+     * por {@link TableReleaseService}). Hace lo mismo que {@link #cancel}: repone el stock del plato que no se preparó
+     * y avisa a cocina y al mesero ({@code kds.item.cancelled}). Difiere en dos cosas, a propósito: no exige la cuenta
+     * {@code OPEN} (una {@code PAYMENT_REQUESTED} también se libera) ni sube su versión (la liberación la sube una vez
+     * al cancelar la cuenta) y no evalúa el resumen "comanda completa", porque la comanda ya no se va a entregar.
+     *
+     * <p>Cocina y el mesero no toman el bloqueo de la cuenta: un plato puede pasar a entregado mientras se espera su
+     * bloqueo. Entonces no se cancela y se devuelve tal cual ({@code DELIVERED}) para que quede como no cobrado.
+     *
+     * @return el plato, ya bloqueado: {@code CANCELLED} si lo cancelé, {@code DELIVERED} si ya estaba entregado
+     */
+    CommandItem cancelForRelease(Account account, long itemId, long userId) {
+        CommandItem item = items.lockById(itemId).orElseThrow(() -> BusinessException.notFound(ItemStatusService.NOT_FOUND));
+        if (item.getStatus() == ItemStatus.DELIVERED || item.getStatus() == ItemStatus.CANCELLED) {
+            return item;
+        }
+        applyCancellation(item, userId, clock.instant());
+        events.publishEvent(new ItemCancelledEvent(item.getId(), item.getCommandId(), account.getId()));
+        realtime.itemCancelled(item.getId(), account.getTableId(), account.getWaiterId());
+        return item;
+    }
+
+    /**
+     * Cancela el plato y, D2, repone el stock si aún no se preparó: PENDING, o una venta directa (sin cocina) que nació
+     * READY y no se entregó. Un plato de cocina en preparación o listo ya usó sus ingredientes.
+     */
+    private void applyCancellation(CommandItem item, long userId, Instant now) {
+        boolean restock = item.getStatus() == ItemStatus.PENDING
+                || (item.getStatus() == ItemStatus.READY && !item.isRoutesToKitchen());
+        item.cancel(now, userId);
+        if (restock) {
+            stock.restore(item.getId(), userId, now);
+        }
     }
 }

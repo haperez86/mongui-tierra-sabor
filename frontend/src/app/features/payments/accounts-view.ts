@@ -5,6 +5,7 @@ export const CASHIER_STATUS: Readonly<Record<AccountStatus, { readonly label: st
   OPEN: { label: 'Abierta', icon: '◔' },
   PAYMENT_REQUESTED: { label: 'Cuenta solicitada', icon: '🧾' },
   CLOSED: { label: 'Pagada', icon: '✓' },
+  CANCELLED: { label: 'Cancelada', icon: '✕' },
 };
 
 /** Lower-case and strip accents so "gomez" finds "Gómez". */

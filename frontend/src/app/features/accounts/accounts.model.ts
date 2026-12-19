@@ -1,11 +1,12 @@
 import { ItemOption } from '../../shared/options/option.model';
-export type AccountStatus = 'OPEN' | 'PAYMENT_REQUESTED' | 'CLOSED';
+export type AccountStatus = 'OPEN' | 'PAYMENT_REQUESTED' | 'CLOSED' | 'CANCELLED';
 export type ItemStatus = 'PENDING' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
 
 export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   OPEN: 'Abierta',
   PAYMENT_REQUESTED: 'Cierre solicitado',
   CLOSED: 'Cerrada',
+  CANCELLED: 'Cancelada',
 };
 
 export const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {

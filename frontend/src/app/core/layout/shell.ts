@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -14,6 +15,9 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AlertBanner } from '../alerts/alert-banner';
 import { AlertsService } from '../alerts/alerts.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { ToastService } from '../notifications/toast.service';
+import { TablesService } from '../../features/tables/tables.service';
 import { BrandLogo } from '../../shared/brand/brand-logo';
 import { Icon } from '../../shared/icons/icon';
 import { lockScroll } from '../../shared/scroll-lock';
@@ -59,6 +63,9 @@ export class Shell {
   readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
   readonly #alerts = inject(AlertsService);
+  readonly #realtime = inject(RealtimeService);
+  readonly #tables = inject(TablesService);
+  readonly #toast = inject(ToastService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly readyCount = this.#alerts.readyCount;
@@ -117,6 +124,29 @@ export class Shell {
       }
     });
     inject(DestroyRef).onDestroy(() => this.#alerts.stop());
+    // Administrator and cashier follow the table events on their own channel (the waiter's rides on the alerts one).
+    effect(() => {
+      const role = this.#auth.role();
+      if ((role === 'ADMIN' || role === 'CASHIER') && this.#auth.user()) {
+        this.#realtime.start();
+      } else {
+        this.#realtime.stop();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.#realtime.stop());
+    // The waiter the released table was linked to loses it: the identified table (and its pass) is forgotten.
+    effect(() => {
+      const last = this.#realtime.released();
+      if (!last || last.event.waiterId !== this.#auth.user()?.id) {
+        return;
+      }
+      untracked(() => {
+        if (this.#tables.current()?.table.id === last.event.tableId) {
+          this.#tables.clearCurrent();
+        }
+        this.#toast.info(`La mesa ${last.event.table} fue liberada.`);
+      });
+    });
 
     // Scroll lock follows the drawer; released if the shell is destroyed while open.
     let release: (() => void) | null = null;

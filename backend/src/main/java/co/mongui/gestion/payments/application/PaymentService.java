@@ -47,6 +47,7 @@ public class PaymentService {
     public static final String CLOSE_NOT_REQUESTED = "La cuenta aún no tiene el cierre solicitado: el mesero debe solicitarlo.";
     public static final String CASH_CLOSED = "No hay una caja abierta: ábrela para cobrar.";
     public static final String ALREADY_CLOSED = "La cuenta ya está cerrada.";
+    public static final String ALREADY_CANCELLED = "La cuenta se canceló al liberar la mesa: ya no se puede cobrar.";
     public static final String STALE_ACCOUNT = "La cuenta cambió desde que se cargó: revísala antes de cobrar.";
     public static final String UNDELIVERED_ITEMS = "Hay platos sin entregar: entrégalos antes de cobrar.";
     public static final String PAYMENT_MISMATCH = "La suma de los pagos no coincide con el total de la cuenta.";
@@ -112,6 +113,9 @@ public class PaymentService {
                 .orElseThrow(() -> BusinessException.notFound(AccountService.NOT_FOUND));
         if (account.getStatus() == AccountStatus.CLOSED) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "ACCOUNT_NOT_OPEN", ALREADY_CLOSED);
+        }
+        if (account.getStatus() == AccountStatus.CANCELLED) {
+            throw BusinessException.coded(HttpStatus.CONFLICT, "ACCOUNT_NOT_OPEN", ALREADY_CANCELLED);
         }
         if (account.getStatus() != AccountStatus.PAYMENT_REQUESTED) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "CLOSE_NOT_REQUESTED", CLOSE_NOT_REQUESTED);

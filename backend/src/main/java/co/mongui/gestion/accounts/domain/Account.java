@@ -91,6 +91,11 @@ public class Account {
         return version;
     }
 
+    /** Viva: ni cobrada ni cancelada; es la única que ocupa la mesa. */
+    public boolean isLive() {
+        return status == AccountStatus.OPEN || status == AccountStatus.PAYMENT_REQUESTED;
+    }
+
     public boolean isResponsible(long userId) {
         return waiterId == userId;
     }
@@ -140,6 +145,19 @@ public class Account {
             throw new IllegalStateException("Solo una cuenta PAYMENT_REQUESTED se reabre: " + status);
         }
         status = AccountStatus.OPEN;
+        version++;
+    }
+
+    /**
+     * {@code OPEN | PAYMENT_REQUESTED → CANCELLED}: la mesa se liberó sin cobro. Fija {@code closedAt} (el CHECK de la
+     * base lo exige junto con {@code CANCELLED}) y sube la versión. Sobre una cuenta ya terminal no hay transición.
+     */
+    public void release(Instant now) {
+        if (status != AccountStatus.OPEN && status != AccountStatus.PAYMENT_REQUESTED) {
+            throw new IllegalStateException("Solo una cuenta OPEN o PAYMENT_REQUESTED se libera: " + status);
+        }
+        status = AccountStatus.CANCELLED;
+        closedAt = now;
         version++;
     }
 }

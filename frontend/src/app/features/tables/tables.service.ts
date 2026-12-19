@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { DiningTable, ResolveBody, Resolved, TableAccess, TablePass } from './tables.model';
+import { DiningTable, ReleaseBody, Released, ResolveBody, Resolved, TableAccess, TablePass } from './tables.model';
 
 export const TABLES_URL = '/api/v1/tables';
 
@@ -39,6 +39,11 @@ export class TablesService {
 
   regeneratePin(id: number): Promise<TableAccess> {
     return firstValueFrom(this.#http.post<TableAccess>(`${TABLES_URL}/${id}/pin/regenerate`, {}));
+  }
+
+  /** Administrator and cashier: frees an occupied table (its account is cancelled). `force` is administrator only. */
+  release(id: number, body: ReleaseBody): Promise<Released> {
+    return firstValueFrom(this.#http.post<Released>(`${TABLES_URL}/${id}/release`, body));
   }
 
   async resolve(body: ResolveBody): Promise<Resolved> {

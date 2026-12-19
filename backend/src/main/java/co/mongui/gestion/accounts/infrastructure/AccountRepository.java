@@ -15,9 +15,21 @@ import jakarta.persistence.LockModeType;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
 
-    /** Cuenta no cerrada de una mesa (a lo sumo una: lo garantiza el índice único parcial). */
-    @Query("select a from Account a where a.tableId = :tableId and a.status <> co.mongui.gestion.accounts.domain.AccountStatus.CLOSED")
+    /** Cuenta viva de una mesa, ni cobrada ni cancelada (a lo sumo una: lo garantiza el índice único parcial). */
+    @Query("""
+            select a from Account a where a.tableId = :tableId
+              and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+            """)
     Optional<Account> findNotClosedByTable(@Param("tableId") Long tableId);
+
+    /** Solo el id de la cuenta viva de una mesa: quien va a bloquearla la carga después, ya bloqueada, sin estado viejo. */
+    @Query("""
+            select a.id from Account a where a.tableId = :tableId
+              and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+            """)
+    Optional<Long> findNotClosedIdByTable(@Param("tableId") Long tableId);
 
     /** La cuenta bloqueada (FOR UPDATE): serializa comandas, cancelaciones y cambios de estado sobre ella. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -31,11 +43,13 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     List<Account> findByWaiterAndStatuses(@Param("waiterId") Long waiterId,
             @Param("statuses") Collection<AccountStatus> statuses);
 
-    /** Mesa ocupada y su responsable: una fila por cuenta no cerrada. */
+    /** Mesa ocupada, su responsable y su cuenta: una fila por cuenta viva. */
     @Query("""
-            select new co.mongui.gestion.accounts.infrastructure.OccupiedRow(a.tableId, u.id, u.fullName)
+            select new co.mongui.gestion.accounts.infrastructure.OccupiedRow(a.tableId, u.id, u.fullName, a.id,
+                a.version, a.ticketNumber)
             from Account a join co.mongui.gestion.users.domain.AppUser u on u.id = a.waiterId
-            where a.status <> co.mongui.gestion.accounts.domain.AccountStatus.CLOSED
+            where a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
             """)
     List<OccupiedRow> findOccupied();
 

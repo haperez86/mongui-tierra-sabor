@@ -54,6 +54,25 @@ public interface CommandItemRepository extends JpaRepository<CommandItem, Long> 
             """)
     List<KitchenRow> findKitchenBoard();
 
+    /**
+     * Platos no cancelados de una cuenta como filas sueltas (no entidades): quien libera la mesa decide con ellas y
+     * carga cada plato después, ya bloqueado, para no leer un estado viejo en caché.
+     */
+    @Query("""
+            select new co.mongui.gestion.accounts.infrastructure.LiveItemRow(i.id, i.status, i.unitPrice * i.quantity)
+            from CommandItem i
+            where i.accountId = :accountId and i.status <> co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED
+            order by i.id
+            """)
+    List<LiveItemRow> findLiveRows(@Param("accountId") Long accountId);
+
+    /** Ids de las cuentas, entre {@code accountIds}, con al menos un plato no cancelado (tienen pedidos). */
+    @Query("""
+            select distinct i.accountId from CommandItem i
+            where i.accountId in :accountIds and i.status <> co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED
+            """)
+    List<Long> accountIdsWithOrders(@Param("accountIds") Collection<Long> accountIds);
+
     /** Total cobrable por cuenta (los platos cancelados no cuentan): pares {@code [accountId, total]}. */
     @Query("""
             select i.accountId, sum(i.unitPrice * i.quantity) from CommandItem i

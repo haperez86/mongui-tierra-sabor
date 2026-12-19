@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RealtimeService } from '../../core/realtime/realtime.service';
 import { vi } from 'vitest';
 import { AlertsService } from '../../core/alerts/alerts.service';
 import { storeTestSession } from '../../core/auth/testing';
@@ -60,6 +61,23 @@ describe('AccountPage', () => {
     vi.clearAllMocks();
   });
   afterEach(() => localStorage.clear());
+
+  it('leaves the account for the list when its table is released, and ignores other tables', async () => {
+    await create();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const realtime = TestBed.inject(RealtimeService);
+
+    realtime.publishTableReleased({ tableId: 9, table: 8, accountId: 77, waiterId: 1 });
+    await settle();
+    http.expectOne(URL).flush(DETAIL); // another account: the page just reloads
+    await settle();
+    expect(navigate).not.toHaveBeenCalled();
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 5, waiterId: 1 });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/cuentas']);
+    http.match(URL).forEach((r) => r.flush(DETAIL));
+  });
 
   it('shows the account, its commands, dishes with state, observation and total', async () => {
     await create();

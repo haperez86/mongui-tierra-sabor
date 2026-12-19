@@ -22,6 +22,13 @@ public interface RealtimeEvents {
     void itemCancelled(long itemId, long tableId, long waiterId);
 
     /**
+     * Se liberó una mesa ({@code table.released}): la cuenta quedó {@code CANCELLED} y la mesa libre. Lo reciben
+     * administrador, cajero y meseros: las pantallas de mesas se refrescan y la app del mesero vinculado
+     * ({@code waiterId}) retira la mesa.
+     */
+    void tableReleased(long tableId, int tableNumber, long accountId, long waiterId);
+
+    /**
      * Un plato cambió de estado, o su alerta pasó a {@code RECEIVED}: {@code kds.item.updated}, para sincronizar los
      * tableros. {@code alert} (puede ser nulo) es el estado de la alerta de un plato {@code READY} (E6-5).
      */
