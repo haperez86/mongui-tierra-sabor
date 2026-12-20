@@ -73,6 +73,8 @@ class SecurityConfig {
                         // Caja y arqueo: los opera solo el administrador (apertura, movimientos, conteo, cierre y consulta
                         // de la caja abierta). El cajero solo cobra.
                         .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("ADMIN")
+                        // Correcciones (anular, quitar, reiniciar y su auditoría): solo el administrador.
+                        .requestMatchers("/api/v1/corrections", "/api/v1/corrections/**").hasRole("ADMIN")
                         // Informes: solo el administrador.
                         .requestMatchers("/api/v1/reports", "/api/v1/reports/**").hasRole("ADMIN")
                         // Pedidos (supervisión de comandas): solo el administrador.

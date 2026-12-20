@@ -19,7 +19,8 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
      * <p>Mesa: la de la cuenta de la comanda. Estado: la comanda coincide si alguno de sus platos lo tiene (un
      * {@code exists}, así que una comanda con varios platos del mismo estado no se repite). Sin parámetros nulos:
      * {@code anyTable} y {@code anyStatus} desactivan el filtro y {@code table} y {@code status} entonces se ignoran,
-     * porque PostgreSQL no siempre infiere el tipo de un parámetro nulo.
+     * porque PostgreSQL no siempre infiere el tipo de un parámetro nulo. Una comanda sin platos activos (todos cancelados)
+     * no aparece, salvo que se busque justamente el estado cancelado.
      */
     @Query(value = """
             select c from Command c
@@ -29,6 +30,9 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
                     where a.id = c.accountId and t.number = :table))
               and (:anyStatus = true or exists (
                     select 1 from CommandItem i where i.commandId = c.id and i.status = :status))
+              and (exists (select 1 from CommandItem x where x.commandId = c.id
+                             and x.status <> co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED)
+                   or (:anyStatus = false and :status = co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED))
             order by c.sentAt desc, c.id desc
             """,
             countQuery = """
@@ -39,6 +43,9 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
                     where a.id = c.accountId and t.number = :table))
               and (:anyStatus = true or exists (
                     select 1 from CommandItem i where i.commandId = c.id and i.status = :status))
+              and (exists (select 1 from CommandItem x where x.commandId = c.id
+                             and x.status <> co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED)
+                   or (:anyStatus = false and :status = co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED))
             """)
     org.springframework.data.domain.Page<Command> searchSent(@Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
             @Param("anyTable") boolean anyTable, @Param("table") int table,

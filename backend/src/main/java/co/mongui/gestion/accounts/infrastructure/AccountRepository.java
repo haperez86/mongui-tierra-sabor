@@ -19,7 +19,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Query("""
             select a from Account a where a.tableId = :tableId
               and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
-                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.VOIDED)
             """)
     Optional<Account> findNotClosedByTable(@Param("tableId") Long tableId);
 
@@ -27,7 +28,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Query("""
             select a.id from Account a where a.tableId = :tableId
               and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
-                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.VOIDED)
             """)
     Optional<Long> findNotClosedIdByTable(@Param("tableId") Long tableId);
 
@@ -49,7 +51,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
                 a.version, a.ticketNumber)
             from Account a join co.mongui.gestion.users.domain.AppUser u on u.id = a.waiterId
             where a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
-                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.VOIDED)
             """)
     List<OccupiedRow> findOccupied();
 

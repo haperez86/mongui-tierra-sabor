@@ -11,13 +11,19 @@ import co.mongui.gestion.cash.domain.CashMovementType;
 
 public interface CashMovementRepository extends JpaRepository<CashMovement, Long> {
 
+    /** Anula los movimientos vivos de una caja (corrección del administrador); devuelve cuántos. */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update CashMovement m set m.voidedAt = :now where m.cashSessionId = :sessionId and m.voidedAt is null")
+    int voidBySession(@Param("sessionId") Long sessionId, @Param("now") java.time.Instant now);
+
     List<CashMovement> findByCashSessionIdOrderByCreatedAtAscIdAsc(Long cashSessionId);
 
-    @Query("select coalesce(sum(m.amount), 0) from CashMovement m where m.cashSessionId = :sessionId and m.type = :type")
+    @Query("select coalesce(sum(m.amount), 0) from CashMovement m where m.cashSessionId = :sessionId and m.type = :type"
+            + " and m.voidedAt is null")
     long sumBySessionAndType(@Param("sessionId") Long sessionId, @Param("type") CashMovementType type);
 
     /** Ingresos y egresos por turno y tipo (una sola consulta para varios turnos): {@code [sessionId, type, total]}. */
     @Query("select m.cashSessionId, m.type, sum(m.amount) from CashMovement m where m.cashSessionId in :sessionIds"
-            + " group by m.cashSessionId, m.type")
+            + " and m.voidedAt is null group by m.cashSessionId, m.type")
     List<Object[]> sumBySessionsAndType(@Param("sessionIds") java.util.Collection<Long> sessionIds);
 }

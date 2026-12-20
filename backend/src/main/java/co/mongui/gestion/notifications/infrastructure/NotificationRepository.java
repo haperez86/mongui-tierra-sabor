@@ -96,7 +96,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             left join Notification n on n.commandItemId = i.id
             where a.waiterId = :waiterId
               and a.status not in (co.mongui.gestion.accounts.domain.AccountStatus.CLOSED,
-                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED)
+                                   co.mongui.gestion.accounts.domain.AccountStatus.CANCELLED,
+                                   co.mongui.gestion.accounts.domain.AccountStatus.VOIDED)
               and i.status = co.mongui.gestion.accounts.domain.ItemStatus.READY
             order by i.readyAt, i.id
             """)
