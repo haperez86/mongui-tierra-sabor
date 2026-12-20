@@ -17,7 +17,7 @@ import {
   ReadyNotification,
   STREAM_URL,
 } from './alerts.model';
-import { RealtimeService, TableReleasedEvent } from '../realtime/realtime.service';
+import { CORRECTION_EVENTS, CorrectionEventName, RealtimeService, TableReleasedEvent } from '../realtime/realtime.service';
 import { SSE_FETCH, reconnectDelay } from '../realtime/sse-transport';
 import { SseParser } from './sse-parser';
 
@@ -205,6 +205,8 @@ export class AlertsService {
     } else if (event === 'table.released') {
       // One channel per waiter: the table events go to the screens through the shared realtime service.
       this.#realtime.publishTableReleased(payload as TableReleasedEvent);
+    } else if (CORRECTION_EVENTS.includes(event)) {
+      this.#realtime.publishCorrection(event as CorrectionEventName);
     }
   }
 

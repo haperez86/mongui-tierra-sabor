@@ -63,6 +63,20 @@ describe('RealtimeService', () => {
     expect(service.released()).toBeNull();
   });
 
+  it.each(['account.voided', 'cash.voided', 'data.reset'] as const)('%s is published as a correction event', async (name) => {
+    const first = stream();
+    begin('ADMIN', first.response);
+    service.start();
+    await settle();
+    expect(service.correction()).toBeNull();
+    first.push(`event:${name}\ndata:{}\n\n`);
+    await settle();
+    expect(service.correction()?.name).toBe(name);
+    first.push(`event:${name}\ndata:{}\n\n`);
+    await settle();
+    expect(service.correction()?.n).toBe(2);
+  });
+
   it('the same table released twice still produces two changes', () => {
     begin('ADMIN');
     const event = { tableId: 3, table: 4, accountId: 50, waiterId: 7 };

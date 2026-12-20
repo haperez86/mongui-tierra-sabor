@@ -60,7 +60,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas', 'Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
+    ['ADMIN', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas', 'Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración', 'Correcciones']],
     ['CASHIER', ['Cobros', 'Mesas']],
     ['WAITER', ['Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Cocina']],
@@ -82,7 +82,7 @@ describe('Shell', () => {
       fixture.detectChanges();
       expect(more.getAttribute('aria-expanded')).toBe('true');
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(true);
-      expect(navLabels()).toHaveLength(17);
+      expect(navLabels()).toHaveLength(18);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(false);
@@ -113,7 +113,7 @@ describe('Shell', () => {
       await create('ADMIN');
       expect(titles()).toEqual(['Operación', 'Caja', 'Menú', 'Inventario', 'Administración']);
       const groups = Array.from(root.querySelectorAll('.nav-group')).map((g) => g.querySelectorAll('[data-testid="nav-link"]').length);
-      expect(groups).toEqual([4, 4, 2, 4, 3]);
+      expect(groups).toEqual([4, 4, 2, 4, 4]);
     });
 
     it('shows no title when the role has a single section', async () => {
@@ -201,7 +201,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toHaveLength(17); // names stay in the DOM
+      expect(navLabels()).toHaveLength(18); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

@@ -1,0 +1,116 @@
+/** Maximum length of the reason the server accepts for any correction. */
+export const CORRECTION_REASON_MAX = 200;
+/** Word the administrator types to confirm the operational data reset. */
+export const RESET_CONFIRMATION = 'REINICIAR';
+
+export interface OpenAccountItem {
+  readonly itemId: number;
+  readonly commandSequence: number;
+  readonly productName: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly subtotal: number;
+  readonly status: string;
+  /** Whether "Devolver al inventario" starts checked (the dish was not ready yet). */
+  readonly restockDefault: boolean;
+  readonly stockDeducted: boolean;
+}
+
+export interface OpenAccount {
+  readonly accountId: number;
+  readonly ticketNumber: number;
+  readonly tableId: number;
+  readonly tableNumber: number;
+  readonly waiterName: string;
+  readonly status: 'OPEN' | 'PAYMENT_REQUESTED';
+  /** Version to send back as `expectedVersion`. */
+  readonly version: number;
+  readonly total: number;
+  readonly items: readonly OpenAccountItem[];
+}
+
+export interface PaidAccount {
+  readonly accountId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly paidAt: string;
+  readonly methods: readonly string[];
+  readonly cashSessionId: number;
+  readonly cashSessionStatus: string;
+  readonly version: number;
+  readonly voidable: boolean;
+  readonly blockedReason: string | null;
+}
+
+export interface CashSessionRow {
+  readonly id: number;
+  readonly status: string;
+  readonly openedAt: string;
+  readonly openingAmount: number;
+  readonly activePayments: number;
+  readonly cashIn: number;
+  readonly cashOut: number;
+  readonly version: number;
+  readonly voidable: boolean;
+  readonly blockedReason: string | null;
+}
+
+export type AuditKind = 'TABLE_RELEASE' | 'ITEM_REMOVED' | 'ACCOUNT_VOIDED' | 'CASH_SESSION_VOIDED' | 'DATA_RESET';
+
+export const AUDIT_KIND_LABELS: Record<AuditKind, string> = {
+  TABLE_RELEASE: 'Mesa liberada',
+  ITEM_REMOVED: 'Producto quitado',
+  ACCOUNT_VOIDED: 'Cobro anulado',
+  CASH_SESSION_VOIDED: 'Caja anulada',
+  DATA_RESET: 'Datos reiniciados',
+};
+
+export interface AuditEntry {
+  readonly id: number;
+  readonly kind: AuditKind;
+  readonly actorName: string;
+  readonly at: string;
+  readonly entityType: string;
+  readonly entityId: number | null;
+  readonly reason: string | null;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export interface AuditPage {
+  readonly content: readonly AuditEntry[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+}
+
+export interface RemoveItemBody {
+  readonly expectedVersion: number;
+  readonly restock: boolean;
+  readonly reason: string;
+}
+
+export interface VoidAccountBody {
+  readonly expectedVersion: number;
+  readonly restock: boolean;
+  readonly reason: string;
+}
+
+export interface VoidCashBody {
+  readonly expectedVersion: number;
+  readonly reason: string;
+}
+
+export interface ResetBody {
+  readonly confirmation: string;
+  readonly reason: string;
+}
+
+export interface ResetResult {
+  readonly backupFile: string;
+  readonly deleted: Record<string, number>;
+}
+
+/** Short JSON answer of the item/account/cash actions (not relied upon by the screens beyond success). */
+export type CorrectionResult = Record<string, unknown>;

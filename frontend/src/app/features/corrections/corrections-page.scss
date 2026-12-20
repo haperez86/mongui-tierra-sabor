@@ -1,0 +1,26 @@
+.card {
+  margin-bottom: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+}
+
+.account {
+  margin-bottom: 12px;
+}
+
+.blocked {
+  display: block;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.danger-zone {
+  border: 1px solid #c0392b;
+}

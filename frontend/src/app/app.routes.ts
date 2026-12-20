@@ -97,6 +97,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/cash/cash-history-page').then((m) => m.CashHistoryPage),
       },
       {
+        path: 'correcciones',
+        title: 'Correcciones · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/corrections/corrections-page').then((m) => m.CorrectionsPage),
+      },
+      {
+        path: 'correcciones/auditoria',
+        title: 'Auditoría de correcciones · Monguí',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/corrections/audit-page').then((m) => m.AuditPage),
+      },
+      {
         path: 'cocina',
         title: 'Cocina · Monguí',
         data: { roles: ['KITCHEN', 'ADMIN'] },
