@@ -3,10 +3,14 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
+import { vi } from 'vitest';
 import { AlertsService } from '../alerts/alerts.service';
 import { SSE_FETCH } from '../alerts/alerts.service';
 import { Role } from '../auth/role';
 import { storeTestSession } from '../auth/testing';
+import { ToastService } from '../notifications/toast.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { TablesService } from '../../features/tables/tables.service';
 import { Shell } from './shell';
 
 @Component({ template: 'page' })
@@ -56,7 +60,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string[]]>([
-    ['ADMIN', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas', 'Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración']],
+    ['ADMIN', ['Dashboard', 'Pedidos', 'Cocina', 'Mesas', 'Cuentas', 'Caja', 'Arqueo de caja', 'Historial de caja', 'Menú', 'Opciones', 'Inventario', 'Compras', 'Proveedores', 'Costos', 'Informes', 'Usuarios', 'Configuración', 'Correcciones']],
     ['CASHIER', ['Cobros', 'Mesas']],
     ['WAITER', ['Mesas', 'Cuentas', 'Listos']],
     ['KITCHEN', ['Cocina']],
@@ -78,7 +82,7 @@ describe('Shell', () => {
       fixture.detectChanges();
       expect(more.getAttribute('aria-expanded')).toBe('true');
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(true);
-      expect(navLabels()).toHaveLength(17);
+      expect(navLabels()).toHaveLength(18);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
       expect($('[data-testid="sidebar"]')?.classList.contains('open')).toBe(false);
@@ -109,7 +113,7 @@ describe('Shell', () => {
       await create('ADMIN');
       expect(titles()).toEqual(['Operación', 'Caja', 'Menú', 'Inventario', 'Administración']);
       const groups = Array.from(root.querySelectorAll('.nav-group')).map((g) => g.querySelectorAll('[data-testid="nav-link"]').length);
-      expect(groups).toEqual([4, 4, 2, 4, 3]);
+      expect(groups).toEqual([4, 4, 2, 4, 4]);
     });
 
     it('shows no title when the role has a single section', async () => {
@@ -144,6 +148,22 @@ describe('Shell', () => {
     TestBed.resetTestingModule();
     await create('KITCHEN');
     expect(TestBed.inject(AlertsService).connection()).toBe('offline');
+  });
+
+  it('the waiter a table was released from forgets the identified table and is told', async () => {
+    await create('WAITER'); // the test session user has id 1
+    const tables = TestBed.inject(TablesService);
+    (tables as unknown as { clearCurrent: () => void }).clearCurrent = vi.fn();
+    const toast = TestBed.inject(ToastService);
+    const realtime = TestBed.inject(RealtimeService);
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 50, waiterId: 99 }); // another waiter's table
+    fixture.detectChanges();
+    expect(toast.toasts()).toHaveLength(0);
+
+    realtime.publishTableReleased({ tableId: 3, table: 4, accountId: 51, waiterId: 1 });
+    fixture.detectChanges();
+    expect(toast.toasts().map((t) => t.message)).toEqual(['La mesa 4 fue liberada.']);
   });
 
   it('stops the live alerts when the waiter logs out', async () => {
@@ -181,7 +201,7 @@ describe('Shell', () => {
       expect(button?.getAttribute('aria-label')).toBe('Expandir menú lateral');
       expect(button?.getAttribute('aria-expanded')).toBe('false');
       expect(localStorage.getItem('mongui.sidebar')).toBe('collapsed');
-      expect(navLabels()).toHaveLength(17); // names stay in the DOM
+      expect(navLabels()).toHaveLength(18); // names stay in the DOM
     });
 
     it('honours a stored preference over the width rule', async () => {

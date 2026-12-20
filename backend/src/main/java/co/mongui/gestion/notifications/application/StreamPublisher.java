@@ -71,6 +71,31 @@ class StreamPublisher implements RealtimeEvents {
     }
 
     @Override
+    public void tableReleased(long tableId, int tableNumber, long accountId, long waiterId) {
+        StreamHub.Event event = new StreamHub.Event(null, "table.released",
+                Map.of("tableId", tableId, "table", tableNumber, "accountId", accountId, "waiterId", waiterId));
+        AfterCommit.run(() -> hub.toRoles(Set.of(Role.ADMIN, Role.CASHIER, Role.WAITER), event));
+    }
+
+    @Override
+    public void accountVoided(long accountId, long tableId) {
+        StreamHub.Event event = new StreamHub.Event(null, "account.voided", Map.of("accountId", accountId, "tableId", tableId));
+        AfterCommit.run(() -> hub.toRoles(Set.of(Role.ADMIN, Role.CASHIER, Role.WAITER), event));
+    }
+
+    @Override
+    public void cashSessionVoided(long cashSessionId) {
+        StreamHub.Event event = new StreamHub.Event(null, "cash.voided", Map.of("cashSessionId", cashSessionId));
+        AfterCommit.run(() -> hub.toRoles(Set.of(Role.ADMIN, Role.CASHIER), event));
+    }
+
+    @Override
+    public void dataReset() {
+        StreamHub.Event event = new StreamHub.Event(null, "data.reset", Map.of());
+        AfterCommit.run(() -> hub.toRoles(Set.of(Role.values()), event));
+    }
+
+    @Override
     public void itemUpdated(long itemId, ItemStatus status, ItemAlerts.AlertState alert) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("itemId", itemId);

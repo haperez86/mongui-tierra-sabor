@@ -39,6 +39,10 @@ public class CashMovement {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Marca de anulación (corrección del administrador): un movimiento anulado no suma a entradas ni salidas. */
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
     protected CashMovement() {
     }
 
@@ -50,6 +54,10 @@ public class CashMovement {
         this.reason = reason;
         this.userId = userId;
         this.createdAt = createdAt;
+    }
+
+    public Instant getVoidedAt() {
+        return voidedAt;
     }
 
     public Long getId() {

@@ -41,17 +41,23 @@ class TableController {
         this.occupancy = occupancy;
     }
 
+    /** Las respuestas de gestión (crear, editar, activar) son del administrador: traen los datos de la cuenta. */
     private TableResponse respond(DiningTable table) {
-        return TableResponse.from(table, occupancy.occupiedTables().get(table.getId()));
+        return TableResponse.from(table, occupancy.occupiedTables().get(table.getId()), true);
     }
 
-    /** Administrador: todas; mesero y cajero: solo las activas. Las ocupadas traen el responsable (id y nombre). */
+    /**
+     * Administrador: todas; mesero y cajero: solo las activas. Las ocupadas traen el responsable (id y nombre) y, para
+     * administrador y cajero, los datos de la cuenta que necesita liberar la mesa.
+     */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'WAITER', 'CASHIER')")
     List<TableResponse> list(Authentication authentication) {
         boolean activeOnly = !CurrentUser.hasRole(authentication, "ADMIN");
+        boolean withAccount = !CurrentUser.hasRole(authentication, "WAITER");
         var occupied = occupancy.occupiedTables();
-        return tables.list(activeOnly).stream().map(t -> TableResponse.from(t, occupied.get(t.getId()))).toList();
+        return tables.list(activeOnly).stream()
+                .map(t -> TableResponse.from(t, occupied.get(t.getId()), withAccount)).toList();
     }
 
     @PostMapping

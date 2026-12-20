@@ -91,4 +91,36 @@ class AccountTest {
         assertThat(account.getStatus()).isEqualTo(AccountStatus.PAYMENT_REQUESTED);
         assertThat(account.getVersion()).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("liberar una cuenta OPEN o PAYMENT_REQUESTED la deja CANCELLED con closed_at y sube la versión")
+    void release() {
+        Instant now = Instant.parse("2026-12-02T20:00:00Z");
+        Account open = open();
+        open.release(now);
+        assertThat(open.getStatus()).isEqualTo(AccountStatus.CANCELLED);
+        assertThat(open.getClosedAt()).isEqualTo(now);
+        assertThat(open.getVersion()).isEqualTo(2);
+        assertThat(open.isLive()).isFalse();
+
+        Account requested = open();
+        requested.requestClose();
+        requested.release(now);
+        assertThat(requested.getStatus()).isEqualTo(AccountStatus.CANCELLED);
+        assertThat(requested.getVersion()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("una cuenta cobrada o ya cancelada no se libera")
+    void terminalAccountsAreNotReleased() {
+        Instant now = Instant.parse("2026-12-02T20:00:00Z");
+        Account closed = open();
+        closed.requestClose();
+        closed.close(now);
+        assertThatThrownBy(() -> closed.release(now)).isInstanceOf(IllegalStateException.class);
+        Account cancelled = open();
+        cancelled.release(now);
+        assertThatThrownBy(() -> cancelled.release(now)).isInstanceOf(IllegalStateException.class);
+        assertThat(cancelled.getVersion()).isEqualTo(2);
+    }
 }

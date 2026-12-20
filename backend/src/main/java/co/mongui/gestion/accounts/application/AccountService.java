@@ -175,7 +175,10 @@ public class AccountService {
         List<CommandItem> all = items.findByAccountIdOrderByIdAsc(id);
         Map<Long, List<CommandItem>> byCommand = new HashMap<>();
         all.forEach(i -> byCommand.computeIfAbsent(i.getCommandId(), k -> new java.util.ArrayList<>()).add(i));
+        // Una comanda sin platos activos (todos cancelados, p. ej. por una corrección) ya no se muestra.
         List<CommandView> commandViews = commands.findByAccountIdOrderBySequenceAsc(id).stream()
+                .filter(c -> byCommand.getOrDefault(c.getId(), List.of()).stream()
+                        .anyMatch(i -> i.getStatus() != co.mongui.gestion.accounts.domain.ItemStatus.CANCELLED))
                 .map(c -> new CommandView(c, byCommand.getOrDefault(c.getId(), List.of()))).toList();
         DiningTable table = tables.findById(account.getTableId()).orElseThrow();
         long total = all.stream().mapToLong(CommandItem::subtotal).sum();

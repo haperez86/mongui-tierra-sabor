@@ -91,6 +91,11 @@ public class Account {
         return version;
     }
 
+    /** Viva: ni cobrada ni cancelada; es la única que ocupa la mesa. */
+    public boolean isLive() {
+        return status == AccountStatus.OPEN || status == AccountStatus.PAYMENT_REQUESTED;
+    }
+
     public boolean isResponsible(long userId) {
         return waiterId == userId;
     }
@@ -140,6 +145,39 @@ public class Account {
             throw new IllegalStateException("Solo una cuenta PAYMENT_REQUESTED se reabre: " + status);
         }
         status = AccountStatus.OPEN;
+        version++;
+    }
+
+    /**
+     * {@code CLOSED → VOIDED}: el administrador anuló una cuenta ya cobrada. Conserva {@code closedAt} y sube la
+     * versión. Cualquier otro estado no se anula.
+     */
+    public void voidPaid() {
+        if (status != AccountStatus.CLOSED) {
+            throw new IllegalStateException("Solo una cuenta CLOSED se anula: " + status);
+        }
+        status = AccountStatus.VOIDED;
+        version++;
+    }
+
+    /** Quitar un plato por corrección cambia lo cobrable en una cuenta OPEN o PAYMENT_REQUESTED: sube la versión. */
+    public void registerCorrection() {
+        if (!isLive()) {
+            throw new IllegalStateException("Solo una cuenta viva admite correcciones: " + status);
+        }
+        version++;
+    }
+
+    /**
+     * {@code OPEN | PAYMENT_REQUESTED → CANCELLED}: la mesa se liberó sin cobro. Fija {@code closedAt} (el CHECK de la
+     * base lo exige junto con {@code CANCELLED}) y sube la versión. Sobre una cuenta ya terminal no hay transición.
+     */
+    public void release(Instant now) {
+        if (status != AccountStatus.OPEN && status != AccountStatus.PAYMENT_REQUESTED) {
+            throw new IllegalStateException("Solo una cuenta OPEN o PAYMENT_REQUESTED se libera: " + status);
+        }
+        status = AccountStatus.CANCELLED;
+        closedAt = now;
         version++;
     }
 }

@@ -59,6 +59,17 @@ public class CashSession {
     @Column(name = "count_expected")
     private Long countExpected;
 
+    /** Control de concurrencia: sube con cada bloqueo del turno (cobro, movimiento, arqueo, cierre) y al anularlo. */
+    @jakarta.persistence.Version
+    @Column(nullable = false)
+    private long version;
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
+    @Column(name = "voided_by")
+    private Long voidedBy;
+
     protected CashSession() {
     }
 
@@ -88,6 +99,24 @@ public class CashSession {
         this.expectedCash = expected;
         this.countedCash = counted;
         this.difference = counted - expected;
+    }
+
+    /** Anula el turno (abierto o cerrado, sin cobros activos: lo comprueba el servicio). Conserva sus datos. */
+    public void voidSession(Long userId, Instant now) {
+        if (status == CashSessionStatus.VOIDED) {
+            throw new IllegalStateException("El turno ya está anulado");
+        }
+        this.status = CashSessionStatus.VOIDED;
+        this.voidedBy = userId;
+        this.voidedAt = now;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public Instant getVoidedAt() {
+        return voidedAt;
     }
 
     private void requireOpen() {

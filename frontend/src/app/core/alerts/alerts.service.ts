@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { InjectionToken, Service, computed, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { AlertSound } from './alert-sound';
@@ -13,25 +13,15 @@ import {
   NOTIFICATIONS_URL,
   NotificationRow,
   READY_ITEMS_URL,
-  RECONNECT_MAX_MS,
-  RECONNECT_MIN_MS,
   ReadyItem,
   ReadyNotification,
   STREAM_URL,
 } from './alerts.model';
+import { CORRECTION_EVENTS, CorrectionEventName, RealtimeService, TableReleasedEvent } from '../realtime/realtime.service';
+import { SSE_FETCH, reconnectDelay } from '../realtime/sse-transport';
 import { SseParser } from './sse-parser';
 
-/** `fetch` used for the live channel (replaceable in tests). `EventSource` cannot send the `Authorization` header. */
-export const SSE_FETCH = new InjectionToken<typeof fetch>('SSE_FETCH', {
-  providedIn: 'root',
-  factory: () => (input, init) => globalThis.fetch(input, init),
-});
-
-/** Exponential backoff 3 s → 30 s with ±20 % jitter (docs/06 §7.1). */
-export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
-  const base = Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** attempt);
-  return Math.round(base * (0.8 + random() * 0.4));
-}
+export { SSE_FETCH, reconnectDelay };
 
 const DISMISSED_KEY = 'mongui.alerts.dismissed';
 
@@ -47,6 +37,7 @@ export class AlertsService {
   readonly #auth = inject(AuthService);
   readonly #fetch = inject(SSE_FETCH);
   readonly #sound = inject(AlertSound);
+  readonly #realtime = inject(RealtimeService);
 
   readonly #ready = signal<readonly ReadyItem[]>([]);
   readonly #pending = signal<readonly ReadyNotification[]>([]);
@@ -177,6 +168,8 @@ export class AlertsService {
     }
     this.#attempt = 0;
     this.#connection.set('online');
+    // Every other screen reloads its data when this channel comes back (the first connection loads them anyway).
+    this.#realtime.publishConnected();
     void this.refresh();
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -209,6 +202,11 @@ export class AlertsService {
       this.#onCommandComplete(payload as CommandCompleteEvent, Number.isFinite(seq) ? seq : 0);
     } else if (event === 'kds.item.cancelled') {
       this.#onItemCancelled((payload as { itemId: number }).itemId);
+    } else if (event === 'table.released') {
+      // One channel per waiter: the table events go to the screens through the shared realtime service.
+      this.#realtime.publishTableReleased(payload as TableReleasedEvent);
+    } else if (CORRECTION_EVENTS.includes(event)) {
+      this.#realtime.publishCorrection(event as CorrectionEventName);
     }
   }
 

@@ -60,6 +60,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'informes', label: 'Informes', icon: 'informes', roles: ['ADMIN'], section: 'administracion' },
   { path: 'usuarios', label: 'Usuarios', icon: 'users', roles: ['ADMIN'], section: 'administracion' },
   { path: 'configuracion', label: 'Configuración', icon: 'settings', roles: ['ADMIN'], section: 'administracion' },
+  { path: 'correcciones', label: 'Correcciones', icon: 'undo', roles: ['ADMIN'], section: 'administracion' },
 ];
 
 /** Drawer and sidebar sections, in display order. A section without entries for the role is not shown. */

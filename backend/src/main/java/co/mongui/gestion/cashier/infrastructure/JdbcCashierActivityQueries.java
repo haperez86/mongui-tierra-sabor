@@ -27,7 +27,7 @@ class JdbcCashierActivityQueries implements CashierActivityQueries {
     public Totals totals(long cashierId, Instant start, Instant end) {
         return jdbc.queryForObject("""
                 select count(*), coalesce(sum(total), 0) from payment
-                where cashier_id = ? and paid_at >= ? and paid_at < ?
+                where cashier_id = ? and paid_at >= ? and paid_at < ? and status = 'ACTIVE'
                 """, (rs, i) -> new Totals(rs.getLong(1), rs.getLong(2)), cashierId, ts(start), ts(end));
     }
 
@@ -38,7 +38,7 @@ class JdbcCashierActivityQueries implements CashierActivityQueries {
                 from payment_line pl
                 join payment p on p.id = pl.payment_id
                 join payment_method m on m.code = pl.method_code
-                where p.cashier_id = ? and p.paid_at >= ? and p.paid_at < ?
+                where p.cashier_id = ? and p.paid_at >= ? and p.paid_at < ? and p.status = 'ACTIVE'
                 group by m.code, m.name, m.sort_order
                 order by m.sort_order, m.code
                 """, (rs, i) -> new MethodTotal(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4)),
@@ -48,7 +48,7 @@ class JdbcCashierActivityQueries implements CashierActivityQueries {
     @Override
     public long countPayments(long cashierId, Instant start, Instant end) {
         Long count = jdbc.queryForObject("""
-                select count(*) from payment where cashier_id = ? and paid_at >= ? and paid_at < ?
+                select count(*) from payment where cashier_id = ? and paid_at >= ? and paid_at < ? and status = 'ACTIVE'
                 """, Long.class, cashierId, ts(start), ts(end));
         return count == null ? 0 : count;
     }
@@ -60,7 +60,7 @@ class JdbcCashierActivityQueries implements CashierActivityQueries {
                 from payment p
                 join account a on a.id = p.account_id
                 join dining_table t on t.id = a.table_id
-                where p.cashier_id = ? and p.paid_at >= ? and p.paid_at < ?
+                where p.cashier_id = ? and p.paid_at >= ? and p.paid_at < ? and p.status = 'ACTIVE'
                 order by p.paid_at desc, p.id desc
                 limit ? offset ?
                 """, (rs, i) -> new PaymentRow(rs.getLong(1), rs.getTimestamp(2).toInstant(), rs.getLong(3),

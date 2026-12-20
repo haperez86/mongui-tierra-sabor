@@ -14,7 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-/** Pago único de una cuenta (UNIQUE(account_id)). Inmutable: una vez guardado no se modifica. */
+/** Pago único de una cuenta (UNIQUE(account_id)). Solo cambia al anularlo ({@link #voidPayment}); ningún otro dato se modifica. */
 @Entity
 @Table(name = "payment")
 public class Payment {
@@ -41,6 +41,16 @@ public class Payment {
     /** Caja abierta en la que se cobró (E8). Nulo solo en pagos anteriores a la caja. */
     @Column(name = "cash_session_id", updatable = false)
     private Long cashSessionId;
+
+    /** ACTIVE cuenta en ventas y caja; VOIDED (anulado por el administrador) no cuenta en ningún informe. */
+    @Column(nullable = false)
+    private String status = "ACTIVE";
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
+    @Column(name = "voided_by")
+    private Long voidedBy;
 
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     @JoinColumn(name = "payment_id", nullable = false, updatable = false)
@@ -82,6 +92,24 @@ public class Payment {
 
     public Instant getPaidAt() {
         return paidAt;
+    }
+
+    public boolean isVoided() {
+        return "VOIDED".equals(status);
+    }
+
+    public Instant getVoidedAt() {
+        return voidedAt;
+    }
+
+    /** Anula el pago: no se borra, deja de contar en ventas y en el efectivo esperado de su caja. */
+    public void voidPayment(Instant now, long userId) {
+        if (isVoided()) {
+            throw new IllegalStateException("El pago ya está anulado");
+        }
+        status = "VOIDED";
+        voidedAt = now;
+        voidedBy = userId;
     }
 
     public Long getCashSessionId() {

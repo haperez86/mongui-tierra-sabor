@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
+import { watchRealtime } from '../../core/realtime/watch-realtime';
 import { Account, AccountDetail, formatCop } from '../accounts/accounts.model';
 import { PaymentMethod, PaymentReceipt, PaymentResult } from './payments.model';
 import { RestaurantIdentity } from '../restaurant/restaurant-identity';
@@ -77,6 +78,21 @@ export class PaymentsPage implements OnInit {
       }
     }, REFRESH_MS);
     const clockTimer = setInterval(() => this.now.set(Date.now()), 30_000);
+    // A released table leaves the list at once; never under a payment step or a result (as the timer above).
+    watchRealtime({
+      // The account open in the payment step was cancelled by a release: it can no longer be charged.
+      onReleased: (event) => {
+        if (this.account()?.id === event.accountId) {
+          this.account.set(null);
+          this.notice.set(`La mesa ${event.table} fue liberada: la cuenta se canceló y ya no se puede cobrar.`);
+        }
+      },
+      reload: () => {
+        if (!this.account() && !this.paid()) {
+          void this.load();
+        }
+      },
+    });
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
       clearInterval(clockTimer);

@@ -49,6 +49,9 @@ class SecurityConfig {
                         // listan; todo lo demás (gestión, QR, PIN) es del administrador.
                         .requestMatchers(HttpMethod.POST, "/api/v1/tables/resolve").hasRole("WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables").hasAnyRole("ADMIN", "WAITER", "CASHIER")
+                        // Liberar una mesa: administrador y cajero (sin pedidos); force=true es solo del administrador
+                        // y lo comprueba el servicio. El mesero nunca libera.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/tables/*/release").hasAnyRole("ADMIN", "CASHIER")
                         .requestMatchers("/api/v1/tables", "/api/v1/tables/**").hasRole("ADMIN")
                         // Cuentas: abre el mesero; mesero (solo las suyas), cajero y administrador las consultan.
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts", "/api/v1/accounts/*/request-close",
@@ -70,6 +73,8 @@ class SecurityConfig {
                         // Caja y arqueo: los opera solo el administrador (apertura, movimientos, conteo, cierre y consulta
                         // de la caja abierta). El cajero solo cobra.
                         .requestMatchers("/api/v1/cash-sessions", "/api/v1/cash-sessions/**").hasRole("ADMIN")
+                        // Correcciones (anular, quitar, reiniciar y su auditoría): solo el administrador.
+                        .requestMatchers("/api/v1/corrections", "/api/v1/corrections/**").hasRole("ADMIN")
                         // Informes: solo el administrador.
                         .requestMatchers("/api/v1/reports", "/api/v1/reports/**").hasRole("ADMIN")
                         // Pedidos (supervisión de comandas): solo el administrador.

@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { storeTestSession } from '../auth/testing';
 import { AlertSound } from './alert-sound';
 import { CommandCompleteNotification, NOTIFICATIONS_URL, NotificationRow, READY_ITEMS_URL, ReadyItem, ReadyNotification, STREAM_URL } from './alerts.model';
+import { RealtimeService } from '../realtime/realtime.service';
 import { AlertsService, SSE_FETCH, reconnectDelay } from './alerts.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -248,6 +249,48 @@ describe('AlertsService', () => {
     http.expectOne((r) => r.url === `${NOTIFICATIONS_URL}/77/received`).flush({});
     expect(notify).toHaveBeenCalledTimes(1);
     expect(service.alerts()).toHaveLength(1);
+  });
+
+  it('forwards the correction events (account.voided, cash.voided, data.reset) to the realtime service', async () => {
+    const first = stream();
+    begin([first]);
+    const realtime = TestBed.inject(RealtimeService);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne((r) => r.url === NOTIFICATIONS_URL).flush([]);
+    http.expectOne((r) => r.url === READY_ITEMS_URL).flush([]);
+
+    first.push(frame('account.voided', null, { accountId: 5, tableId: 2 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(realtime.correction()).toEqual({ name: 'account.voided', n: 1 });
+    first.push(frame('data.reset', null, {}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(realtime.correction()).toEqual({ name: 'data.reset', n: 2 });
+  });
+
+  it('forwards table.released and each reconnection to the realtime service (one channel per waiter)', async () => {
+    const first = stream();
+    const second = stream();
+    begin([first, second]);
+    const realtime = TestBed.inject(RealtimeService);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne((r) => r.url === NOTIFICATIONS_URL).flush([]);
+    http.expectOne((r) => r.url === READY_ITEMS_URL).flush([]);
+    expect(realtime.reconnected()).toBe(0);
+
+    first.push(frame('table.released', null, { tableId: 3, table: 4, accountId: 50, waiterId: 7 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(realtime.released()?.event).toEqual({ tableId: 3, table: 4, accountId: 50, waiterId: 7 });
+
+    first.end();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(4000);
+    http.expectOne((r) => r.url === NOTIFICATIONS_URL).flush([]);
+    http.expectOne((r) => r.url === READY_ITEMS_URL).flush([]);
+    expect(realtime.reconnected()).toBe(1);
   });
 
   it('reconnects after the stream ends, sending Last-Event-ID, and synchronizes again', async () => {
