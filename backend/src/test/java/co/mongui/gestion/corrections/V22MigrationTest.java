@@ -90,6 +90,7 @@ class V22MigrationTest {
                         + "VALUES (1, 1000, 'k1', 2, now(), 1)");
                 body.run(st);
             } finally {
+                st.execute("ROLLBACK"); // por si un script con BEGIN dejó la sesión abortada; sin esto el esquema quedaría sin borrar
                 st.execute("SET search_path TO public");
                 st.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
             }
@@ -146,6 +147,8 @@ class V22MigrationTest {
             st.execute("UPDATE account SET status = 'VOIDED'");
 
             rejects(st, rollback(), "Reversa abortada");
+            // El script abre su propia transacción (BEGIN): tras el RAISE la sesión queda abortada hasta el ROLLBACK.
+            st.execute("ROLLBACK");
 
             assertThat(scalar(st, "SELECT count(*) FROM information_schema.columns WHERE table_schema = '" + SCHEMA
                     + "' AND table_name = 'payment' AND column_name = 'status'")).isEqualTo("1");
