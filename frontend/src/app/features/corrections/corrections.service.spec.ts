@@ -32,21 +32,31 @@ describe('CorrectionsService', () => {
     await cash;
   });
 
-  it('audit sends page, size and the kind only when set', async () => {
-    const all = service.audit(0, 20, '');
+  it('audit sends page, size and each filter only when set', async () => {
+    const all = service.audit(0, 20, { kind: '', from: '', to: '', actorId: null });
     const first = http.expectOne((r) => r.url === '/api/v1/corrections/audit');
     expect(first.request.params.get('page')).toBe('0');
     expect(first.request.params.get('size')).toBe('20');
-    expect(first.request.params.has('kind')).toBe(false);
+    for (const key of ['kind', 'from', 'to', 'actorId']) expect(first.request.params.has(key)).toBe(false);
     first.flush({ content: [], page: 0, size: 20, totalElements: 0 });
     await all;
 
-    const filtered = service.audit(2, 20, 'DATA_RESET');
+    const filtered = service.audit(2, 50, { kind: 'DATA_RESET', from: '2026-12-01', to: '2026-12-20', actorId: 7 });
     const second = http.expectOne((r) => r.url === '/api/v1/corrections/audit');
     expect(second.request.params.get('kind')).toBe('DATA_RESET');
+    expect(second.request.params.get('from')).toBe('2026-12-01');
+    expect(second.request.params.get('to')).toBe('2026-12-20');
+    expect(second.request.params.get('actorId')).toBe('7');
     expect(second.request.params.get('page')).toBe('2');
-    second.flush({ content: [], page: 2, size: 20, totalElements: 0 });
+    expect(second.request.params.get('size')).toBe('50');
+    second.flush({ content: [], page: 2, size: 50, totalElements: 0 });
     await filtered;
+  });
+
+  it('users reads the users endpoint', async () => {
+    const users = service.users();
+    http.expectOne((r) => r.method === 'GET' && r.url === '/api/v1/users').flush([]);
+    expect(await users).toEqual([]);
   });
 
   it('posts each action to its endpoint with its body', async () => {

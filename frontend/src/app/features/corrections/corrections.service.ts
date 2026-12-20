@@ -1,6 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { User } from '../users/user.model';
+import { USERS_URL } from '../users/user.service';
 import {
   AuditKind,
   AuditPage,
@@ -21,6 +23,14 @@ export const PAID_ACCOUNTS_URL = `${CORRECTIONS_URL}/paid-accounts`;
 export const CASH_SESSIONS_URL = `${CORRECTIONS_URL}/cash-sessions`;
 export const AUDIT_URL = `${CORRECTIONS_URL}/audit`;
 
+/** Server-side audit filters; `from` / `to` are `YYYY-MM-DD` business days (Colombia), both inclusive. */
+export interface AuditFilters {
+  readonly kind?: AuditKind | '';
+  readonly from?: string;
+  readonly to?: string;
+  readonly actorId?: number | null;
+}
+
 /** Administrator corrections: item removal, voiding a paid account or a cash session, data reset, and the audit trail. */
 @Injectable({ providedIn: 'root' })
 export class CorrectionsService {
@@ -38,12 +48,18 @@ export class CorrectionsService {
     return firstValueFrom(this.#http.get<CashSessionRow[]>(CASH_SESSIONS_URL, { params: { limit } }));
   }
 
-  audit(page: number, size: number, kind: AuditKind | ''): Promise<AuditPage> {
+  audit(page: number, size: number, filters: AuditFilters = {}): Promise<AuditPage> {
     let params = new HttpParams().set('page', page).set('size', size);
-    if (kind) {
-      params = params.set('kind', kind);
-    }
+    if (filters.kind) params = params.set('kind', filters.kind);
+    if (filters.from) params = params.set('from', filters.from);
+    if (filters.to) params = params.set('to', filters.to);
+    if (filters.actorId != null) params = params.set('actorId', filters.actorId);
     return firstValueFrom(this.#http.get<AuditPage>(AUDIT_URL, { params }));
+  }
+
+  /** Users for the audit "Usuario" filter (`GET /api/v1/users`, admin only). */
+  users(): Promise<User[]> {
+    return firstValueFrom(this.#http.get<User[]>(USERS_URL));
   }
 
   removeItem(itemId: number, body: RemoveItemBody): Promise<CorrectionResult> {

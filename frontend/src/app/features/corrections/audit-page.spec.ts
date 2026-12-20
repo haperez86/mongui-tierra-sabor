@@ -13,7 +13,7 @@ const settle = async (fixture: ComponentFixture<unknown>) => {
   }
 };
 
-const pageOf = (content: AuditEntry[], totalElements = content.length, page = 0) => ({ content, page, size: 100, totalElements });
+const pageOf = (content: AuditEntry[], totalElements = content.length, page = 0, size = 20) => ({ content, page, size, totalElements });
 
 describe('AuditPage', () => {
   let http: HttpTestingController;
@@ -22,6 +22,11 @@ describe('AuditPage', () => {
   const $ = (s: string) => root.querySelector<HTMLElement>(s);
   const $$ = (s: string) => Array.from(root.querySelectorAll<HTMLElement>(s));
   const audit = (): TestRequest => http.expectOne((r) => r.url === '/api/v1/corrections/audit');
+  const USERS = [
+    { id: 7, username: 'laura', fullName: 'Laura Gómez', role: 'ADMIN', active: true },
+    { id: 3, username: 'ana', fullName: 'Ana Ruiz', role: 'ADMIN', active: true },
+  ];
+  const usersReq = () => http.expectOne((r) => r.url === '/api/v1/users');
 
   const load = async (content: AuditEntry[], total = content.length) => {
     audit().flush(pageOf(content, total));
@@ -41,14 +46,16 @@ describe('AuditPage', () => {
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     await settle(fixture);
+    usersReq().flush(USERS);
+    await settle(fixture);
   });
   afterEach(() => http.verify());
 
-  it('loads with size 100 and lists the entries with Colombia time', async () => {
+  it('loads one page of 20 and lists the entries with Colombia time', async () => {
     const req = audit();
     expect(req.request.params.get('page')).toBe('0');
-    expect(req.request.params.get('size')).toBe('100');
-    expect(req.request.params.has('kind')).toBe(false);
+    expect(req.request.params.get('size')).toBe('20');
+    for (const key of ['kind', 'from', 'to', 'actorId']) expect(req.request.params.has(key)).toBe(false);
     expect($('[data-testid="audit-loading"]')?.textContent).toContain('Cargando');
     expect($('section[aria-busy="true"]')).not.toBeNull();
     req.flush(pageOf([auditEntry({ at: '2026-12-20T03:30:00Z' })]));
@@ -59,6 +66,7 @@ describe('AuditPage', () => {
     expect(row.textContent).toContain('Producto quitado');
     expect(row.textContent).toContain('Plato #900');
     expect(row.textContent).toContain('Error de digitación');
+    expect($('[data-testid="audit-note"]')).toBeNull();
   });
 
   it('toggles the detail with aria-expanded, shows the reason and the Cambió marker', async () => {
@@ -101,30 +109,63 @@ describe('AuditPage', () => {
     expect($('[data-testid="audit-empty"]')?.textContent).toContain('No hay correcciones con estos filtros');
   });
 
-  it('filters by user on the client without another request', async () => {
-    await load([auditEntry({ id: 1, actorName: 'Admin' }), auditEntry({ id: 2, actorName: 'Laura' }), auditEntry({ id: 3, actorName: 'Admin' })]);
-    const options = Array.from(($('[data-testid="audit-user"]') as HTMLSelectElement).options).map((o) => o.value);
-    expect(options).toEqual(['', 'Admin', 'Laura']);
-    await choose('audit-user', 'Laura');
-    expect($$('[data-testid="audit-row"]')).toHaveLength(1);
-    expect($('[data-testid="audit-row"]')?.textContent).toContain('Laura');
+  it('the user select lists the users API and sends actorId', async () => {
+    await load([]);
+    const options = Array.from(($('[data-testid="audit-user"]') as HTMLSelectElement).options).map((o) => [o.value, o.textContent?.trim()]);
+    expect(options).toEqual([['', 'Todos'], ['3', 'Ana Ruiz'], ['7', 'Laura Gómez']]);
+    await choose('audit-user', '7');
+    const req = audit();
+    expect(req.request.params.get('actorId')).toBe('7');
+    req.flush(pageOf([auditEntry({ id: 2, actorName: 'Laura Gómez' })]));
+    await settle(fixture);
+    expect($('[data-testid="audit-row"]')?.textContent).toContain('Laura Gómez');
   });
 
-  it('filters by Bogota business days, inclusive on both ends', async () => {
-    await load([
-      auditEntry({ id: 1, at: '2026-12-20T03:30:00Z' }), // 19/12 22:30 in Colombia
-      auditEntry({ id: 2, at: '2026-12-20T05:00:00Z' }), // 20/12 00:00 in Colombia
-      auditEntry({ id: 3, at: '2026-12-21T04:59:00Z' }), // 20/12 23:59 in Colombia
-      auditEntry({ id: 4, at: '2026-12-21T05:00:00Z' }), // 21/12 00:00 in Colombia
-    ]);
+  it('dates go to the server as typed, with from and to', async () => {
+    await load([]);
     await choose('audit-from', '2026-12-19', 'input');
-    await choose('audit-to', '2026-12-19', 'input');
-    expect($$('[data-testid="audit-row"]')).toHaveLength(1);
-    expect($('[data-testid="audit-row"]')?.textContent).toContain('19/12/2026 22:30');
-    await choose('audit-from', '2026-12-20', 'input');
+    let req = audit();
+    expect(req.request.params.get('from')).toBe('2026-12-19');
+    expect(req.request.params.has('to')).toBe(false);
+    req.flush(pageOf([]));
+    await settle(fixture);
     await choose('audit-to', '2026-12-20', 'input');
-    const times = $$('[data-testid="audit-at"]').map((c) => c.textContent?.trim());
-    expect(times).toEqual(['20/12/2026 00:00', '20/12/2026 23:59']);
+    req = audit();
+    expect(req.request.params.get('from')).toBe('2026-12-19');
+    expect(req.request.params.get('to')).toBe('2026-12-20');
+    req.flush(pageOf([]));
+    await settle(fixture);
+  });
+
+  it('from after to shows an inline error and sends no request', async () => {
+    await load([]);
+    await choose('audit-from', '2026-12-20', 'input');
+    audit().flush(pageOf([]));
+    await settle(fixture);
+    await choose('audit-to', '2026-12-10', 'input');
+    http.expectNone((r) => r.url === '/api/v1/corrections/audit');
+    const err = $('.field-error');
+    expect(err?.getAttribute('role')).toBe('alert');
+    expect(err?.textContent).toContain('no puede ser posterior');
+    await choose('audit-to', '2026-12-21', 'input');
+    audit().flush(pageOf([]));
+    await settle(fixture);
+    expect($('.field-error')).toBeNull();
+  });
+
+  it('works with only "Todos" when the users request fails', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AuditPage);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await settle(fixture);
+    usersReq().flush('boom', { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    await load([auditEntry()]);
+    expect(Array.from(($('[data-testid="audit-user"]') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['']);
+    expect($$('[data-testid="audit-row"]')).toHaveLength(1);
   });
 
   it('counts active filters, clears them and toggles the filters panel', async () => {
@@ -136,10 +177,18 @@ describe('AuditPage', () => {
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe(before === 'true' ? 'false' : 'true');
     expect(root.querySelector(`#${toggle.getAttribute('aria-controls')}`)).not.toBeNull();
-    await choose('audit-user', 'Admin');
+    await choose('audit-user', '7');
+    audit().flush(pageOf([]));
+    await settle(fixture);
     await choose('audit-from', '2026-12-01', 'input');
+    audit().flush(pageOf([]));
+    await settle(fixture);
     expect(toggle.textContent).toContain('2 activos');
     ($('[data-testid="audit-clear"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    const cleared = audit();
+    for (const key of ['kind', 'from', 'to', 'actorId']) expect(cleared.request.params.has(key)).toBe(false);
+    cleared.flush(pageOf([]));
     await settle(fixture);
     expect(toggle.textContent).toContain('0 activos');
     expect(($('[data-testid="audit-user"]') as HTMLSelectElement).value).toBe('');
@@ -161,36 +210,47 @@ describe('AuditPage', () => {
     expect($('[data-testid="audit-empty"]')?.textContent).toContain('No hay correcciones registradas');
   });
 
-  it('pages in memory with the shared pager', async () => {
-    const many = Array.from({ length: 25 }, (_, i) => auditEntry({ id: i + 1 }));
-    await load(many);
+  it('the pager asks the server for the next page with the same filters and keeps rows while loading', async () => {
+    await load([]);
+    await choose('audit-kind', 'ACCOUNT_VOIDED');
+    audit().flush(pageOf(Array.from({ length: 20 }, (_, i) => auditEntry({ id: i + 1 })), 25));
+    await settle(fixture);
     expect($$('[data-testid="audit-row"]')).toHaveLength(20);
+    expect($('[data-testid="pager-range"]')?.textContent).toContain('1–20 de 25');
     ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    const next = audit();
+    expect(next.request.params.get('page')).toBe('1');
+    expect(next.request.params.get('kind')).toBe('ACCOUNT_VOIDED');
+    expect($$('[data-testid="audit-row"]')).toHaveLength(20);
+    expect($('[data-testid="audit-loading"]')).toBeNull();
+    next.flush(pageOf(Array.from({ length: 5 }, (_, i) => auditEntry({ id: i + 21 })), 25, 1));
     await settle(fixture);
     expect($$('[data-testid="audit-row"]')).toHaveLength(5);
     expect($('[data-testid="pager-range"]')?.textContent).toContain('21–25 de 25');
   });
 
-  it('loads further pages of 100 until everything is loaded', async () => {
-    audit().flush(pageOf(Array.from({ length: 100 }, (_, i) => auditEntry({ id: i + 1 })), 250));
+  it('changing a filter or the page size goes back to page 0 and never asks for more than 100', async () => {
+    await load(Array.from({ length: 20 }, (_, i) => auditEntry({ id: i + 1 })), 80);
+    ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
     await settle(fixture);
-    const second = audit();
-    expect(second.request.params.get('page')).toBe('1');
-    second.flush(pageOf(Array.from({ length: 100 }, (_, i) => auditEntry({ id: i + 101 })), 250, 1));
+    audit().flush(pageOf([auditEntry({ id: 99 })], 80, 1));
     await settle(fixture);
-    const third = audit();
-    expect(third.request.params.get('page')).toBe('2');
-    third.flush(pageOf(Array.from({ length: 50 }, (_, i) => auditEntry({ id: i + 201 })), 250, 2));
+    await choose('audit-kind', 'DATA_RESET');
+    const filtered = audit();
+    expect(filtered.request.params.get('page')).toBe('0');
+    filtered.flush(pageOf(Array.from({ length: 20 }, (_, i) => auditEntry({ id: i + 1 })), 80));
     await settle(fixture);
-    expect($('[data-testid="audit-note"]')).toBeNull();
-    expect($('[data-testid="pager-range"]')?.textContent).toContain('de 250');
-  });
-
-  it('stops at 1000 entries and says how many are shown', async () => {
-    for (let p = 0; p < 10; p++) {
-      audit().flush(pageOf(Array.from({ length: 100 }, (_, i) => auditEntry({ id: p * 100 + i + 1 })), 1200, p));
-      await settle(fixture);
-    }
-    expect($('[data-testid="audit-note"]')?.textContent).toContain('Mostrando las 1000 correcciones más recientes');
+    ($('[data-testid="pager-next"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    audit().flush(pageOf([auditEntry({ id: 98 })], 80, 1));
+    await settle(fixture);
+    await choose('pager-size', '50');
+    const sized = audit();
+    expect(sized.request.params.get('page')).toBe('0');
+    expect(sized.request.params.get('size')).toBe('50');
+    expect(Number(sized.request.params.get('size'))).toBeLessThanOrEqual(100);
+    sized.flush(pageOf([], 80, 0, 50));
+    await settle(fixture);
   });
 });

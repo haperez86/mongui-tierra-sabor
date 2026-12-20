@@ -1,21 +1,13 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { businessToday, formatBusinessDateTime } from '../../shared/dates/business-date';
+import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { Pager } from '../../shared/pager/pager';
-import { createPaging } from '../../shared/pager/paging';
+import { DEFAULT_PAGE_SIZE } from '../../shared/pager/paging';
 import { detailRows, entityLabel } from './audit-detail';
-import { AUDIT_KIND_LABELS, AuditEntry, AuditKind } from './corrections.model';
+import { AUDIT_KIND_LABELS, AuditKind, AuditPage as AuditPageData } from './corrections.model';
 import { CorrectionsService } from './corrections.service';
 
-/** The backend only filters by kind, so the date and user filters run here over what was loaded. */
-const LOAD_SIZE = 100;
-const MAX_LOAD_PAGES = 10;
 const TABLET_QUERY = '(min-width: 768px)';
-
-interface LoadedAudit {
-  readonly entries: readonly AuditEntry[];
-  readonly total: number;
-}
 
 /** Audit trail of the corrections: who, when, what, why, and the data before and after (expandable). */
 @Component({
@@ -67,11 +59,14 @@ interface LoadedAudit {
           <label for="audit-user">Usuario</label>
           <select id="audit-user" data-testid="audit-user" [value]="user()" (change)="setUser($event)">
             <option value="">Todos</option>
-            @for (u of users(); track u) {
-              <option [value]="u" [selected]="u === user()">{{ u }}</option>
+            @for (u of users(); track u.id) {
+              <option [value]="u.id" [selected]="'' + u.id === user()">{{ u.fullName }}</option>
             }
           </select>
         </div>
+        @if (rangeInvalid()) {
+          <p class="field-error" role="alert" data-testid="audit-range-error">La fecha &quot;desde&quot; no puede ser posterior a &quot;hasta&quot;.</p>
+        }
         <div class="actions">
           <button type="button" class="btn" data-testid="audit-clear" [disabled]="activeFilters() === 0" (click)="clearFilters()">Limpiar filtros</button>
         </div>
@@ -84,13 +79,12 @@ interface LoadedAudit {
           <p class="form-error" role="alert" data-testid="audit-error">No se pudo cargar la auditoría.</p>
           <button type="button" class="btn retry" data-testid="audit-retry" (click)="audit.reload()">Reintentar</button>
         </div>
-      } @else if (audit.isLoading()) {
-        <p class="muted state" data-testid="audit-loading">Cargando…</p>
-      } @else {
-        @if (truncated()) {
-          <p class="muted note" data-testid="audit-note">Mostrando las {{ loaded().length }} correcciones más recientes.</p>
+      } @else if (!shown()) {
+        @if (!rangeInvalid()) {
+          <p class="muted state" data-testid="audit-loading">Cargando…</p>
         }
-        @if (filtered().length === 0) {
+      } @else {
+        @if (rows().length === 0) {
           <p class="muted state" data-testid="audit-empty">
             {{ activeFilters() > 0 ? 'No hay correcciones con estos filtros.' : 'No hay correcciones registradas.' }}
           </p>
@@ -102,7 +96,7 @@ interface LoadedAudit {
                 <tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Tipo</th><th scope="col">Entidad</th><th scope="col">Motivo</th><th scope="col"><span class="sr-only">Detalle</span></th></tr>
               </thead>
               <tbody>
-                @for (e of paging.slice(); track e.id) {
+                @for (e of rows(); track e.id) {
                   <tr data-testid="audit-row">
                     <td class="cell-name" data-testid="audit-at">{{ when(e.at) }}</td>
                     <td data-label="Quién">{{ e.actorName }}</td>
@@ -163,11 +157,12 @@ interface LoadedAudit {
             </table>
           </div>
           <app-pager
-            [total]="paging.total()"
-            [page]="paging.page()"
-            [size]="paging.size()"
-            (pageChange)="paging.setPage($event)"
-            (sizeChange)="paging.setSize($event)"
+            [total]="total()"
+            [page]="page()"
+            [size]="size()"
+            [busy]="audit.isLoading()"
+            (pageChange)="page.set($event)"
+            (sizeChange)="size.set($event)"
           />
         }
       }
@@ -188,40 +183,41 @@ export class AuditPage {
     typeof matchMedia !== 'function' || matchMedia(TABLET_QUERY).matches,
   );
 
-  protected readonly audit = resource<LoadedAudit, AuditKind | ''>({
-    params: () => this.kind(),
-    loader: async ({ params }) => {
-      const entries: AuditEntry[] = [];
-      let total = 0;
-      for (let page = 0; page < MAX_LOAD_PAGES; page++) {
-        const result = await this.#service.audit(page, LOAD_SIZE, params);
-        entries.push(...result.content);
-        total = result.totalElements;
-        if (entries.length >= total || result.content.length === 0) break;
-      }
-      return { entries, total };
-    },
-  });
-
-  protected readonly loaded = computed(() => (this.audit.hasValue() ? this.audit.value().entries : []));
-  protected readonly truncated = computed(() => this.audit.hasValue() && this.audit.value().total > this.loaded().length);
-  protected readonly users = computed(() => [...new Set(this.loaded().map((e) => e.actorName))].sort((a, b) => a.localeCompare(b, 'es')));
+  protected readonly size = signal<number>(DEFAULT_PAGE_SIZE);
+  protected readonly rangeInvalid = computed(() => !!this.from() && !!this.to() && this.from() > this.to());
   protected readonly activeFilters = computed(() => [this.kind(), this.from(), this.to(), this.user()].filter(Boolean).length);
-
-  protected readonly filtered = computed(() => {
-    const from = this.from();
-    const to = this.to();
-    const user = this.user();
-    return this.loaded().filter((e) => {
-      if (user && e.actorName !== user) return false;
-      if (!from && !to) return true;
-      // Business days are Bogota calendar days: compare 'YYYY-MM-DD' strings, both ends inclusive.
-      const day = businessToday(new Date(e.at));
-      return (!from || day >= from) && (!to || day <= to);
-    });
+  /** Changing any filter or the page size goes back to the first page. */
+  protected readonly page = linkedSignal<unknown, number>({
+    source: () => `${this.kind()}|${this.from()}|${this.to()}|${this.user()}|${this.size()}`,
+    computation: () => 0,
   });
 
-  protected readonly paging = createPaging(() => this.filtered(), () => `${this.kind()}|${this.from()}|${this.to()}|${this.user()}`);
+  /** One server page per request; no request while the date range is inverted. */
+  protected readonly audit = resource({
+    params: () =>
+      this.rangeInvalid()
+        ? undefined
+        : { kind: this.kind(), from: this.from(), to: this.to(), user: this.user(), page: this.page(), size: this.size() },
+    loader: ({ params }) =>
+      this.#service.audit(params.page, params.size, {
+        kind: params.kind,
+        from: params.from,
+        to: params.to,
+        actorId: params.user ? Number(params.user) : null,
+      }),
+  });
+  /** Keeps the previous page on screen while the next one loads, so the list does not flash. */
+  protected readonly shown = linkedSignal<AuditPageData | undefined, AuditPageData | undefined>({
+    source: () => (this.audit.hasValue() ? this.audit.value() : undefined),
+    computation: (next, previous) => next ?? previous?.value,
+  });
+  protected readonly rows = computed(() => this.shown()?.content ?? []);
+  protected readonly total = computed(() => this.shown()?.totalElements ?? 0);
+
+  readonly #usersResource = resource({ loader: () => this.#service.users().catch(() => []) });
+  protected readonly users = computed(() =>
+    [...(this.#usersResource.hasValue() ? this.#usersResource.value() : [])].sort((a, b) => a.fullName.localeCompare(b.fullName, 'es')),
+  );
 
   protected when(at: string): string {
     return formatBusinessDateTime(at);

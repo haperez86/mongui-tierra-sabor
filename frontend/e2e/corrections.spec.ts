@@ -39,12 +39,24 @@ const AUDIT = Array.from({ length: 25 }, (_, i) => ({
   after: i % 2 ? { status: 'VOIDED', total: 0 } : { status: 'CANCELLED', total: 0 },
 }));
 
+const ACTOR_IDS: Record<string, number> = { 'Administrador demo': 1, 'Otra Administradora': 2 };
+const MOCK_USERS = [
+  { id: 1, username: 'admin', fullName: 'Administrador demo', role: 'ADMIN', active: true },
+  { id: 2, username: 'otra', fullName: 'Otra Administradora', role: 'ADMIN', active: true },
+];
+const bogotaDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+
 async function open(page: Page, path: string): Promise<void> {
   await mockApi(page, 'ADMIN');
   await signInAs(page, 'ADMIN');
   await page.route(/\/api\/v1\/tables$/, (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 1, number: 4, capacity: 4, active: true, status: 'OCCUPIED', account: { accountId: 50, version: 7, ticketNumber: 17, hasOrders: false, waiter: 'Laura' } }]) })
+      : route.fallback(),
+  );
+  await page.route(/\/api\/v1\/users$/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_USERS) })
       : route.fallback(),
   );
   await page.route('**/api/v1/corrections/**', (route) => {
@@ -56,7 +68,19 @@ async function open(page: Page, path: string): Promise<void> {
     if (url.pathname.endsWith('/audit')) {
       const size = Number(url.searchParams.get('size') ?? 20);
       const pageNo = Number(url.searchParams.get('page') ?? 0);
-      return json({ content: AUDIT.slice(pageNo * size, (pageNo + 1) * size), page: pageNo, size, totalElements: AUDIT.length });
+      const q = url.searchParams;
+      const kind = q.get('kind');
+      const actorId = q.get('actorId');
+      const from = q.get('from');
+      const to = q.get('to');
+      const matching = AUDIT.filter(
+        (e) =>
+          (!kind || e.kind === kind) &&
+          (!actorId || ACTOR_IDS[e.actorName] === Number(actorId)) &&
+          (!from || bogotaDay(e.at) >= from) &&
+          (!to || bogotaDay(e.at) <= to),
+      );
+      return json({ content: matching.slice(pageNo * size, (pageNo + 1) * size), page: pageNo, size, totalElements: matching.length });
     }
     return route.fallback();
   });
@@ -118,12 +142,19 @@ test.describe('corrections', () => {
     await expectTouchTargets(page, 'audit');
     await snap(page, testInfo, 'corr-audit');
     const toggle = page.getByTestId('audit-filters-toggle');
-    if (await toggle.isVisible()) {
+    const collapsible = await toggle.isVisible();
+    if (collapsible) {
       await toggle.click();
       await expectNoHorizontalOverflow(page, 'audit-filters');
       await snap(page, testInfo, 'corr-audit-filters', false);
-      await toggle.click();
     }
+    const before = await page.getByTestId('audit-row').count();
+    await page.getByTestId('audit-user').selectOption({ label: 'Otra Administradora' });
+    await expect.poll(() => page.getByTestId('audit-row').count()).toBeLessThan(before);
+    for (const who of await page.getByTestId('audit-row').allTextContents()) expect(who).toContain('Otra Administradora');
+    await page.getByTestId('audit-user').selectOption({ label: 'Todos' });
+    await expect.poll(() => page.getByTestId('audit-row').count()).toBe(before);
+    if (collapsible) await toggle.click();
     await page.getByTestId('audit-toggle').first().click();
     await expect(page.getByTestId('audit-detail')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'audit-detail');
