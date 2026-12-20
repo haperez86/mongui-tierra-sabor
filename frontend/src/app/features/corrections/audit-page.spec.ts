@@ -30,7 +30,7 @@ describe('AuditPage', () => {
   });
   afterEach(() => http.verify());
 
-  it('lists the entries and expands before/after as pretty JSON', async () => {
+  it('lists the entries and expands before/after as a comparison table', async () => {
     const req = audit();
     expect(req.request.params.get('page')).toBe('0');
     expect(req.request.params.has('kind')).toBe(false);
@@ -43,8 +43,13 @@ describe('AuditPage', () => {
     expect($('[data-testid="audit-detail"]')).toBeNull();
     ($('[data-testid="audit-toggle"]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect($('[data-testid="audit-before"]')?.textContent).toContain('"status": "PENDING"');
-    expect($('[data-testid="audit-after"]')?.textContent).toContain('"status": "CANCELLED"');
+    const row = $('[data-testid="audit-detail-row"]');
+    expect(row?.textContent).toContain('Estado');
+    expect(row?.textContent).toContain('Pendiente');
+    expect(row?.textContent).toContain('Cancelado');
+    expect(row?.classList.contains('changed')).toBe(true);
+    expect($('[data-testid="audit-detail"]')?.textContent).not.toContain('{');
+    expect($('[data-testid="audit-row"]')?.textContent).toContain('Plato #900');
   });
 
   it('the kind filter reloads from the first page with that kind', async () => {
