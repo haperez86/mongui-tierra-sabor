@@ -490,7 +490,11 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
                 SELECT count(*) FROM inventory_item i WHERE i.quantity_on_hand <>
                   (SELECT coalesce(sum(m.quantity_change), 0) FROM inventory_movement m WHERE m.inventory_item_id = i.id)
                 """)).isZero();
-        assertThat(count("SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_inventory_movement_immutable' AND tgenabled = 'O'"))
+        assertThat(count("""
+                SELECT count(*) FROM pg_trigger
+                WHERE tgname = 'trg_inventory_movement_immutable' AND tgenabled = 'O'
+                  AND tgrelid = 'public.inventory_movement'::regclass
+                """))
                 .isEqualTo(1);
         assertThat(auditCount("DATA_RESET")).isEqualTo(1);
 
