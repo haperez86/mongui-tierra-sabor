@@ -49,6 +49,9 @@ import co.mongui.gestion.accounts.application.OrderQueryService;
 import co.mongui.gestion.accounts.application.CommandService;
 import co.mongui.gestion.accounts.application.ItemCancellationService;
 import co.mongui.gestion.accounts.application.TableReleaseService;
+import co.mongui.gestion.corrections.application.CorrectionQueries;
+import co.mongui.gestion.corrections.application.CorrectionService;
+import co.mongui.gestion.corrections.application.DataResetService;
 import co.mongui.gestion.accounts.application.ItemStatusService;
 import co.mongui.gestion.accounts.application.KitchenBoardService;
 import co.mongui.gestion.notifications.application.NotificationService;
@@ -123,6 +126,12 @@ class UsersApiSecuritySliceTest {
 
     @MockitoBean
     private TableReleaseService tableReleaseService;
+    @MockitoBean
+    private CorrectionService correctionService;
+    @MockitoBean
+    private CorrectionQueries correctionQueries;
+    @MockitoBean
+    private DataResetService dataResetService;
 
     @MockitoBean
     private NotificationService notificationService;
