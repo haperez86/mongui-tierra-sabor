@@ -1,0 +1,258 @@
+@use 'styles/breakpoints' as bp;
+
+.filters-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .btn {
+    min-height: var(--tap-min);
+    min-width: var(--tap-min);
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    display: none;
+  }
+}
+
+.filters {
+  margin-bottom: 12px;
+}
+
+.filters-body {
+  display: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 12px;
+
+  &.open {
+    display: grid;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+
+    .btn {
+      min-height: var(--tap-min);
+    }
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+
+    .actions {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.filters select,
+.filters input {
+  min-height: var(--tap-min);
+  width: 100%;
+}
+
+.note {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.state {
+  margin: 12px 0;
+}
+
+.retry {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+}
+
+.toggle-btn {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  width: 100%;
+
+  @include bp.up(bp.$bp-tablet) {
+    width: auto;
+  }
+}
+
+.detail-row {
+  grid-column: 1 / -1;
+}
+
+.detail-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+
+.reason {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border-left: 4px solid var(--ink);
+  border-radius: var(--radius-btn);
+  color: var(--ink);
+
+  .reason-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .reason-text {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+
+  div {
+    display: flex;
+    gap: 8px;
+  }
+
+  dt {
+    color: var(--muted);
+    font-weight: 650;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.compare {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+
+  .compare-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .compare-row {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-btn);
+    min-width: 0;
+    color: var(--ink);
+  }
+
+  .label {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .before,
+  .after {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    justify-content: space-between;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    &::before {
+      content: attr(data-label);
+      flex: none;
+      color: var(--muted);
+      font-weight: 650;
+    }
+  }
+
+  .compare-row.changed {
+    background: var(--surface-alt);
+    border-color: var(--ink);
+
+    .after {
+      font-weight: 700;
+    }
+  }
+
+  .compare-row.kept .after {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .changed-mark {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-btn);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--surface);
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    gap: 0;
+
+    .compare-head,
+    .compare-row {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3fr);
+      gap: 12px;
+    }
+
+    .compare-head {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip: auto;
+      display: grid;
+      padding: 8px 12px;
+      background: var(--surface-alt);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .compare-row {
+      border-radius: 0;
+      border-width: 0 0 1px;
+    }
+
+    .compare-row.changed {
+      border-color: var(--line);
+    }
+
+    .before::before,
+    .after::before {
+      content: none;
+    }
+
+    .before,
+    .after {
+      justify-content: flex-start;
+    }
+  }
+}

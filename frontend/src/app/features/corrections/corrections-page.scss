@@ -1,26 +1,70 @@
+@use 'styles/breakpoints' as bp;
+
+// Mobile-first. Lists use the shared .data-table (cards on phones, table on wide containers).
 .card {
   margin-bottom: 16px;
+  min-width: 0;
 }
 
-.row {
+.desc {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.impact-line {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: var(--radius-btn);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .account {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.account-head {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.account-sub {
+  margin: 2px 0 8px;
 }
 
 .blocked {
-  display: block;
-  font-size: 0.85em;
-  opacity: 0.8;
+  font-size: 0.9em;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
+// Danger zone: separated from the other corrections, always last.
 .danger-zone {
-  border: 1px solid #c0392b;
+  margin-top: 32px;
+  border: 2px solid var(--danger);
+  background: var(--danger-bg);
+}
+
+.btn-danger-solid {
+  width: 100%;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--white);
+  font-weight: 700;
+
+  &:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+
+  @include bp.up(bp.$bp-tablet) {
+    width: auto;
+  }
 }

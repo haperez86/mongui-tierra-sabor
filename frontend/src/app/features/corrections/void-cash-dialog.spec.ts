@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ToastService } from '../../core/notifications/toast.service';
 import { VoidCashDialog } from './void-cash-dialog';
 import { cashSession } from './test-data';
 
@@ -29,10 +30,25 @@ describe('VoidCashDialog', () => {
   });
   afterEach(() => http.verify());
 
-  it('requires a reason', () => {
+  it('requires a reason of at least 10 characters', () => {
+    expect(button().disabled).toBe(true);
+    type('corto');
     expect(button().disabled).toBe(true);
     type('Abierta por error');
     expect(button().disabled).toBe(false);
+  });
+
+  it('shows impact, summary and the specific confirm label; Cancelar has the focus', async () => {
+    expect($('[data-testid="void-cash-impact"]')?.textContent).toContain('podrás abrir una nueva');
+    const text = $('[data-testid="void-cash-summary"]')?.textContent ?? '';
+    expect(text).toContain('Abierta');
+    expect(text).toContain('Anulada');
+    expect(text).toContain('100.000');
+    expect(button().textContent?.trim()).toBe('Anular caja');
+    await settle();
+    fixture.detectChanges();
+    await settle();
+    expect(document.activeElement).toBe($('[data-testid="cancel-void-cash"]'));
   });
 
   it('sends version and reason, and emits done', async () => {
@@ -48,16 +64,28 @@ describe('VoidCashDialog', () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
-  it('a 409 shows the message and emits stale', async () => {
+  it('a double click sends a single request', async () => {
+    type('Abierta por error');
+    button().click();
+    button().click();
+    await settle();
+    const requests = http.match((r) => r.url === '/api/v1/corrections/cash-sessions/3/void');
+    expect(requests).toHaveLength(1);
+    requests[0].flush({});
+    await settle();
+  });
+
+  it('a 409 shows the message inline, toasts it and emits stale', async () => {
     const stale = vi.fn();
     fixture.componentInstance.stale.subscribe(stale);
-    type('x');
+    type('Abierta por error');
     button().click();
     await settle();
     http.expectOne((r) => r.url === '/api/v1/corrections/cash-sessions/3/void').flush({ detail: 'La caja tiene pagos activos' }, { status: 409, statusText: 'Conflict' });
     await settle();
     fixture.detectChanges();
     expect($('[data-testid="void-cash-error"]')?.textContent).toContain('La caja tiene pagos activos');
+    expect(TestBed.inject(ToastService).toasts().some((t) => t.kind === 'error')).toBe(true);
     expect(stale).toHaveBeenCalledOnce();
   });
 });

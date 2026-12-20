@@ -1,4 +1,5 @@
-import { formatCop } from '../accounts/accounts.model';
+import { formatBusinessDateTime } from '../../shared/dates/business-date';
+import { formatCop } from '../../shared/pipes/cop-currency.pipe';
 
 /** One line of the before/after comparison shown in the audit detail. */
 export interface DetailRow {
@@ -114,7 +115,7 @@ function format(key: string, value: unknown): string {
   if (typeof value === 'number') return MONEY.has(key.split('.').pop()!) ? formatCop(value) : String(value);
   if (typeof value === 'string') {
     if (key === 'openedAt' && !Number.isNaN(Date.parse(value))) {
-      return new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
+      return formatBusinessDateTime(value);
     }
     return VALUES[value] ?? value;
   }

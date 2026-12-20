@@ -1,5 +1,7 @@
 /** Maximum length of the reason the server accepts for any correction. */
 export const CORRECTION_REASON_MAX = 200;
+/** Minimum length (after trim) of the reason the administrator must give for any correction. */
+export const CORRECTION_REASON_MIN = 10;
 /** Word the administrator types to confirm the operational data reset. */
 export const RESET_CONFIRMATION = 'REINICIAR';
 
@@ -114,3 +116,22 @@ export interface ResetResult {
 
 /** Short JSON answer of the item/account/cash actions (not relied upon by the screens beyond success). */
 export type CorrectionResult = Record<string, unknown>;
+
+/** Whether a reason is long enough (after trim) to confirm a correction. */
+export function isReasonValid(reason: string): boolean {
+  return reason.trim().length >= CORRECTION_REASON_MIN;
+}
+
+const METHOD_LABELS: Record<string, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', TRANSFER: 'Transferencia' };
+
+/** Human label of a payment method code (unknown codes are shown as the server sent them). */
+export function methodLabel(code: string): string {
+  return METHOD_LABELS[code] ?? code;
+}
+
+const CASH_STATUS_LABELS: Record<string, string> = { OPEN: 'Abierta', CLOSED: 'Cerrada', VOIDED: 'Anulada' };
+
+/** Human label of a cash session status. */
+export function cashStatusLabel(status: string): string {
+  return CASH_STATUS_LABELS[status] ?? status;
+}

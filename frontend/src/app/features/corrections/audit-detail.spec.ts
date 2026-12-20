@@ -32,3 +32,15 @@ describe('audit detail', () => {
     expect(entityLabel('DATABASE', null)).toBe('Base de datos');
   });
 });
+
+describe('audit detail dates and money', () => {
+  it('shows openedAt in Colombia time', () => {
+    const rows = detailRows({ openedAt: '2026-12-20T03:30:00Z' }, { openedAt: '2026-12-20T03:30:00Z' });
+    expect(rows[0].before).toBe('19/12/2026 22:30');
+  });
+
+  it('formats money as $ 2.000', () => {
+    const rows = detailRows({ total: 2000 }, { total: 0 });
+    expect(rows[0].before).toBe('$ 2.000');
+  });
+});
