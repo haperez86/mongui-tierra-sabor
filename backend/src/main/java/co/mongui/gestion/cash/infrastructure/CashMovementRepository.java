@@ -11,8 +11,11 @@ import co.mongui.gestion.cash.domain.CashMovementType;
 
 public interface CashMovementRepository extends JpaRepository<CashMovement, Long> {
 
-    /** Anula los movimientos vivos de una caja (corrección del administrador); devuelve cuántos. */
-    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    /**
+     * Anula los movimientos vivos de una caja (corrección del administrador); devuelve cuántos. No limpia el contexto de
+     * persistencia: quien llama tiene la caja cargada y sus cambios pendientes se descartarían.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query("update CashMovement m set m.voidedAt = :now where m.cashSessionId = :sessionId and m.voidedAt is null")
     int voidBySession(@Param("sessionId") Long sessionId, @Param("now") java.time.Instant now);
 

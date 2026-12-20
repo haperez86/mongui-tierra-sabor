@@ -385,6 +385,23 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("anular caja con versión vieja: 409 STALE_CASH_SESSION y no cambia nada (ni la caja, ni sus movimientos, ni la auditoría)")
+    void voidCashWithStaleVersionChangesNothing() throws Exception {
+        long session = openCash(30_000);
+        as("admin", post(CASH + "/current/movements").header("Idempotency-Key", "m1"),
+                Map.of("type", "IN", "amount", 120_000, "reason", "Entrada de prueba")).andExpect(status().isCreated());
+        long version = sessionVersion(session);
+
+        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version - 1, "reason", "Caja abierta por error"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_CASH_SESSION"));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM cash_session WHERE id = ?", String.class, session)).isEqualTo("OPEN");
+        assertThat(sessionVersion(session)).isEqualTo(version);
+        assertThat(count("SELECT count(*) FROM cash_movement WHERE voided_at IS NOT NULL")).isZero();
+        assertThat(auditCount("CASH_SESSION_VOIDED")).isZero();
+    }
+
+    @Test
     @DisplayName("anular caja: 403 a los demás, 409 con versión vieja y 409 con pagos activos; con el pago anulado ya se puede")
     void voidCashGuards() throws Exception {
         long session = openCash(0);

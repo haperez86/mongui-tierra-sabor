@@ -210,8 +210,10 @@ public class CorrectionService {
         before.put("openedAt", session.getOpenedAt().toString());
         before.put("version", session.getVersion());
         Instant now = clock.instant();
-        int voided = cashMovements.voidBySession(cashSessionId, now);
         session.voidSession(adminId, now);
+        // Se escribe la caja primero: el UPDATE lleva la versión, y si no afecta ninguna fila Hibernate lanza y todo se revierte.
+        cashSessions.flush();
+        int voided = cashMovements.voidBySession(cashSessionId, now);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("status", CashSessionStatus.VOIDED.name());
         after.put("voidedMovements", voided);
