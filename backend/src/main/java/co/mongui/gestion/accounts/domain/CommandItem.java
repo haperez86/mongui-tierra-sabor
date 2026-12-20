@@ -178,6 +178,19 @@ public class CommandItem {
         cancelledBy = userId;
     }
 
+    /**
+     * Quita el plato por corrección de un administrador: a diferencia de {@link #cancel}, admite un plato
+     * {@code DELIVERED}. Solo uno ya {@code CANCELLED} no se vuelve a quitar. El plato no se borra: queda CANCELLED.
+     */
+    public void removeByCorrection(Instant now, long userId) {
+        if (status == ItemStatus.CANCELLED) {
+            throw new IllegalStateException("El plato ya está cancelado");
+        }
+        status = ItemStatus.CANCELLED;
+        cancelledAt = now;
+        cancelledBy = userId;
+    }
+
     /** Los estados solo avanzan (DP-03): cualquier otra transición es un error de programación. */
     private void requireStatus(ItemStatus expected, ItemStatus target) {
         if (status != expected) {

@@ -251,6 +251,24 @@ describe('AlertsService', () => {
     expect(service.alerts()).toHaveLength(1);
   });
 
+  it('forwards the correction events (account.voided, cash.voided, data.reset) to the realtime service', async () => {
+    const first = stream();
+    begin([first]);
+    const realtime = TestBed.inject(RealtimeService);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne((r) => r.url === NOTIFICATIONS_URL).flush([]);
+    http.expectOne((r) => r.url === READY_ITEMS_URL).flush([]);
+
+    first.push(frame('account.voided', null, { accountId: 5, tableId: 2 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(realtime.correction()).toEqual({ name: 'account.voided', n: 1 });
+    first.push(frame('data.reset', null, {}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(realtime.correction()).toEqual({ name: 'data.reset', n: 2 });
+  });
+
   it('forwards table.released and each reconnection to the realtime service (one channel per waiter)', async () => {
     const first = stream();
     const second = stream();

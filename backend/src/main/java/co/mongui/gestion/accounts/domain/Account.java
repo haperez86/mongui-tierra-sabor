@@ -149,6 +149,26 @@ public class Account {
     }
 
     /**
+     * {@code CLOSED → VOIDED}: el administrador anuló una cuenta ya cobrada. Conserva {@code closedAt} y sube la
+     * versión. Cualquier otro estado no se anula.
+     */
+    public void voidPaid() {
+        if (status != AccountStatus.CLOSED) {
+            throw new IllegalStateException("Solo una cuenta CLOSED se anula: " + status);
+        }
+        status = AccountStatus.VOIDED;
+        version++;
+    }
+
+    /** Quitar un plato por corrección cambia lo cobrable en una cuenta OPEN o PAYMENT_REQUESTED: sube la versión. */
+    public void registerCorrection() {
+        if (!isLive()) {
+            throw new IllegalStateException("Solo una cuenta viva admite correcciones: " + status);
+        }
+        version++;
+    }
+
+    /**
      * {@code OPEN | PAYMENT_REQUESTED → CANCELLED}: la mesa se liberó sin cobro. Fija {@code closedAt} (el CHECK de la
      * base lo exige junto con {@code CANCELLED}) y sube la versión. Sobre una cuenta ya terminal no hay transición.
      */

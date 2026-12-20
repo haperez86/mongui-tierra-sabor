@@ -14,6 +14,10 @@ export interface TableReleasedEvent {
   readonly waiterId: number;
 }
 
+/** Administrator corrections announced live: a paid account or a cash session was voided, or the data was reset. */
+export type CorrectionEventName = 'account.voided' | 'cash.voided' | 'data.reset';
+export const CORRECTION_EVENTS: readonly string[] = ['account.voided', 'cash.voided', 'data.reset'];
+
 /**
  * Live events that every screen reacts to, for administrator, cashier and waiter (the kitchen has its own board
  * channel). The database stays the source of truth: a screen reloads its data on `table.released` and after every
@@ -29,9 +33,12 @@ export class RealtimeService {
 
   readonly #released = signal<{ readonly event: TableReleasedEvent; readonly n: number } | null>(null);
   readonly #reconnected = signal(0);
+  readonly #correction = signal<{ readonly name: CorrectionEventName; readonly n: number } | null>(null);
 
   /** The last table released; `n` grows with each one, so an effect re-runs even for the same table twice. */
   readonly released = this.#released.asReadonly();
+  /** The last correction event (voided account or cash session, data reset); `n` grows with each one. */
+  readonly correction = this.#correction.asReadonly();
   /** Grows every time the channel connects again after having been connected (not on the first connection). */
   readonly reconnected = this.#reconnected.asReadonly();
 
@@ -58,11 +65,16 @@ export class RealtimeService {
     this.#attempt = 0;
     this.#connectedBefore = false;
     this.#released.set(null);
+    this.#correction.set(null);
   }
 
   /** Fed by the waiter's alerts channel. */
   publishTableReleased(event: TableReleasedEvent): void {
     this.#released.update((last) => ({ event, n: (last?.n ?? 0) + 1 }));
+  }
+
+  publishCorrection(name: CorrectionEventName): void {
+    this.#correction.update((last) => ({ name, n: (last?.n ?? 0) + 1 }));
   }
 
   /** The channel connected: from the second time on, screens reload. */
@@ -118,6 +130,8 @@ export class RealtimeService {
       for (const message of parser.feed(decoder.decode(value, { stream: true }))) {
         if (message.event === 'table.released') {
           this.#onData(message.data);
+        } else if (CORRECTION_EVENTS.includes(message.event)) {
+          this.publishCorrection(message.event as CorrectionEventName);
         }
       }
     }

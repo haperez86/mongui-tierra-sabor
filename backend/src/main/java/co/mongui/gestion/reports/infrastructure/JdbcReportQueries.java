@@ -22,7 +22,8 @@ class JdbcReportQueries implements ReportQueries {
     @Override
     public Totals paidTotals(Instant start, Instant end) {
         return jdbc.queryForObject("""
-                select count(*), coalesce(sum(total), 0) from payment where paid_at >= ? and paid_at < ?
+                select count(*), coalesce(sum(total), 0) from payment
+                where paid_at >= ? and paid_at < ? and status = 'ACTIVE'
                 """, (rs, i) -> new Totals(rs.getLong(1), rs.getLong(2)), ts(start), ts(end));
     }
 
@@ -34,7 +35,7 @@ class JdbcReportQueries implements ReportQueries {
                 left join (
                     select pl.method_code, pl.amount, p.id as pid
                     from payment_line pl join payment p on p.id = pl.payment_id
-                    where p.paid_at >= ? and p.paid_at < ?
+                    where p.paid_at >= ? and p.paid_at < ? and p.status = 'ACTIVE'
                 ) x on x.method_code = m.code
                 group by m.code, m.name, m.sort_order, m.active
                 having m.active or count(x.pid) > 0
@@ -49,7 +50,7 @@ class JdbcReportQueries implements ReportQueries {
                 select ci.product_id, max(ci.product_name), sum(ci.quantity), sum(ci.quantity * ci.unit_price)
                 from command_item ci
                 join payment p on p.account_id = ci.account_id
-                where p.paid_at >= ? and p.paid_at < ? and ci.status <> 'CANCELLED'
+                where p.paid_at >= ? and p.paid_at < ? and p.status = 'ACTIVE' and ci.status <> 'CANCELLED'
                 group by ci.product_id
                 order by sum(ci.quantity) desc, sum(ci.quantity * ci.unit_price) desc, ci.product_id
                 limit ?

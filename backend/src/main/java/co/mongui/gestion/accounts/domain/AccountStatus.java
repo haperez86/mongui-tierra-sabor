@@ -8,5 +8,7 @@ public enum AccountStatus {
     OPEN,
     PAYMENT_REQUESTED,
     CLOSED,
-    CANCELLED
+    CANCELLED,
+    /** Cuenta cobrada que el administrador anuló: terminal, deja la mesa libre y su pago ya no cuenta. */
+    VOIDED
 }

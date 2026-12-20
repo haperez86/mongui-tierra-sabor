@@ -139,12 +139,14 @@ public class SaleStockService {
     /**
      * Repone lo que se descontó a un plato, a partir de sus movimientos {@code SALE} originales (nunca de la receta de
      * hoy, R11). Un plato sin descuento (producto no controlado) no hace nada; uno ya repuesto tampoco.
+     *
+     * @return {@code true} si escribió movimientos {@code SALE_REVERSAL}; {@code false} si no había nada que reponer
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void restore(long commandItemId, long userId, Instant now) {
+    public boolean restore(long commandItemId, long userId, Instant now) {
         List<InventoryMovement> sold = movements.findByCommandItem(commandItemId, MovementType.SALE);
         if (sold.isEmpty() || !movements.findByCommandItem(commandItemId, MovementType.SALE_REVERSAL).isEmpty()) {
-            return;
+            return false;
         }
         TreeSet<Long> ids = new TreeSet<>();
         sold.forEach(m -> ids.add(m.getItem().getId()));
@@ -161,6 +163,7 @@ public class SaleStockService {
                     "Reposición por plato cancelado", commandItemId, userId, now));
         }
         save(written);
+        return true;
     }
 
     /** Bloquea los productos controlados en orden ascendente de id; los no controlados no se bloquean. */

@@ -29,6 +29,13 @@ describe('routes', () => {
     expect(child('mesas/hoja-qr')?.data?.['roles']).toEqual(['ADMIN']);
   });
 
+  it('/correcciones and its audit page are for the ADMIN only and have their titles', () => {
+    expect(child('correcciones')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('correcciones')?.title).toBe('Correcciones · Monguí');
+    expect(child('correcciones/auditoria')?.data?.['roles']).toEqual(['ADMIN']);
+    expect(child('correcciones/auditoria')?.title).toBe('Auditoría de correcciones · Monguí');
+  });
+
   it('/cobros is for the CASHIER only (ADMIN, WAITER and KITCHEN cannot reach it) and has its title', () => {
     expect(child('cobros')?.data?.['roles']).toEqual(['CASHIER']);
     expect(child('cobros')?.title).toBe('Cobros · Monguí');
