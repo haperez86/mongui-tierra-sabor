@@ -273,25 +273,25 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
     void removeItemGuards() throws Exception {
         long item = send(account, 1);
         for (String user : List.of("laura", "camila", "jorge")) {
-            as(user, post(C + "/items/" + item + "/remove"), removal(account, true, "x")).andExpect(status().isForbidden());
+            as(user, post(C + "/items/" + item + "/remove"), removal(account, true, "Motivo de prueba")).andExpect(status().isForbidden());
         }
-        anonymous(post(C + "/items/" + item + "/remove"), removal(account, true, "x")).andExpect(status().isUnauthorized());
+        anonymous(post(C + "/items/" + item + "/remove"), removal(account, true, "Motivo de prueba")).andExpect(status().isUnauthorized());
         as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "  ")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
-        Map<String, Object> stale = removal(account, true, "Error");
+        Map<String, Object> stale = removal(account, true, "Error de digitación");
         stale.put("expectedVersion", version(account) - 1);
         as("admin", post(C + "/items/" + item + "/remove"), stale).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STALE_ACCOUNT"));
         assertThat(onHand()).isEqualTo(900);
 
-        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Error")).andExpect(status().isOk());
-        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Otra vez")).andExpect(status().isConflict())
+        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Error de digitación")).andExpect(status().isOk());
+        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Otra vez por error")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_ALREADY_CANCELLED"));
 
         openCash(0);
         long paid = paidAccount2();
         long paidItem = jdbcTemplate.queryForObject("SELECT id FROM command_item WHERE account_id = ?", Long.class, paid);
-        as("admin", post(C + "/items/" + paidItem + "/remove"), removal(paid, true, "Error")).andExpect(status().isConflict())
+        as("admin", post(C + "/items/" + paidItem + "/remove"), removal(paid, true, "Error de digitación")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_REMOVABLE"));
         assertThat(auditCount("ITEM_REMOVED")).isEqualTo(1);
     }
@@ -328,7 +328,7 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         openCash(0);
         long paid = paidAccount();
         assertThat(onHand()).isEqualTo(800);
-        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), true, "Práctica"))
+        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), true, "Práctica de capacitación"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.restockedItems").value(1));
         assertThat(onHand()).isEqualTo(1000);
         assertThat(count("SELECT count(*) FROM inventory_movement WHERE type = 'SALE_REVERSAL'")).isEqualTo(1);
@@ -340,20 +340,20 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         openCash(0);
         long paid = paidAccount();
         for (String user : List.of("laura", "camila", "jorge")) {
-            as(user, post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "x")).andExpect(status().isForbidden());
+            as(user, post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "Motivo de prueba")).andExpect(status().isForbidden());
         }
-        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid) - 1, false, "x"))
+        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid) - 1, false, "Motivo de prueba"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_ACCOUNT"));
         long otherTable = idOf(as("admin", post("/api/v1/tables"), Map.of("number", 9, "capacity", 2)));
         long open = idOf(as("laura", post(ACCOUNTS), Map.of("tableId", otherTable)));
-        as("admin", post(C + "/accounts/" + open + "/void"), voidBody(version(open), false, "x"))
+        as("admin", post(C + "/accounts/" + open + "/void"), voidBody(version(open), false, "Motivo de prueba"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_NOT_PAID"));
 
         // Cierra la caja: el cobro ya no se puede anular y el listado lo dice.
         as("admin", put(CASH + "/current/count"), Map.of("counts", List.of(Map.of("denomination", 50_000, "quantity", 0))))
                 .andExpect(status().isOk());
         as("admin", post(CASH + "/current/close"), null).andExpect(status().isOk());
-        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "x"))
+        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "Motivo de prueba"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CASH_SESSION_CLOSED"));
         JsonNode row = body(as("admin", get(C + "/paid-accounts"), null)).get(0);
         assertThat(row.get("voidable").asBoolean()).isFalse();
@@ -391,18 +391,18 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         long paid = paidAccount();
         long version = sessionVersion(session);
         for (String user : List.of("laura", "camila", "jorge")) {
-            as(user, post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version, "reason", "x"))
+            as(user, post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version, "reason", "Motivo de prueba"))
                     .andExpect(status().isForbidden());
         }
-        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version - 1, "reason", "x"))
+        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version - 1, "reason", "Motivo de prueba"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_CASH_SESSION"));
-        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version, "reason", "x"))
+        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", version, "reason", "Motivo de prueba"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CASH_SESSION_HAS_PAYMENTS"));
         JsonNode row = body(as("admin", get(C + "/cash-sessions"), null)).get(0);
         assertThat(row.get("voidable").asBoolean()).isFalse();
         assertThat(row.get("activePayments").asLong()).isEqualTo(1);
 
-        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "Práctica")).andExpect(status().isOk());
+        as("admin", post(C + "/accounts/" + paid + "/void"), voidBody(version(paid), false, "Práctica de capacitación")).andExpect(status().isOk());
         as("admin", post(C + "/cash-sessions/" + session + "/void"),
                 Map.of("expectedVersion", sessionVersion(session), "reason", "Sin ventas")).andExpect(status().isOk());
     }
@@ -416,7 +416,7 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         for (String user : List.of("laura", "camila", "jorge")) {
             as(user, post(C + "/reset"), ok).andExpect(status().isForbidden());
         }
-        as("admin", post(C + "/reset"), Map.of("confirmation", "reiniciar", "reason", "x")).andExpect(status().isBadRequest())
+        as("admin", post(C + "/reset"), Map.of("confirmation", "reiniciar", "reason", "Motivo de prueba")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CONFIRMATION_MISMATCH"));
         as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", " ")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
@@ -434,7 +434,7 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         paidAccount();
         when(backup.backup()).thenThrow(
                 BusinessException.coded(HttpStatus.INTERNAL_SERVER_ERROR, "BACKUP_FAILED", "pg_dump falló"));
-        as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", "Limpio"))
+        as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", "Limpio para empezar"))
                 .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("BACKUP_FAILED"));
         assertThat(count("SELECT count(*) FROM payment")).isEqualTo(1);
         assertThat(auditCount("DATA_RESET")).isZero();
@@ -488,7 +488,7 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
         openCash(0);
         paidAccount();
         jdbcTemplate.update("UPDATE inventory_item SET quantity_on_hand = quantity_on_hand + 7");
-        as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", "Limpio")).andExpect(status().isConflict())
+        as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", "Limpio para empezar")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVENTORY_MISMATCH"));
         assertThat(count("SELECT count(*) FROM payment")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM account")).isEqualTo(1);
@@ -502,7 +502,7 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
     @DisplayName("la auditoría reúne liberar mesa y las correcciones, solo para ADMIN, con filtro por tipo")
     void auditMergesReleasesAndCorrections() throws Exception {
         long item = send(account, 1);
-        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Error")).andExpect(status().isOk());
+        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "Error de digitación")).andExpect(status().isOk());
         as("admin", post("/api/v1/tables/" + table + "/release"), Map.of("expectedVersion", version(account), "force", false))
                 .andExpect(status().isOk());
 
@@ -519,5 +519,66 @@ class CorrectionsIntegrationTest extends RoleApiIntegrationTest {
             as(user, get(C + "/paid-accounts"), null).andExpect(status().isForbidden());
             as(user, get(C + "/cash-sessions"), null).andExpect(status().isForbidden());
         }
+    }
+
+    // ---- motivo mínimo y filtros de la auditoría
+
+    @Test
+    @DisplayName("motivo de menos de 10 caracteres (recortado): 400 REASON_REQUIRED en las cuatro correcciones, sin tocar nada")
+    void shortReasonIsRejectedEverywhere() throws Exception {
+        long item = send(account, 1);
+        long session = openCash(100_000);
+        as("admin", post(C + "/items/" + item + "/remove"), removal(account, true, "  corto  ")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"))
+                .andExpect(jsonPath("$.detail").value("El motivo debe tener al menos 10 caracteres (tiene 5)."));
+        as("admin", post(C + "/accounts/" + account + "/void"), voidBody(version(account), false, "corto")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        as("admin", post(C + "/cash-sessions/" + session + "/void"), Map.of("expectedVersion", sessionVersion(session), "reason", "corto"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        as("admin", post(C + "/reset"), Map.of("confirmation", "REINICIAR", "reason", "corto")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        assertThat(accountStatus(account)).isEqualTo("OPEN");
+        assertThat(auditCount("ITEM_REMOVED")).isZero();
+        assertThat(auditCount("DATA_RESET")).isZero();
+    }
+
+    private void auditRow(String kind, long actorId, String at, String reason) {
+        jdbcTemplate.update("""
+                INSERT INTO correction_audit (kind, actor_id, created_at, entity_type, entity_id, reason, before_state, after_state)
+                VALUES (?, ?, CAST(? AS timestamptz), 'ACCOUNT', 1, ?, '{}'::jsonb, '{}'::jsonb)
+                """, kind, actorId, at, reason);
+    }
+
+    @Test
+    @DisplayName("auditoría: filtra en el servidor por tipo, usuario y fechas (día de Colombia, inclusivo) y pagina en el backend")
+    void auditFiltersAndPaginatesOnTheServer() throws Exception {
+        long admin = jdbcTemplate.queryForObject("SELECT id FROM app_user WHERE username = 'admin'", Long.class);
+        long camila = jdbcTemplate.queryForObject("SELECT id FROM app_user WHERE username = 'camila'", Long.class);
+        auditRow("ACCOUNT_VOIDED", admin, "2026-12-20T03:30:00Z", "Cae el 19 en Colombia"); // 19/12 22:30 Bogotá
+        auditRow("ITEM_REMOVED", admin, "2026-12-20T05:00:00Z", "Primer instante del 20"); // 20/12 00:00 Bogotá
+        auditRow("ITEM_REMOVED", camila, "2026-12-21T04:59:59Z", "Último instante del 20"); // 20/12 23:59:59 Bogotá
+        auditRow("ITEM_REMOVED", admin, "2026-12-21T05:00:00Z", "Primer instante del 21");
+
+        JsonNode day20 = body(as("admin", get(C + "/audit").param("from", "2026-12-20").param("to", "2026-12-20"), null).andExpect(status().isOk()));
+        assertThat(day20.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(List.of(day20.get("content").get(0).get("reason").asString(), day20.get("content").get(1).get("reason").asString()))
+                .containsExactly("Último instante del 20", "Primer instante del 20");
+
+        assertThat(body(as("admin", get(C + "/audit").param("from", "2026-12-20"), null)).get("totalElements").asLong()).isEqualTo(3);
+        assertThat(body(as("admin", get(C + "/audit").param("to", "2026-12-19"), null)).get("totalElements").asLong()).isEqualTo(1);
+        assertThat(body(as("admin", get(C + "/audit").param("actorId", String.valueOf(camila)), null)).get("totalElements").asLong())
+                .isEqualTo(1);
+        assertThat(body(as("admin", get(C + "/audit").param("kind", "ITEM_REMOVED").param("actorId", String.valueOf(admin)), null))
+                .get("totalElements").asLong()).isEqualTo(2);
+
+        JsonNode first = body(as("admin", get(C + "/audit").param("size", "3").param("page", "0"), null));
+        JsonNode second = body(as("admin", get(C + "/audit").param("size", "3").param("page", "1"), null));
+        assertThat(first.get("totalElements").asLong()).isEqualTo(4);
+        assertThat(first.get("content").size()).isEqualTo(3);
+        assertThat(second.get("content").size()).isEqualTo(1);
+        assertThat(second.get("content").get(0).get("reason").asString()).isEqualTo("Cae el 19 en Colombia");
+
+        as("admin", get(C + "/audit").param("from", "2026-12-21").param("to", "2026-12-20"), null).andExpect(status().isBadRequest());
+        as("admin", get(C + "/audit").param("from", "no-es-fecha"), null).andExpect(status().isBadRequest());
     }
 }

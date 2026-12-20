@@ -1,8 +1,10 @@
 package co.mongui.gestion.corrections.api;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -70,8 +72,11 @@ class CorrectionController {
 
     @GetMapping("/audit")
     CorrectionQueries.AuditPage audit(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String kind) {
-        return queries.audit(page, size, kind);
+            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String kind,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long actorId) {
+        return queries.audit(page, size, new CorrectionQueries.AuditFilter(kind, from, to, actorId));
     }
 
     @PostMapping("/items/{itemId}/remove")

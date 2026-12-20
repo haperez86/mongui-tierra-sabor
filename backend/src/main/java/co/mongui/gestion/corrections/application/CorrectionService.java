@@ -42,8 +42,9 @@ import co.mongui.gestion.tables.infrastructure.DiningTableRepository;
 @Service
 public class CorrectionService {
 
+    public static final int REASON_MIN = 10;
     public static final int REASON_MAX = 200;
-    public static final String REASON_REQUIRED = "Indica el motivo de la corrección (máximo 200 caracteres).";
+    public static final String REASON_REQUIRED = "Indica el motivo de la corrección (entre 10 y 200 caracteres).";
     public static final String STALE_ACCOUNT = "La cuenta cambió mientras la revisabas. Actualiza e inténtalo de nuevo.";
     public static final String STALE_CASH = "La caja cambió mientras la revisabas. Actualiza e inténtalo de nuevo.";
     public static final String NOT_PAID = "Solo se anula una cuenta ya cobrada.";
@@ -219,11 +220,14 @@ public class CorrectionService {
         return new CashVoided(cashSessionId, voided);
     }
 
-    /** El motivo es obligatorio en toda corrección: recortado, de 1 a 200 caracteres. */
+    /** El motivo es obligatorio en toda corrección: recortado, de 10 a 200 caracteres. */
     static String reason(String raw) {
         String text = raw == null ? "" : raw.trim();
-        if (text.isEmpty() || text.length() > REASON_MAX) {
-            throw BusinessException.coded(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", REASON_REQUIRED);
+        if (text.length() < REASON_MIN || text.length() > REASON_MAX) {
+            String message = text.isEmpty() ? REASON_REQUIRED
+                    : text.length() < REASON_MIN ? "El motivo debe tener al menos " + REASON_MIN + " caracteres (tiene " + text.length() + ")."
+                    : "El motivo admite hasta " + REASON_MAX + " caracteres (tiene " + text.length() + ").";
+            throw BusinessException.coded(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", message);
         }
         return text;
     }
