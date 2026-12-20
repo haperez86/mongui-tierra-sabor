@@ -90,6 +90,7 @@ class V22MigrationTest {
                         + "VALUES (1, 1000, 'k1', 2, now(), 1)");
                 body.run(st);
             } finally {
+                st.execute("ROLLBACK"); // por si un script con BEGIN dejó la sesión abortada; sin esto el esquema quedaría sin borrar
                 st.execute("SET search_path TO public");
                 st.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
             }
@@ -146,6 +147,8 @@ class V22MigrationTest {
             st.execute("UPDATE account SET status = 'VOIDED'");
 
             rejects(st, rollback(), "Reversa abortada");
+            // El script abre su propia transacción (BEGIN): tras el RAISE la sesión queda abortada hasta el ROLLBACK.
+            st.execute("ROLLBACK");
 
             assertThat(scalar(st, "SELECT count(*) FROM information_schema.columns WHERE table_schema = '" + SCHEMA
                     + "' AND table_name = 'payment' AND column_name = 'status'")).isEqualTo("1");
@@ -170,8 +173,17 @@ class V22MigrationTest {
                     + "' AND ((table_name = 'payment' AND column_name IN ('status', 'voided_at', 'voided_by'))"
                     + " OR (table_name = 'cash_session' AND column_name IN ('version', 'voided_at', 'voided_by'))"
                     + " OR (table_name = 'cash_movement' AND column_name = 'voided_at'))")).isEqualTo("0");
-            rejects(st, "UPDATE account SET status = 'VOIDED'", "ck_account_status");
-            rejects(st, "UPDATE cash_session SET status = 'VOIDED'", "ck_cash_session_status");
+            // Una cuenta viva (sin closed_at) cumple ck_account_closed_at con cualquier estado que no sea de cierre, así
+            // que VOIDED solo puede romper ck_account_status.
+            st.execute("INSERT INTO account (table_id, waiter_id, status, opened_at) VALUES (2, 1, 'OPEN', now())");
+            rejects(st, "UPDATE account SET status = 'VOIDED' WHERE status = 'OPEN'", "ck_account_status");
+            // En la caja los dos CHECK enumeran los estados: PostgreSQL informa el primero por orden alfabético
+            // (ck_cash_session_closed). Se comprueba que rechaza y que ninguna definición admite ya VOIDED.
+            rejects(st, "UPDATE cash_session SET status = 'VOIDED'", "ck_cash_session_closed");
+            assertThat(scalar(st, "SELECT count(*) FROM pg_constraint WHERE conname IN ('ck_cash_session_status', "
+                    + "'ck_cash_session_closed', 'ck_account_status') AND connamespace = '" + SCHEMA + "'::regnamespace "
+                    + "AND pg_get_constraintdef(oid) LIKE '%VOIDED%'"))
+                    .isEqualTo("0");
             assertThat(scalar(st, "SELECT count(*) FROM correction_audit_rolled_back")).isEqualTo("1");
             assertThat(scalar(st, "SELECT string_agg(version, ',') FROM flyway_schema_history")).isEqualTo("21");
             assertThat(scalar(st, "SELECT count(*) FROM payment")).isEqualTo("1");

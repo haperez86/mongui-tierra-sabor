@@ -1,0 +1,67 @@
+# Tests on every pull request to main, before anything can be merged (deploy.yml only runs after the merge).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+# A newer push to the same pull request supersedes the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mongui_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # The integration tests only run when DB_TEST_URL is set; the database is wiped by the tests: test-only database.
+      - name: Backend tests (unit and integration)
+        working-directory: backend
+        env:
+          DB_TEST_URL: jdbc:postgresql://localhost:5432/mongui_test
+          DB_TEST_USER: postgres
+          DB_TEST_PASSWORD: postgres
+        run: sh ./mvnw -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test -- --watch=false
+      - name: Frontend build
+        working-directory: frontend
+        run: npm run build
