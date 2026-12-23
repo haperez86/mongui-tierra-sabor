@@ -49,6 +49,10 @@ app:
     # Obligatorio (32+ caracteres, sin valor por defecto): firma el token del QR, el PIN y el pase de mesa.
     secret: ${TABLE_SECRET:}
   business-zone: America/Bogota
+  cash:
+    # Hora de corte de la jornada (HH:mm, zona del negocio): un turno de una jornada anterior bloquea el cobro (RN-18).
+    # Un valor inválido impide arrancar.
+    business-day-cutoff: "${CASH_BUSINESS_DAY_CUTOFF:04:00}"
   auth:
     # Tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria de una sola instancia)
     max-failed-attempts: 5

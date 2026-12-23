@@ -13,7 +13,7 @@ const SALES = {
 const CASH = {
   id: 1, status: 'OPEN', openingAmount: 100_000, openedAt: '2026-12-06T12:02:00Z', openedBy: 'Usuario de prueba', closedAt: null, closedBy: null,
   cashSales: 0, cashIn: 0, cashOut: 0, expectedCash: 250_000, countedCash: null, difference: null, result: null, counts: [], movements: [],
-  observations: null, countSavedAt: null, countStale: false, electronic: [],
+  observations: null, countSavedAt: null, countStale: false, electronic: [], closeRequired: false,
 };
 const account = (id: number, status: string, total: number) => ({ id, ticketNumber: id, tableId: id, tableNumber: id, status, waiterId: 1, waiterName: 'Laura', openedAt: '2026-12-06T14:00:00Z', version: 1, total });
 const ACCOUNTS = [account(1, 'OPEN', 50_000), account(2, 'OPEN', 20_000), account(3, 'PAYMENT_REQUESTED', 80_000)];
@@ -107,6 +107,20 @@ describe('AdminDashboard', () => {
     expect(text('[data-testid="cash-expected"]')).toContain('250.000');
     expect($('[data-testid="cash-go"]')?.getAttribute('href')).toBe('/caja');
     expect($('[data-testid="cash-arqueo"]')?.getAttribute('href')).toBe('/arqueo');
+  });
+
+  it('a shift of a previous business day warns in the cash card and makes Arqueo the main action', async () => {
+    await open({ cash: { ...CASH, closeRequired: true } });
+    expect(text('[data-testid="dash-cash"] [data-testid="close-pending"]')).toContain('La caja del 06/12/2026 no se ha cerrado.');
+    expect($('[data-testid="cash-arqueo"]')?.getAttribute('href')).toBe('/arqueo');
+    expect($('[data-testid="cash-arqueo"]')?.classList).toContain('primary');
+    expect($('[data-testid="cash-go"]')?.classList).not.toContain('primary');
+  });
+
+  it('the shift of the current business day shows no warning', async () => {
+    await open();
+    expect($('[data-testid="close-pending"]')).toBeNull();
+    expect($('[data-testid="cash-go"]')?.classList).toContain('primary');
   });
 
   it('closed register (404 CASH_NOT_OPEN) is a state with a way to open it, not an error', async () => {

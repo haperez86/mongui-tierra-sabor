@@ -76,10 +76,12 @@ public class CashService {
     /**
      * Turno con su resumen. {@code countedCash}, {@code difference} y {@code result} son nulos mientras no haya un
      * arqueo guardado; en un turno cerrado salen de lo guardado al cierre. {@code names} resuelve los ids de usuario.
+     * {@code closeRequired}: el turno sigue abierto y es de una jornada anterior ({@link StaleShiftPolicy}).
      */
     public record Detail(CashSession session, long cashSales, long cashIn, long cashOut, long expectedCash,
             Long countedCash, Long difference, CashResult result, boolean countStale, List<CashCount> counts,
-            List<CashMovement> movements, Map<Long, String> names, List<MethodReconciliation> methods) {
+            List<CashMovement> movements, Map<Long, String> names, List<MethodReconciliation> methods,
+            boolean closeRequired) {
     }
 
     /** Valor que el administrador verificó de un medio electrónico (código del medio y pesos enteros). */
@@ -96,17 +98,19 @@ public class CashService {
     private final CashMethodReportRepository methodReports;
     private final PaymentMethodRepository paymentMethods;
     private final AppUserRepository users;
+    private final StaleShiftPolicy staleShift;
     private final Clock clock;
 
     public CashService(CashSessionRepository sessions, CashMovementRepository movements, CashCountRepository counts,
             CashMethodReportRepository methodReports, PaymentMethodRepository paymentMethods, AppUserRepository users,
-            Clock clock) {
+            StaleShiftPolicy staleShift, Clock clock) {
         this.sessions = sessions;
         this.movements = movements;
         this.counts = counts;
         this.methodReports = methodReports;
         this.paymentMethods = paymentMethods;
         this.users = users;
+        this.staleShift = staleShift;
         this.clock = clock;
     }
 
@@ -335,7 +339,7 @@ public class CashService {
         List<CashMovement> moves = id == null ? List.of() : movements.findByCashSessionIdOrderByCreatedAtAscIdAsc(id);
         return new Detail(session, cashSales, cashIn, cashOut, expected, countedCash, difference,
                 difference == null ? null : CashResult.of(difference), stale, savedCounts, moves, names(session, moves),
-                reconciliation(id));
+                reconciliation(id), staleShift.closeRequired(session));
     }
 
     private Map<Long, String> names(CashSession session, List<CashMovement> moves) {

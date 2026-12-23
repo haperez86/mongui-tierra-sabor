@@ -30,6 +30,7 @@ Se definen en `/etc/mongui/mongui.env` (plantilla `deploy/env/mongui.env.example
 | `TABLE_SECRET` | sí | Mínimo 32 bytes (`TableProperties`). Firma QR, PIN y pase de mesa |
 | `ADMIN_USERNAME`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD` | solo 1.er arranque | Clave de 8 a 72 caracteres (`UserService`) |
 | `PORT` | no | 8082 por defecto |
+| `CASH_BUSINESS_DAY_CUTOFF` | no | Hora de corte de la jornada de caja, `HH:mm` en America/Bogota, 04:00 por defecto (RN-18). Un valor inválido o vacío impide arrancar |
 | `MONGUI_INVENTORY_POUND_GRAMS` | no | Gramos por libra, 1 a 1000, defecto 500 (`mongui.inventory.pound-grams`). Nombre de la variable por enlace relajado de Spring: POR VERIFICAR |
 
 Otros valores fijos: zona de negocio `America/Bogota` (`app.business-zone`), logo máx. 1 MB (`multipart` 1MB/2MB; nginx `client_max_body_size 2m`), 5 intentos de login fallidos → bloqueo 15 min.

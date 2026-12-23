@@ -11,6 +11,7 @@
 } @else if (loading() && !session()) {
   <p class="muted">Cargando la caja…</p>
 } @else if (session(); as s) {
+  <app-close-pending-notice [session]="s" />
   <app-cash-summary [session]="s" />
 
   <section class="card movements" aria-labelledby="movements-title">

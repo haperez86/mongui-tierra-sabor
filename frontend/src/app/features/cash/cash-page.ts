@@ -14,6 +14,7 @@ import {
   REASON_MAX,
 } from './cash.model';
 import { CashService } from './cash.service';
+import { ClosePendingNotice } from './close-pending-notice';
 
 export const AMOUNT_INVALID = 'Ingresa un valor entero mayor o igual que cero.';
 export const MOVEMENT_AMOUNT_INVALID = 'Ingresa un valor entero mayor que cero.';
@@ -29,7 +30,7 @@ export function parsePesos(raw: string): number | null {
 /** "Caja" (admin): open the register with its base and record the cash movements of the shift. The count and the close are in Arqueo. */
 @Component({
   selector: 'app-cash-page',
-  imports: [CopCurrencyPipe, CashSummary, RouterLink],
+  imports: [ClosePendingNotice, CopCurrencyPipe, CashSummary, RouterLink],
   templateUrl: './cash-page.html',
   styleUrl: './cash-page.scss',
 })

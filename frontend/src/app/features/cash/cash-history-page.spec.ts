@@ -13,7 +13,7 @@ const ROW: CashHistoryRow = {
 };
 const PAGE: HistoryResult = { sessions: [ROW], page: 0, size: 20, totalElements: 1, totalPages: 1 };
 const DETAIL: CashSession = {
-  ...ROW, status: 'CLOSED', counts: [{ denomination: 50000, quantity: 3 }, { denomination: 5000, quantity: 1 }], countSavedAt: ROW.closedAt, countStale: false, electronic: [],
+  ...ROW, status: 'CLOSED', counts: [{ denomination: 50000, quantity: 3 }, { denomination: 5000, quantity: 1 }], countSavedAt: ROW.closedAt, countStale: false, electronic: [], closeRequired: false,
   movements: [{ id: 1, type: 'IN', amount: 20000, reason: 'Aporte', userName: 'Laura Gómez', createdAt: '2026-12-01T15:00:00Z' }],
 };
 

@@ -45,6 +45,7 @@ flowchart TD
 ```
 
 **Puede:** M1, M2, M3, M4 (gestión), medios de pago, reportes, administración de la caja (abrir con base inicial, ingresos y egresos, arqueo, cierre e historial de turnos cerrados), cancelación directa de platos en `PENDING`, `IN_PREPARATION` o `READY`, sin motivo obligatorio ni flujo de aprobación, y solo con la cuenta `OPEN` (DP-04; Fase 5). Un plato `DELIVERED` o `CANCELLED` no se cancela.
+**Cierre obligatorio (RN-18):** si el turno abierto es de una jornada anterior, Caja, Arqueo de caja y la tarjeta Caja del Dashboard muestran un aviso con la fecha de apertura y el acceso al arqueo. El administrador hace el arqueo, cierra y abre un nuevo turno; mientras tanto nadie cobra. Los roles no cambian: el cajero no ve la caja ni sus montos.
 **Menú (Fase 7):** Dashboard, Cuentas, Pedidos, Caja, Arqueo de caja, Historial de caja, Menú, Inventario, Informes y Usuarios. Mesas y Cocina son accesos del Dashboard, no del menú lateral. En Cuentas y Pedidos solo supervisa: ve al mesero responsable y el detalle, sin acciones de mesero.
 **No puede:** abrir cuentas, solicitar cierre ni reabrir, marcar entregado, marcar estados de cocina, cobrar.
 
@@ -106,9 +107,10 @@ flowchart TD
   C7 -->|Σ pagos = total y expected_version vigente| C8[Pago + comprobante + CLOSED + mesa libre]
   C7 -->|cuenta cambió| C7E[409 STALE_ACCOUNT: recargar detalle]
   C7 -->|sin caja abierta| C7C[403 CASH_CLOSED: pedir al administrador que abra la caja]
+  C7 -->|turno de una jornada anterior| C7D[409 CASH_CLOSE_REQUIRED: pedir al administrador que cierre la caja y abra un nuevo turno]
 ```
 
-**Puede:** ver cuentas por cobrar y su detalle, consultar los medios de pago y registrar cobros (siempre que el administrador haya abierto la caja).
+**Puede:** ver cuentas por cobrar y su detalle, consultar los medios de pago y registrar cobros (siempre que el administrador haya abierto la caja y el turno sea de la jornada actual, RN-18). Si el cobro se rechaza por la caja, la cuenta y lo digitado se conservan para reintentar.
 **No puede:** abrir, operar, arquear ni cerrar la caja, ni consultar su historial (`403` en todos los endpoints de caja); crear comandas, cambiar estados de platos, configurar medios de pago.
 
 ## 6. Flujo de la alerta cocina → mesero (resumen)

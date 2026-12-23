@@ -133,13 +133,12 @@
         </p>
       }
     }
-
-    @if (error()) {
-      <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
-    }
   </div>
 
   <footer class="foot">
+    @if (error()) {
+      <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
+    }
     @if (confirming()) {
       <div class="confirm" role="alertdialog" aria-labelledby="confirm-title" data-testid="confirm-panel">
         <p id="confirm-title">¿Registrar el pago de <b>{{ money(account().total) }}</b> de la mesa {{ account().table.number }} y cerrar la cuenta?</p>

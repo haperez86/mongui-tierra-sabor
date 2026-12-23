@@ -20,6 +20,7 @@ import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
+import co.mongui.gestion.cash.application.StaleShiftPolicy;
 import co.mongui.gestion.cash.domain.CashSession;
 import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.payments.domain.Payment;
@@ -89,23 +90,25 @@ public class PaymentService {
     private final PaymentMethodRepository methods;
     private final PaymentRepository payments;
     private final CashSessionRepository cashSessions;
+    private final StaleShiftPolicy staleShift;
     private final Clock clock;
 
     public PaymentService(AccountRepository accounts, CommandItemRepository items, PaymentMethodRepository methods,
-            PaymentRepository payments, CashSessionRepository cashSessions, Clock clock) {
+            PaymentRepository payments, CashSessionRepository cashSessions, StaleShiftPolicy staleShift, Clock clock) {
         this.accounts = accounts;
         this.items = items;
         this.methods = methods;
         this.payments = payments;
         this.cashSessions = cashSessions;
+        this.staleShift = staleShift;
         this.clock = clock;
     }
 
     /**
      * Registra el pago y cierra la cuenta.
      *
-     * @throws BusinessException 404 cuenta; 409 {@code ACCOUNT_NOT_OPEN} (cerrada), {@code CLOSE_NOT_REQUESTED}
-     *         (abierta), {@code STALE_ACCOUNT}, {@code UNDELIVERED_ITEMS}, {@code PAYMENT_MISMATCH}; 400 monto o medio
+     * @throws BusinessException 404 cuenta; 403 {@code CASH_CLOSED}; 409 {@code ACCOUNT_NOT_OPEN} (cerrada), {@code CLOSE_NOT_REQUESTED}
+     *         (abierta), {@code CASH_CLOSE_REQUIRED} (turno de una jornada anterior), {@code STALE_ACCOUNT}, {@code UNDELIVERED_ITEMS}, {@code PAYMENT_MISMATCH}; 400 monto o medio
      *         repetido; 422 {@code PAYMENT_METHOD_INVALID}
      */
     @Transactional
@@ -128,6 +131,8 @@ public class PaymentService {
         // el mismo de siempre; el cierre de caja solo toma el turno, así que un cobro y un cierre se serializan.
         CashSession cash = cashSessions.lockOpen()
                 .orElseThrow(() -> BusinessException.coded(HttpStatus.FORBIDDEN, "CASH_CLOSED", CASH_CLOSED));
+        // Un turno de una jornada anterior no admite cobros (RN-18). La hora se lee ya con los bloqueos tomados.
+        staleShift.requirePayable(cash);
         if (account.getVersion() != expectedVersion) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "STALE_ACCOUNT", STALE_ACCOUNT);
         }

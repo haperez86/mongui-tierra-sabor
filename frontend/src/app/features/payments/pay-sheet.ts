@@ -236,8 +236,9 @@ export class PaySheet {
       this.gone.emit(known ?? PAYMENT_FAILED_MESSAGE);
       return;
     }
-    if (code === 'CASH_CLOSED') {
-      // No open register: the account stays untouched; the administrator has to open it (the cashier cannot).
+    if (code === 'CASH_CLOSED' || code === 'CASH_CLOSE_REQUIRED') {
+      // No open register, or one left open from a previous business day: the account, the lines and the key stay as they
+      // are so the cashier can retry; only the administrator can close and open it.
       this.serverError.set(known ?? PAYMENT_FAILED_MESSAGE);
       return;
     }

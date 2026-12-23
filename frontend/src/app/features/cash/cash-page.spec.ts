@@ -10,7 +10,7 @@ const OPEN: CashSession = {
   id: 1, status: 'OPEN', openingAmount: 100000, openedAt: '2026-12-06T13:00:00Z', openedBy: 'Carla Gómez',
   closedAt: null, closedBy: null, cashSales: 45000, cashIn: 10000, cashOut: 5000, expectedCash: 150000,
   countedCash: null, difference: null, result: null, counts: [], movements: [], observations: null,
-  countSavedAt: null, countStale: false, electronic: [],
+  countSavedAt: null, countStale: false, electronic: [], closeRequired: false,
 };
 
 describe('CashPage', () => {
@@ -63,6 +63,19 @@ describe('CashPage', () => {
   afterEach(() => {
     http.verify();
     document.body.classList.remove('scroll-locked');
+  });
+
+  it('a shift of a previous business day warns with its opening date in Bogotá and links to the count; movements stay available', async () => {
+    // 01:30 UTC of the 7th is still the 6th in Bogotá.
+    await create({ ...OPEN, openedAt: '2026-12-07T01:30:00Z', closeRequired: true });
+    expect(text('[data-testid="close-pending"]')).toContain('La caja del 06/12/2026 no se ha cerrado.');
+    expect($('[data-testid="close-pending-go"]')?.getAttribute('href')).toBe('/arqueo');
+    expect(btn('[data-testid="save-movement"]').disabled).toBe(false);
+  });
+
+  it('the shift of the current business day shows no warning, whatever its date: the server decides', async () => {
+    await create({ ...OPEN, openedAt: '2020-01-01T13:00:00Z' });
+    expect($('[data-testid="close-pending"]')).toBeNull();
   });
 
   it('404 CASH_NOT_OPEN is the closed state (open form), not an error', async () => {

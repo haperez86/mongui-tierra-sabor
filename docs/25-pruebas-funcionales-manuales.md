@@ -50,7 +50,7 @@ Pública: `/login`. Toda ruta sin rol permitido redirige al inicio del rol (`rol
 | `GET kitchen/board` | sí | 403 | 403 | sí |
 | `notifications`, `waiter/ready-items` | 403 | 403 | sí | 403 |
 
-Sin token: `401`. Rol no permitido: `403`. Códigos de negocio esperados: `TABLE_OCCUPIED` 409, `REQUIRES_APPROVAL` 409, `NOT_RESPONSIBLE` 403, `STALE_STATE` 409, `STALE_ACCOUNT` 409, `UNDELIVERED_ITEMS`, `CLOSE_NOT_REQUESTED`, `CASH_CLOSED` 403 (docs/04), `CASH_ALREADY_OPEN` 409, `COUNT_REQUIRED` 409, `COUNT_STALE` 409, `ALREADY_RECEIVED` 409. El código HTTP de "stock insuficiente" (mensaje "No hay inventario suficiente") **POR VERIFICAR** en la ejecución.
+Sin token: `401`. Rol no permitido: `403`. Códigos de negocio esperados: `TABLE_OCCUPIED` 409, `REQUIRES_APPROVAL` 409, `NOT_RESPONSIBLE` 403, `STALE_STATE` 409, `STALE_ACCOUNT` 409, `UNDELIVERED_ITEMS`, `CLOSE_NOT_REQUESTED`, `CASH_CLOSED` 403 (docs/04), `CASH_CLOSE_REQUIRED` 409, `CASH_ALREADY_OPEN` 409, `COUNT_REQUIRED` 409, `COUNT_STALE` 409, `ALREADY_RECEIVED` 409. El código HTTP de "stock insuficiente" (mensaje "No hay inventario suficiente") **POR VERIFICAR** en la ejecución.
 
 ### 2.4 Divergencias entre el pedido de la ronda y el código (a confirmar antes de ejecutar)
 
@@ -189,6 +189,11 @@ Método: con la sesión del rol, pegar la ruta Angular (debe redirigir) **y** ll
 | CJ-18 | Cierre con diferencia | ADMIN | CJ-16 | Cerrar | Cierra, registra diferencia, no bloquea; aparece en historial | | PENDIENTE | |
 | CJ-19 | Pago tras cierre | CASHIER | Caja cerrada | Intentar cobrar | Bloqueado (`CASH_CLOSED`) hasta nueva apertura | | PENDIENTE | |
 | CJ-20 | Mi actividad | CASHIER | Cobros hechos | Abrir "Mi actividad" | Total, cantidad y desglose por medio = suma a mano (SQL sin prueba automática, brecha B2) | | PENDIENTE | |
+| CJ-21 | Caja sin cerrar: cobro | CASHIER | Turno abierto en una jornada anterior (después de las 04:00 del día siguiente); cuenta por cobrar | Digitar las líneas de pago y cobrar | `409 CASH_CLOSE_REQUIRED`; aviso de pedir al administrador que cierre la caja y abra un nuevo turno, sin enlace a `/caja`; cuenta por cobrar y líneas intactas | | PENDIENTE | |
+| CJ-22 | Caja sin cerrar: aviso | ADMIN | Turno de CJ-21 | Abrir Dashboard, Caja y Arqueo a 390 px y en escritorio | Aviso con la fecha de apertura y acceso al arqueo en las tres pantallas | | PENDIENTE | |
+| CJ-23 | Caja sin cerrar: operación | ADMIN, WAITER, KITCHEN | Turno de CJ-21 | Abrir mesa, enviar comanda, despacharla, solicitar la cuenta, liberar otra mesa, registrar un movimiento | Todo permitido: solo se bloquea el cobro | | PENDIENTE | |
+| CJ-24 | Caja sin cerrar: regularizar | ADMIN, CASHIER | CJ-21 con el cobro rechazado en pantalla | ADMIN: arqueo, cierre y apertura. CASHIER: reintentar sin volver a digitar | El cobro se registra una vez y queda en el turno nuevo; el aviso desaparece | | PENDIENTE | |
+| CJ-25 | Cobro después de medianoche | CASHIER | Caja abierta el mismo día por la mañana | Cobrar entre las 00:00 y las 03:59, y de nuevo desde las 04:00 | Cobra antes del corte; desde las 04:00, `CASH_CLOSE_REQUIRED` | | PENDIENTE | |
 
 ### 5.5 Fase F — Experiencia
 
