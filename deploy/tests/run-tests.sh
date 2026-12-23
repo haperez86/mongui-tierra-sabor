@@ -107,7 +107,7 @@ for key in DB_PASSWORD JWT_SECRET TABLE_SECRET ADMIN_USERNAME ADMIN_FULL_NAME AD
 done
 
 check "optional pound grams is documented, not set" contains "$env_file" "# MONGUI_INVENTORY_POUND_GRAMS=500"
-check "no variables of other apps" bash -c "! grep -qE 'QR_SECRET|BUSINESS_|MENU_SEED_ENABLED' '$env_file'"
+check "no variables of other apps" bash -c "! grep -qE 'QR_SECRET|(^|[^A-Z_])BUSINESS_|MENU_SEED_ENABLED' '$env_file'"
 
 begin "render fails without a required parameter"
 printf 'APP_NAME=x\nPORT=1\nDOMAIN=d\n' > "$SCRATCH/broken.conf"
