@@ -65,3 +65,11 @@ jobs:
       - name: Frontend build
         working-directory: frontend
         run: npm run build
+
+  deploy-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Same check deploy.yml runs after the merge. It uses fakes: no server is contacted.
+      - name: Deploy script tests
+        run: bash deploy/tests/run-tests.sh
