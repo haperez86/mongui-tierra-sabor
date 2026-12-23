@@ -10,7 +10,9 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +31,7 @@ import co.mongui.gestion.accounts.domain.AccountStatus;
 import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
+import co.mongui.gestion.cash.application.StaleShiftPolicy;
 import co.mongui.gestion.cash.domain.CashSession;
 import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.accounts.infrastructure.CommandItemRepository;
@@ -65,7 +68,9 @@ class PaymentServiceTest {
         methods = mock(PaymentMethodRepository.class);
         payments = mock(PaymentRepository.class);
         cashSessions = mock(CashSessionRepository.class);
-        service = new PaymentService(accounts, items, methods, payments, cashSessions, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PaymentService(accounts, items, methods, payments, cashSessions,
+                new StaleShiftPolicy(Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("America/Bogota"), "04:00"),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         CashSession cash = CashSession.open(100_000, CASHIER, NOW.minusSeconds(7200));
         ReflectionTestUtils.setField(cash, "id", CASH_SESSION);
         when(cashSessions.lockOpen()).thenReturn(Optional.of(cash));
@@ -165,6 +170,18 @@ class PaymentServiceTest {
         assertRejected(2, lines("CASH", 45000), HttpStatus.FORBIDDEN, "CASH_CLOSED");
         assertThat(account.getStatus()).isEqualTo(AccountStatus.PAYMENT_REQUESTED);
         assertThat(account.getVersion()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("RN-18 turno de una jornada anterior: 409 CASH_CLOSE_REQUIRED antes que la versión, y la cuenta sigue por cobrar")
+    void staleShift() {
+        when(cashSessions.lockOpen()).thenReturn(Optional.of(CashSession.open(0, CASHIER, NOW.minus(1, ChronoUnit.DAYS))));
+        assertRejected(1, lines("CASH", 45000), HttpStatus.CONFLICT, "CASH_CLOSE_REQUIRED");
+        assertThat(account.getStatus()).isEqualTo(AccountStatus.PAYMENT_REQUESTED);
+        assertThat(account.getVersion()).isEqualTo(2);
+        var order = org.mockito.Mockito.inOrder(accounts, cashSessions);
+        order.verify(accounts).lockById(ACCOUNT_ID);
+        order.verify(cashSessions).lockOpen();
     }
 
     @Test

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -70,6 +71,7 @@ class CashServiceTest {
         when(paymentMethods.findByCodeIn(any())).thenAnswer(inv -> paymentMethods.findAll().stream()
                 .filter(m -> ((java.util.Collection<?>) inv.getArgument(0)).contains(m.getCode())).toList());
         service = new CashService(sessions, movements, counts, methodReports, paymentMethods, users,
+                new StaleShiftPolicy(Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("America/Bogota"), "04:00"),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         session = CashSession.open(100_000, CASHIER, NOW.minusSeconds(3600));
         ReflectionTestUtils.setField(session, "id", 1L);

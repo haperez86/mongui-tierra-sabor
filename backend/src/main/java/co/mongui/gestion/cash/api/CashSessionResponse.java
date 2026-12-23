@@ -9,11 +9,13 @@ import co.mongui.gestion.cash.domain.CashMovement;
 /**
  * Turno de caja con su resumen. {@code countedCash}, {@code difference} y {@code result} son nulos mientras no haya un
  * arqueo guardado. {@code countStale}: el efectivo esperado cambió después del conteo, hay que guardarlo de nuevo.
+ * {@code closeRequired}: el turno está abierto y es de una jornada anterior; no se cobra hasta cerrarlo y abrir otro.
  */
 public record CashSessionResponse(Long id, String status, long openingAmount, Instant openedAt, String openedBy,
         Instant closedAt, String closedBy, long cashSales, long cashIn, long cashOut, long expectedCash,
         Long countedCash, Long difference, String result, List<CountRef> counts, List<MovementResponse> movements,
-        String observations, Instant countSavedAt, boolean countStale, List<MethodResponse> electronic) {
+        String observations, Instant countSavedAt, boolean countStale, List<MethodResponse> electronic,
+        boolean closeRequired) {
 
     public record CountRef(int denomination, int quantity) {
     }
@@ -44,6 +46,7 @@ public record CashSessionResponse(Long id, String status, long openingAmount, In
                 d.counts().stream().map(c -> new CountRef(c.getDenomination(), c.getQuantity())).toList(),
                 d.movements().stream().map(m -> MovementResponse.from(m, d.names().getOrDefault(m.getUserId(), ""))).toList(),
                 s.getObservations(), s.getCountSavedAt(), d.countStale(),
-                d.methods().stream().map(m -> new MethodResponse(m.code(), m.name(), m.sales(), m.reported(), m.difference())).toList());
+                d.methods().stream().map(m -> new MethodResponse(m.code(), m.name(), m.sales(), m.reported(), m.difference())).toList(),
+                d.closeRequired());
     }
 }
