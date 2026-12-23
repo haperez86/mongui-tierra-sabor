@@ -12,6 +12,7 @@
 } @else if (loading() && !session() && !closed()) {
   <p class="muted">Cargando la caja…</p>
 } @else if (session(); as s) {
+  <app-close-pending-notice [session]="s" [showLink]="false" />
   <app-cash-summary [session]="s" />
 
   <app-cash-count [session]="s" (saved)="onCountSaved($event)" (stale)="load()" />

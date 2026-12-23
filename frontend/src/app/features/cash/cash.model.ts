@@ -73,6 +73,8 @@ export interface CashSession {
   readonly countStale: boolean;
   /** Electronic methods reconciled apart from the cash; empty when there are none. */
   readonly electronic: readonly MethodReconciliation[];
+  /** The shift is open and belongs to a previous business day: no payments until it is closed. Decided by the server. */
+  readonly closeRequired: boolean;
 }
 
 export interface CashMovementRequest {

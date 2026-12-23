@@ -50,6 +50,19 @@ test.describe('dashboard (ADMIN)', () => {
     await snap(page, testInfo, 'dashboard-admin-cash-closed');
   });
 
+  test('a shift of a previous business day warns in the cash card and Arqueo is one tap away', async ({ page }, testInfo) => {
+    const cash = await mockApi(page, 'ADMIN');
+    cash.state.closeRequired = true;
+    await signInAs(page, 'ADMIN');
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('dash-cash').getByTestId('close-pending')).toContainText('La caja del 06/12/2026 no se ha cerrado.');
+    await expectNoHorizontalOverflow(page, 'dashboard close required');
+    await expectTouchTargets(page, 'dashboard close required');
+    await snap(page, testInfo, 'dashboard-admin-close-required');
+    await page.getByTestId('cash-arqueo').click();
+    await expect(page).toHaveURL(/\/arqueo$/);
+  });
+
   test('a failing endpoint only fails its own card, and Retry recovers it', async ({ page }, testInfo) => {
     await mockApi(page, 'ADMIN');
     let fail = true;

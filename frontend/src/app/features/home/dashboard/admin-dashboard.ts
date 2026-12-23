@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { BUSINESS_TIME_ZONE } from '../../../shared/dates/business-date';
 import { CopCurrencyPipe } from '../../../shared/pipes/cop-currency.pipe';
+import { ClosePendingNotice } from '../../cash/close-pending-notice';
 import { DashboardCard, formatClock } from './dashboard-card';
 import {
   formatAge,
@@ -30,7 +31,7 @@ interface QuickLink {
  */
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [RouterLink, CopCurrencyPipe, DashboardCard, KpiTile],
+  imports: [RouterLink, ClosePendingNotice, CopCurrencyPipe, DashboardCard, KpiTile],
   providers: [DashboardService],
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.scss',

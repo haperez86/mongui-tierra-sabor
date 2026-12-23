@@ -10,7 +10,7 @@ const OPEN: CashSession = {
   id: 1, status: 'OPEN', openingAmount: 100000, openedAt: '2026-12-06T13:00:00Z', openedBy: 'Administrador demo',
   closedAt: null, closedBy: null, cashSales: 45000, cashIn: 10000, cashOut: 5000, expectedCash: 150000,
   countedCash: null, difference: null, result: null, counts: [], movements: [], observations: null,
-  countSavedAt: null, countStale: false, electronic: [],
+  countSavedAt: null, countStale: false, electronic: [], closeRequired: false,
 };
 const COUNTED: CashSession = {
   ...OPEN, countedCash: 145000, difference: -5000, result: 'SHORTAGE', countSavedAt: '2026-12-06T20:00:00Z',
@@ -64,6 +64,24 @@ describe('ArqueoPage (admin)', () => {
   afterEach(() => {
     http.verify();
     document.body.classList.remove('scroll-locked');
+  });
+
+  it('a shift of a previous business day warns with its opening date and can still be closed; the warning goes away', async () => {
+    await create({ ...COUNTED, closeRequired: true });
+    expect(text('[data-testid="close-pending"]')).toContain('La caja del 06/12/2026 no se ha cerrado.');
+    expect($('[data-testid="close-pending-go"]')).toBeNull();
+    btn('[data-testid="close-cash"]').click();
+    await settle();
+    btn('[data-testid="close-confirm"]').click();
+    http.expectOne(CASH_CLOSE_URL).flush(CLOSED);
+    await settle();
+    expect($('[data-testid="closed-summary"]')).not.toBeNull();
+    expect($('[data-testid="close-pending"]')).toBeNull();
+  });
+
+  it('no warning for the shift of the current business day', async () => {
+    await create(OPEN);
+    expect($('[data-testid="close-pending"]')).toBeNull();
   });
 
   it('without an open register it says so and sends the administrator to Caja (404 CASH_NOT_OPEN is not an error)', async () => {

@@ -511,6 +511,8 @@ interface MockCashMovement {
 function cashSeed(open: boolean) {
   const state = {
     open,
+    /** The open shift belongs to a previous business day (the server decides): payments answer CASH_CLOSE_REQUIRED. */
+    closeRequired: false,
     opening: 100000,
     sales: 0,
     movements: [] as MockCashMovement[],
@@ -551,10 +553,13 @@ function cashSeed(open: boolean) {
       observations: state.observations,
       countSavedAt: state.counted === null ? null : '2026-12-06T20:00:00Z',
       countStale: state.counted !== null && state.expectedAtCount !== expected(),
+      electronic: [],
+      closeRequired: status === 'OPEN' && state.closeRequired,
     };
   };
   const reset = () => {
     state.open = false;
+    state.closeRequired = false;
     state.opening = 0;
     state.sales = 0;
     state.movements = [];
@@ -1355,6 +1360,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
         pay.requests.push({ key: request.headers()['idempotency-key'], body });
         const problem = (status: number, code: string, text: string) => json(status, { status, code, detail: text });
         if (!cash.state.open) return problem(403, 'CASH_CLOSED', 'No hay caja abierta.');
+        if (cash.state.closeRequired) return problem(409, 'CASH_CLOSE_REQUIRED', 'La caja del 06/12/2026 no se ha cerrado.');
         if (detail.status === 'CLOSED') return problem(409, 'ACCOUNT_NOT_OPEN', 'La cuenta ya está cerrada.');
         if (detail.staleOnce) {
           // Someone changed the account after the cashier loaded it: the next GET returns the new version and total.

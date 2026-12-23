@@ -83,6 +83,7 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ACCOUNT_NOT_OPEN: 'Esta cuenta ya estaba cerrada. Actualizamos la lista.',
   CLOSE_NOT_REQUESTED: 'El mesero ya no tiene solicitado el cierre de esta cuenta. Actualizamos la lista.',
   CASH_CLOSED: 'No hay caja abierta: pide al administrador que la abra para poder cobrar.',
+  CASH_CLOSE_REQUIRED: 'La caja anterior no se ha cerrado: pide al administrador que la cierre y abra un nuevo turno.',
   PAYMENT_METHOD_INVALID: 'Uno de los medios de pago no está disponible. Elige otro medio.',
   PAYMENT_REFERENCE_REQUIRED: 'Falta la referencia de la transacción de un medio digital. Escríbela para poder cobrar.',
   PAYMENT_REFERENCE_NOT_ALLOWED: 'El efectivo no lleva referencia. Quítala e inténtalo de nuevo.',

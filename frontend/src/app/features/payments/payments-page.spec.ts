@@ -458,6 +458,18 @@ describe('PaymentsPage', () => {
     expect($('[data-testid="payment-result"]')).toBeNull();
   });
 
+  it('CASH_CLOSE_REQUIRED keeps the account and the typed lines, offers no link to /caja and retries with the same key', async () => {
+    const rejected = await failWith(409, 'CASH_CLOSE_REQUIRED');
+    expect(text('[data-testid="pay-error"]')).toBe('La caja anterior no se ha cerrado: pide al administrador que la cierre y abra un nuevo turno.');
+    expect(root.querySelector('a[href="/caja"], a[href="/arqueo"]')).toBeNull();
+    expect($('[data-testid="pay-item"]')).not.toBeNull();
+    expect($('[data-testid="payment-result"]')).toBeNull();
+    pay();
+    const retry = http.expectOne(PAY_URL);
+    expect(retry.request.body).toEqual(rejected.request.body);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(rejected.request.headers.get('Idempotency-Key'));
+  });
+
   it('UNDELIVERED_ITEMS message tells the account stays open', () => {
     expect(PAYMENT_ERROR_MESSAGES['UNDELIVERED_ITEMS']).toContain('aún no se han entregado');
     expect(PAYMENT_ERROR_MESSAGES['UNDELIVERED_ITEMS']).toContain('La cuenta sigue abierta');

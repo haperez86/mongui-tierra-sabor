@@ -334,3 +334,36 @@ test.describe('admin: idempotent cash movements (P1)', () => {
     await expect(page.getByTestId('sum-expected')).toContainText('90.000');
   });
 });
+
+test.describe('admin: the shift of a previous business day was not closed', () => {
+  test('Caja warns with the opening date and leads to the count; closing it and opening a new one clears the warning', async ({ page }, testInfo) => {
+    const cash = await openAs(page, 'ADMIN', '/caja', true);
+    await expect(page.getByTestId('sum-expected')).toBeVisible();
+    await expect(page.getByTestId('close-pending')).toHaveCount(0);
+
+    cash.state.closeRequired = true;
+    await page.getByTestId('refresh').click();
+    await expect(page.getByTestId('close-pending')).toContainText('La caja del 06/12/2026 no se ha cerrado.');
+    await expect(page.getByTestId('close-pending')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('save-movement')).toBeEnabled();
+    await expectNoHorizontalOverflow(page, 'cash close required');
+    await expectTouchTargets(page, 'cash close required');
+    await snap(page, testInfo, 'cash-close-required');
+
+    await page.getByTestId('close-pending-go').click();
+    await expect(page).toHaveURL(/\/arqueo$/);
+    await expect(page.getByTestId('close-pending')).toContainText('La caja del 06/12/2026 no se ha cerrado.');
+    await expectNoHorizontalOverflow(page, 'count close required');
+    await snap(page, testInfo, 'arqueo-close-required');
+    await count(page, { 100000: '1' });
+    await page.getByTestId('save-count').click();
+    await page.getByTestId('close-cash').click();
+    await page.getByTestId('close-confirm').click();
+    await expect(page.getByTestId('closed-summary')).toBeVisible();
+    await expect(page.getByTestId('close-pending')).toHaveCount(0);
+
+    await page.getByTestId('go-cash').click();
+    await openRegister(page, '50000');
+    await expect(page.getByTestId('close-pending')).toHaveCount(0);
+  });
+});

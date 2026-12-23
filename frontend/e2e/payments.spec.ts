@@ -250,3 +250,45 @@ test.describe('cashier: payments without an open register', () => {
     await expect(page.locator('a[href="/caja"]')).toHaveCount(0);
   });
 });
+
+test.describe('cashier: the shift of a previous business day was not closed', () => {
+  test('CASH_CLOSE_REQUIRED keeps the account and what was typed; after a new shift the same payment goes through', async ({ page }, testInfo) => {
+    const cash = await mockApi(page, 'CASHIER');
+    cash.state.closeRequired = true;
+    await signInAs(page, 'CASHIER');
+    await page.goto('/cobros');
+    await chooseAccount(page, 9);
+    await page.getByTestId('charge').click();
+    await page.getByTestId('method-CASH').click();
+    await page.getByTestId('add-line').click();
+    await page.getByTestId('line-amount').nth(0).fill('20000');
+    await page.getByTestId('line-amount').nth(1).fill('25000');
+    await page.getByTestId('line-reference').fill('NQ123456');
+    await page.getByTestId('cash-received').fill('50000');
+    const keys: (string | undefined)[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/payment')) keys.push(r.headers()['idempotency-key']);
+    });
+    await page.getByTestId('submit-payment').click();
+    await page.getByTestId('confirm-payment').click();
+    await expect(page.getByTestId('pay-error')).toContainText('La caja anterior no se ha cerrado: pide al administrador que la cierre y abra un nuevo turno.');
+    await expect(page.getByTestId('pay-error')).toBeInViewport({ ratio: 1 }); // also with a long, scrolled split payment
+    await expect(page.getByTestId('payment-result')).toHaveCount(0);
+    await expect(page.getByTestId('sheet-total')).toContainText('45.000');
+    await expect(page.getByTestId('line-amount').nth(0)).toHaveValue('20000');
+    await expect(page.getByTestId('line-amount').nth(1)).toHaveValue('25000');
+    await expect(page.getByTestId('line-reference')).toHaveValue('NQ123456');
+    await expect(page.getByTestId('cash-received')).toHaveValue('50000');
+    await expect(page.locator('a[href="/caja"], a[href="/arqueo"]')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 'payments close required');
+    await expectTouchTargets(page, 'payments close required');
+    await snap(page, testInfo, 'payments-close-required');
+
+    cash.state.closeRequired = false; // the administrator closed it and opened a new one
+    await page.getByTestId('submit-payment').click();
+    await page.getByTestId('confirm-payment').click();
+    await expect(page.getByTestId('payment-result')).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+});

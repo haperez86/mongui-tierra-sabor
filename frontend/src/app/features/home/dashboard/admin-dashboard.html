@@ -12,6 +12,7 @@
   <div class="main">
     <app-dashboard-card title="Caja" [source]="data.cash.state()" (retry)="data.cash.retry()" data-testid="dash-cash">
       @if (session(); as s) {
+        <app-close-pending-notice [session]="s" [showLink]="false" />
         <div class="cash-state">
           <span class="pill" data-testid="cash-status">Abierta</span>
           <span class="muted">Desde las {{ clock(toDate(s.openedAt)) }} · {{ s.openedBy }}</span>
@@ -19,8 +20,8 @@
         <p class="cash-label muted">Efectivo esperado</p>
         <p class="cash-amount" data-testid="cash-expected">{{ s.expectedCash | cop }}</p>
         <div class="cash-actions">
-          <a class="btn primary" routerLink="/caja" data-testid="cash-go">Ir a Caja</a>
-          <a class="btn" routerLink="/arqueo" data-testid="cash-arqueo">Arqueo</a>
+          <a class="btn" [class.primary]="!s.closeRequired" routerLink="/caja" data-testid="cash-go">Ir a Caja</a>
+          <a class="btn" [class.primary]="s.closeRequired" routerLink="/arqueo" data-testid="cash-arqueo">Arqueo</a>
         </div>
       } @else {
         <div class="cash-state">
