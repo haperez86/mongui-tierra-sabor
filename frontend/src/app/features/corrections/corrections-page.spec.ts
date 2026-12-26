@@ -68,12 +68,14 @@ describe('CorrectionsPage', () => {
       await flushLists();
     });
 
-    it('shows the five sections with their rows; only occupied tables are offered', () => {
+    it('shows the four corrections with their rows; only occupied tables are offered; there is no data reset', () => {
       expect($$('[data-testid="occupied-table"]')).toHaveLength(1);
       expect($$('[data-testid="open-item"]')).toHaveLength(2);
       expect($$('[data-testid="paid-account"]')).toHaveLength(2);
       expect($$('[data-testid="cash-session"]')).toHaveLength(2);
-      expect($('[data-testid="open-reset"]')).not.toBeNull();
+      expect($('[data-testid="open-reset"]')).toBeNull();
+      expect($('[data-testid="danger-zone"]')).toBeNull();
+      expect($$('section.card')).toHaveLength(4);
       expect($('[data-testid="open-audit"]')).not.toBeNull();
     });
 
@@ -87,14 +89,11 @@ describe('CorrectionsPage', () => {
       expect(cash[1].textContent).toContain('Tiene pagos activos');
     });
 
-    it('each correction has a description and an explicit impact; the reset sits last in a danger zone', () => {
+    it('each correction has a description and an explicit impact', () => {
       expect($('[data-testid="impact-void-account"]')?.textContent).toContain('El pago dejará de contar en caja e informes');
       expect($('[data-testid="impact-remove"]')?.textContent).toContain('El plato queda cancelado y el total de la cuenta baja');
       expect($('[data-testid="impact-void-cash"]')?.textContent).toContain('podrás abrir una nueva');
-      expect($('[data-testid="impact-reset"]')?.textContent).toContain('conserva usuarios, menú, inventario y mesas');
       expect($('[data-testid="desc-release"]')).not.toBeNull();
-      const sections = $$('section.card');
-      expect(sections[sections.length - 1].getAttribute('data-testid')).toBe('danger-zone');
     });
 
     it('lists use the responsive data-table with data-labels', () => {
@@ -129,14 +128,38 @@ describe('CorrectionsPage', () => {
       expect($('[data-testid="no-open"]')).not.toBeNull();
     });
 
-    it('opens the void and reset dialogs', () => {
+    it('opens the void dialogs', () => {
       ($$('[data-testid="void-account"]')[0] as HTMLButtonElement).click();
       ($$('[data-testid="void-cash"]')[0] as HTMLButtonElement).click();
-      ($('[data-testid="open-reset"]') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect($('app-void-account-dialog')).not.toBeNull();
       expect($('app-void-cash-dialog')).not.toBeNull();
-      expect($('app-reset-data-dialog')).not.toBeNull();
+    });
+  });
+
+  describe('long lists', () => {
+    it('shows 10 paid accounts and 10 cash sessions per page and moves through them', async () => {
+      create();
+      await settle(fixture);
+      http.expectOne('/api/v1/tables').flush([]);
+      http.expectOne((r) => r.url === '/api/v1/corrections/open-accounts').flush([]);
+      const paid = http.expectOne((r) => r.url === '/api/v1/corrections/paid-accounts');
+      const cash = http.expectOne((r) => r.url === '/api/v1/corrections/cash-sessions');
+      // The server's maximum, so that pagination reaches older records.
+      expect(paid.request.params.get('limit')).toBe('200');
+      expect(cash.request.params.get('limit')).toBe('200');
+      paid.flush(Array.from({ length: 23 }, (_, i) => paidAccount({ accountId: 100 + i, ticketNumber: 100 + i })));
+      cash.flush(Array.from({ length: 12 }, (_, i) => cashSession({ id: i + 1 })));
+      await settle(fixture);
+      expect($$('[data-testid="paid-account"]')).toHaveLength(10);
+      expect($$('[data-testid="cash-session"]')).toHaveLength(10);
+      const section = $('[data-testid="paid-section"]')!;
+      expect(section.querySelector('[data-testid="pager-range"]')?.textContent?.trim()).toBe('Mostrando 1–10 de 23');
+      (section.querySelector('[data-testid="pager-next"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect($$('[data-testid="paid-account"]')[0].textContent).toContain('Ticket #110');
+      // Paging one list does not move another.
+      expect($$('[data-testid="cash-session"]')[0].textContent).toContain('Caja #1');
     });
   });
 

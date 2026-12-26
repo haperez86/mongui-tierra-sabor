@@ -21,7 +21,7 @@ describe('CorrectionsService', () => {
 
     const paid = service.paidAccounts();
     const paidReq = http.expectOne((r) => r.url === '/api/v1/corrections/paid-accounts');
-    expect(paidReq.request.params.get('limit')).toBe('30');
+    expect(paidReq.request.params.get('limit')).toBe('200');
     paidReq.flush([]);
     await paid;
 
@@ -64,7 +64,6 @@ describe('CorrectionsService', () => {
       [service.removeItem(9, { expectedVersion: 1, restock: true, reason: 'x' }), '/api/v1/corrections/items/9/remove', { expectedVersion: 1, restock: true, reason: 'x' }],
       [service.voidAccount(5, { expectedVersion: 2, restock: false, reason: 'y' }), '/api/v1/corrections/accounts/5/void', { expectedVersion: 2, restock: false, reason: 'y' }],
       [service.voidCashSession(3, { expectedVersion: 4, reason: 'z' }), '/api/v1/corrections/cash-sessions/3/void', { expectedVersion: 4, reason: 'z' }],
-      [service.reset({ confirmation: 'REINICIAR', reason: 'w' }), '/api/v1/corrections/reset', { confirmation: 'REINICIAR', reason: 'w' }],
     ];
     for (const [promise, url, body] of calls) {
       const req = http.expectOne((r) => r.method === 'POST' && r.url === url);
