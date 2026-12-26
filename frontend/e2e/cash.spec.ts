@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { Role, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, reachableDestinations, signInAs, snap, test } from './fixtures';
+import { Role, confirmPayment, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, reachableDestinations, signInAs, snap, startPayment, test } from './fixtures';
 
 async function openAs(page: Page, role: Role, path = '/caja', cashOpen = false) {
   const cash = await mockApi(page, role, { cashOpen });
@@ -187,8 +187,8 @@ test.describe('cash register and payments across roles', () => {
     await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
 
     await mockApi(page, 'ADMIN', { cash });
@@ -203,8 +203,8 @@ test.describe('cash register and payments across roles', () => {
     await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('pay-error')).toContainText('pide al administrador que la abra');
     await expect(page.getByTestId('payment-result')).toHaveCount(0);
   });

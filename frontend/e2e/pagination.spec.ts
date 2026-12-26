@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, signInAs, snap, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, ordersPage, signInAs, snap, test } from './fixtures';
 
 /** 45 open accounts: enough for three pages of 20 and five of 10. */
 async function openLongAccounts(page: Page): Promise<void> {
@@ -86,19 +86,21 @@ test.describe('pagination resets to page 1 when the filters change', () => {
 
   test('Pedidos: page 2 of 45, then a new query goes back to page 1', async ({ page }) => {
     await mockApi(page, 'ADMIN');
-    const orders = (n: number) =>
+    const orders = (n: number, status: string) =>
       Array.from({ length: n }, (_, i) => ({
         commandId: 500 + i, sequence: 1, sentAt: '2026-12-06T15:00:00Z', accountId: 5, ticketNumber: i + 1, accountStatus: 'OPEN',
         tableNumber: 4, waiterName: 'Laura Gómez',
-        items: [{ id: 900 + i, product: 'Bandeja', quantity: 1, unitPrice: 10000, note: null, status: 'DELIVERED' }],
+        items: [{ id: 900 + i, product: 'Bandeja', quantity: 1, unitPrice: 10000, note: null, status }],
       }));
     await page.route('**/api/v1/orders*', (r) => {
-      const status = new URL(r.request().url()).searchParams.get('status');
-      return r.fulfill(ok({ orders: orders(status ? 12 : 45), truncated: false }));
+      const url = new URL(r.request().url());
+      const status = url.searchParams.get('status');
+      return r.fulfill(ok(ordersPage(status ? orders(12, status) : orders(45, 'PENDING'), url)));
     });
     await signInAs(page, 'ADMIN');
     await page.goto('/pedidos');
-    await expect(page.getByTestId('order')).toHaveCount(20);
+    await expect(page.getByTestId('ticket')).toHaveCount(20);
+    await expect(page.getByTestId('od-total')).toHaveText('45 comandas');
     await page.getByTestId('pager-next').click();
     await expect(page.getByTestId('pager-range')).toContainText('Mostrando 21–40 de 45');
     await page.getByTestId('od-status').selectOption('DELIVERED');

@@ -210,6 +210,33 @@ function accountsSeed() {
   };
 }
 
+/** Answer of `GET /api/v1/orders`: one server-side page (0-based) with its totals. */
+export function ordersPage<T>(all: readonly T[], url: URL) {
+  const page = Number(url.searchParams.get('page') ?? 0);
+  const size = Number(url.searchParams.get('size') ?? 20);
+  return { orders: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) };
+}
+
+/** On the open ticket: "Cobrar", then the first payment method. */
+export async function startPayment(page: Page, method = 'CASH'): Promise<void> {
+  await page.getByTestId('charge').click();
+  await page.getByTestId(`method-${method}`).click();
+}
+
+/** "Cobrar $…" and its confirmation; nothing is sent before the second step. */
+export async function confirmPayment(page: Page): Promise<void> {
+  await page.getByTestId('submit-payment').click();
+  await page.getByTestId('confirm-payment').click();
+}
+
+/** Brings the dishes of a state into view: a tab on narrow screens; on wide ones every column is already there. */
+export async function showStatus(page: Page, status: string): Promise<void> {
+  await expect(page.getByTestId(`column-${status}`)).toBeAttached(); // the board has loaded
+  const tab = page.getByTestId(`tab-${status}`);
+  if (await tab.isVisible()) await tab.click();
+  await expect(page.getByTestId(`column-${status}`)).toBeVisible();
+}
+
 export const PAYMENT_METHODS = [
   { code: 'CASH', name: 'Efectivo', isCash: true },
   { code: 'NEQUI', name: 'Nequi', isCash: false },
@@ -1030,10 +1057,8 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           items: c.items,
         })),
       );
-      return json(200, {
-        orders: orders.filter((o) => (!table || o.tableNumber === Number(table)) && (!status || o.items.some((i) => i.status === status))),
-        truncated: false,
-      });
+      const found = orders.filter((o) => (!table || o.tableNumber === Number(table)) && (!status || o.items.some((i) => i.status === status)));
+      return json(200, ordersPage(found, url));
     }
     // ---- admin: sales report (ADMIN only).
     if (path.endsWith('/reports/sales') && method === 'GET') {
