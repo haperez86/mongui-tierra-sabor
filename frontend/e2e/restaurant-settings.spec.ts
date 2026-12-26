@@ -1,5 +1,5 @@
 import { Browser, Page } from '@playwright/test';
-import { MockRestaurant, Role, TINY_PNG, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, restaurantSeed, signInAs, snap, test } from './fixtures';
+import { MockRestaurant, Role, TINY_PNG, confirmPayment, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, restaurantSeed, signInAs, snap, startPayment, test } from './fixtures';
 
 async function openAs(page: Page, role: Role, path = '/configuracion', restaurant: MockRestaurant = restaurantSeed()): Promise<MockRestaurant> {
   await mockApi(page, role, { restaurant });
@@ -144,9 +144,9 @@ test.describe('the configuration reaches receipts and tickets', () => {
 
     const cashier = await otherSession(browser, page, 'CASHIER', restaurant, '/cobros');
     await cashier.getByTestId('pending-row').first().click();
-    await cashier.getByTestId('add-line').click();
+    await startPayment(cashier);
     await cashier.getByTestId('cash-received').fill('50000');
-    await cashier.getByTestId('submit-payment').click();
+    await confirmPayment(cashier);
     await expect(cashier.getByTestId('payment-result')).toBeVisible();
     const receipt = cashier.getByTestId('payment-receipt');
     await expect(receipt.getByTestId('receipt-brand')).toHaveText('LA CAVA DEL SOL');
@@ -162,8 +162,8 @@ test.describe('the configuration reaches receipts and tickets', () => {
   test('without configuration the receipt keeps the current Monguí name, with no extra lines', async ({ page }) => {
     await openAs(page, 'CASHIER', '/cobros');
     await page.getByTestId('pending-row').first().click();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     const receipt = page.getByTestId('payment-receipt');
     await expect(receipt.getByTestId('receipt-brand')).toHaveText('MONGUÍ TIERRA Y SABOR');
     for (const id of ['receipt-address', 'receipt-phone', 'receipt-footer', 'receipt-logo']) await expect(receipt.getByTestId(id)).toHaveCount(0);

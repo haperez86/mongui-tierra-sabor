@@ -210,6 +210,33 @@ function accountsSeed() {
   };
 }
 
+/** Answer of `GET /api/v1/orders`: one server-side page (0-based) with its totals. */
+export function ordersPage<T>(all: readonly T[], url: URL) {
+  const page = Number(url.searchParams.get('page') ?? 0);
+  const size = Number(url.searchParams.get('size') ?? 20);
+  return { orders: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) };
+}
+
+/** On the open ticket: "Cobrar", then the first payment method. */
+export async function startPayment(page: Page, method = 'CASH'): Promise<void> {
+  await page.getByTestId('charge').click();
+  await page.getByTestId(`method-${method}`).click();
+}
+
+/** "Cobrar $…" and its confirmation; nothing is sent before the second step. */
+export async function confirmPayment(page: Page): Promise<void> {
+  await page.getByTestId('submit-payment').click();
+  await page.getByTestId('confirm-payment').click();
+}
+
+/** Brings the dishes of a state into view: a tab on narrow screens; on wide ones every column is already there. */
+export async function showStatus(page: Page, status: string): Promise<void> {
+  await expect(page.getByTestId(`column-${status}`)).toBeAttached(); // the board has loaded
+  const tab = page.getByTestId(`tab-${status}`);
+  if (await tab.isVisible()) await tab.click();
+  await expect(page.getByTestId(`column-${status}`)).toBeVisible();
+}
+
 export const PAYMENT_METHODS = [
   { code: 'CASH', name: 'Efectivo', isCash: true },
   { code: 'NEQUI', name: 'Nequi', isCash: false },
@@ -928,6 +955,15 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
     }
+    // ---- cash movements of every shift (ADMIN only)
+    if (path.endsWith('/cash-sessions/movements') && method === 'GET') {
+      if (role !== 'ADMIN') return json(403, { status: 403, code: 'FORBIDDEN', detail: 'No tienes permiso para esta acción.' });
+      const movements = [
+        { id: 2, sessionId: 25, type: 'OUT', amount: 5000, reason: 'Hielo', userName: 'Administrador demo', createdAt: '2026-12-01T16:00:00Z' },
+        { id: 1, sessionId: 25, type: 'IN', amount: 20000, reason: 'Aporte del dueño', userName: 'Administrador demo', createdAt: '2026-12-01T15:00:00Z' },
+      ];
+      return json(200, { movements, page: 0, size: 20, totalElements: movements.length, totalPages: 1 });
+    }
     // ---- cash history (ADMIN only): 25 closed sessions, newest first; paginated like the backend (size <= 50)
     const historyRoute = path.match(/\/cash-sessions(?:\/(\d+))?$/);
     if (historyRoute && method === 'GET' && (historyRoute[1] || !path.endsWith('/current'))) {
@@ -1030,10 +1066,8 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
           items: c.items,
         })),
       );
-      return json(200, {
-        orders: orders.filter((o) => (!table || o.tableNumber === Number(table)) && (!status || o.items.some((i) => i.status === status))),
-        truncated: false,
-      });
+      const found = orders.filter((o) => (!table || o.tableNumber === Number(table)) && (!status || o.items.some((i) => i.status === status)));
+      return json(200, ordersPage(found, url));
     }
     // ---- admin: sales report (ADMIN only).
     if (path.endsWith('/reports/sales') && method === 'GET') {
@@ -1545,14 +1579,16 @@ export async function reachableDestinations(page: Page): Promise<string[]> {
   }
   const bar = page.getByTestId('bottom-nav-link');
   await expect(bar.first()).toBeVisible();
-  const hrefs = (await bar.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
   const more = page.getByTestId('bottom-more');
-  if (await more.count()) {
-    await more.click();
-    await expect(page.getByTestId('more-sheet')).toBeVisible();
-    hrefs.push(...(((await page.getByTestId('more-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[])));
-    await page.getByTestId('more-close').click();
-    await expect(page.getByTestId('more-sheet')).toBeHidden();
+  if (!(await more.count())) {
+    return (await bar.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
   }
+  // "Más" opens the drawer, which lists every module (the ones in the bar included).
+  await more.click();
+  const links = page.getByTestId('nav-link');
+  await expect(links.first()).toBeVisible();
+  const hrefs = (await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
+  await page.getByTestId('drawer-close').click();
+  await expect(page.getByTestId('sidebar')).toBeHidden();
   return hrefs;
 }

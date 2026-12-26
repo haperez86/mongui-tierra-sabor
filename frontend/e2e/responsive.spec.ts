@@ -12,7 +12,7 @@ import {
   test,
 } from './fixtures';
 
-const NAV_ADMIN = ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion'];
+const NAV_ADMIN = ['/dashboard', '/pedidos', '/cocina', '/mesas', '/cuentas', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/opciones', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion', '/correcciones'];
 const NAV_WAITER = ['/mesas', '/cuentas', '/listos'];
 
 async function openAdmin(page: import('@playwright/test').Page, path: string): Promise<void> {
@@ -51,19 +51,20 @@ test.describe('shell and /dashboard', () => {
     await snap(page, testInfo, 'dashboard');
   });
 
-  test('desktop shows the sidebar and its collapse button; below 1024 px there is no hamburger and the avatar opens the user panel', async ({ page }) => {
+  test('desktop shows the sidebar and its collapse button; below 1024 px the hamburger and the avatar open the drawer', async ({ page }) => {
     await openAdmin(page, '/dashboard');
     const sidebar = page.getByTestId('sidebar');
     const avatar = page.getByTestId('user-menu-button');
-    // The hamburger no longer exists at any size: the sections are in the sidebar (desktop) or the bottom bar (below 1024 px).
-    await expect(page.getByTestId('menu-button')).toHaveCount(0);
+    const hamburger = page.getByTestId('menu-button');
     if (isDesktop(page)) {
+      await expect(hamburger).toBeHidden();
       await expect(sidebar).toBeVisible();
       await expect(page.getByTestId('collapse-button')).toBeVisible();
       await expect(avatar).toBeHidden();
     } else {
       await expect(sidebar).toBeHidden();
       await expect(page.getByTestId('collapse-button')).toBeHidden();
+      await expect(hamburger).toBeVisible();
       await expect(avatar).toBeVisible();
       await expect(avatar).toHaveAttribute('aria-expanded', 'false');
     }
@@ -78,15 +79,10 @@ test.describe('shell and /dashboard', () => {
     await avatar.click();
     await expect(sidebar).toBeVisible();
     await expect(avatar).toHaveAttribute('aria-expanded', 'true');
-    // The panel opens from the right, under the avatar; wait for the slide-in to finish before measuring.
-    await expect
-      .poll(async () => {
-        const box = (await sidebar.boundingBox())!;
-        return Math.round(box.x + box.width);
-      })
-      .toBe(page.viewportSize()!.width);
-    // The sections live in the bottom bar: the drawer does not repeat them.
-    await expect(page.getByTestId('nav-link').first()).toBeHidden();
+    // The drawer opens from the left; wait for the slide-in to finish before measuring.
+    await expect.poll(async () => Math.round((await sidebar.boundingBox())!.x)).toBe(0);
+    // It lists every module, not only the ones outside the bottom bar.
+    await expect(page.getByTestId('nav-link')).toHaveCount(NAV_ADMIN.length);
     await expect(page.getByTestId('user-name')).toBeVisible();
     await expect(page.getByTestId('logout')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
@@ -108,8 +104,8 @@ test.describe('shell and /dashboard', () => {
 
     await avatar.click();
     await expect(sidebar).toBeVisible();
-    // Tap the visible strip of the backdrop to the left of the panel.
-    await page.getByTestId('drawer-backdrop').click({ position: { x: 4, y: 300 } });
+    // Tap the visible strip of the backdrop to the right of the panel.
+    await page.getByTestId('drawer-backdrop').click({ position: { x: page.viewportSize()!.width - 4, y: 300 } });
     await expect(sidebar).toBeHidden();
   });
 
@@ -147,9 +143,9 @@ test.describe('shell and /dashboard', () => {
     await expect(page.getByTestId('bottom-more')).toBeVisible();
     expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
     await page.getByTestId('bottom-more').click();
-    await page.getByTestId('more-link').filter({ hasText: 'Usuarios' }).click();
+    await page.getByTestId('nav-link').filter({ hasText: 'Usuarios' }).click();
     await expect(page).toHaveURL(/\/usuarios$/);
-    await expect(page.getByTestId('more-sheet')).toBeHidden();
+    await expect(page.getByTestId('sidebar')).toBeHidden();
     await expect(bar).toBeVisible();
   });
 
@@ -326,6 +322,7 @@ test.describe('/usuarios (ADMIN)', () => {
 
 test.describe('bottom bar of the administrator (four sections plus "Más")', () => {
   test('the open section is highlighted: its own tab, or "Más" when it lives inside the panel (and then inside it too)', async ({ page }) => {
+    test.slow(); // loads every administrator module
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
     await mockApi(page, 'ADMIN');
     await signInAs(page, 'ADMIN');
@@ -339,36 +336,37 @@ test.describe('bottom bar of the administrator (four sections plus "Más")', () 
         await expect(page.locator('[data-testid="bottom-nav"] a.active')).toHaveCount(0);
         await expect(page.getByTestId('bottom-more')).toHaveClass(/active/);
         await page.getByTestId('bottom-more').click();
-        await expect(page.locator(`[data-testid="more-link"][href="${path}"]`)).toHaveClass(/active/);
-        await page.getByTestId('more-close').click();
+        await expect(page.locator(`[data-testid="nav-link"][href="${path}"]`)).toHaveClass(/active/);
+        await page.getByTestId('drawer-close').click();
       }
     }
   });
 
-  test('"Más" opens a panel with the other twelve modules, targets of at least 44 px, no overflow, and closes by X, Escape and backdrop', async ({ page }, testInfo) => {
+  test('"Más" opens the drawer with every module, targets of at least 44 px, no overflow, and closes by X, Escape and backdrop', async ({ page }, testInfo) => {
     test.skip(isDesktop(page), 'the bottom bar only exists below 1024 px');
     await openAdmin(page, '/dashboard');
     const more = page.getByTestId('bottom-more');
     await more.click();
-    const sheet = page.getByTestId('more-sheet');
-    await expect(sheet).toBeVisible();
-    await expect(page.getByTestId('more-link')).toHaveCount(12);
+    const drawer = page.getByTestId('sidebar');
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId('nav-link')).toHaveCount(NAV_ADMIN.length);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
-    for (const link of await page.getByTestId('more-link').all()) {
+    await expect.poll(async () => Math.round((await drawer.boundingBox())!.x)).toBe(0);
+    for (const link of await page.getByTestId('nav-link').all()) {
       const box = (await link.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.width).toBeGreaterThanOrEqual(44);
     }
-    await expectNoHorizontalOverflow(page, 'more panel');
-    await snap(page, testInfo, 'more-panel');
+    await expectNoHorizontalOverflow(page, 'more drawer');
+    await snap(page, testInfo, 'more-drawer', false);
     await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
+    await expect(drawer).toBeHidden();
     await more.click();
-    await page.getByTestId('more-close').click();
-    await expect(sheet).toBeHidden();
+    await page.getByTestId('drawer-close').click();
+    await expect(drawer).toBeHidden();
     await more.click();
-    await page.getByTestId('more-backdrop').click({ position: { x: 5, y: 5 } });
-    await expect(sheet).toBeHidden();
+    await page.getByTestId('drawer-backdrop').click({ position: { x: page.viewportSize()!.width - 4, y: 300 } });
+    await expect(drawer).toBeHidden();
   });
 
   test('every icon in the menu is different from the others', async ({ page }) => {

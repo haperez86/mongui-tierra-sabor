@@ -1,0 +1,64 @@
+<form class="card filters" novalidate (submit)="load(); $event.preventDefault()">
+  <div class="field">
+    <label for="chm-type">Tipo</label>
+    <select id="chm-type" data-testid="chm-type" (change)="onType($event)">
+      <option value="" [selected]="type() === ''">Todos</option>
+      <option value="IN" [selected]="type() === 'IN'">Entradas</option>
+      <option value="OUT" [selected]="type() === 'OUT'">Salidas</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="chm-from">Desde</label>
+    <input id="chm-from" type="date" data-testid="chm-from" [value]="from()" (input)="onInput('from', $event)" />
+  </div>
+  <div class="field">
+    <label for="chm-to">Hasta</label>
+    <input id="chm-to" type="date" data-testid="chm-to" [value]="to()" (input)="onInput('to', $event)" />
+  </div>
+  <div class="field">
+    <label for="chm-session">Turno (número)</label>
+    <input id="chm-session" type="text" inputmode="numeric" autocomplete="off" data-testid="chm-session" [value]="session()" (input)="onInput('session', $event)" />
+  </div>
+  @if (formError()) {
+    <p class="form-error" role="alert" data-testid="chm-form-error">{{ formError() }}</p>
+  }
+  <div class="actions">
+    <button type="submit" class="btn primary" data-testid="chm-apply" [disabled]="loading()">Consultar</button>
+  </div>
+</form>
+
+@if (error()) {
+  <p class="form-error" role="alert" data-testid="chm-error">{{ error() }}</p>
+} @else if (loading() && rows().length === 0) {
+  <p class="muted">Cargando los movimientos…</p>
+} @else if (rows().length === 0) {
+  <p class="muted" data-testid="chm-empty">No hay movimientos para estos filtros.</p>
+} @else {
+  <div class="card records">
+    <table class="moves-table">
+      <thead>
+        <tr>
+          <th scope="col">Fecha y hora</th>
+          <th scope="col">Turno</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Concepto</th>
+          <th scope="col">Usuario</th>
+          <th scope="col" class="num">Valor</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of rows(); track m.id) {
+          <tr data-testid="chm-row">
+            <td class="when">{{ when(m.createdAt) }}</td>
+            <td data-label="Turno">#{{ m.sessionId }}</td>
+            <td data-label="Tipo">{{ m.type === 'IN' ? 'Entrada' : 'Salida' }}</td>
+            <td class="reason" data-label="Concepto">{{ m.reason }}</td>
+            <td data-label="Usuario">{{ m.userName }}</td>
+            <td class="num" data-label="Valor">{{ m.type === 'OUT' ? '−' : '+' }}{{ m.amount | cop }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+}

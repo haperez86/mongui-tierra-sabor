@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { Role, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, reachableDestinations, signInAs, snap, test } from './fixtures';
+import { Role, confirmPayment, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, reachableDestinations, signInAs, snap, startPayment, test } from './fixtures';
 
 async function openAs(page: Page, role: Role, path = '/caja', cashOpen = false) {
   const cash = await mockApi(page, role, { cashOpen });
@@ -187,8 +187,8 @@ test.describe('cash register and payments across roles', () => {
     await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
 
     await mockApi(page, 'ADMIN', { cash });
@@ -203,8 +203,8 @@ test.describe('cash register and payments across roles', () => {
     await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('pay-error')).toContainText('pide al administrador que la abra');
     await expect(page.getByTestId('payment-result')).toHaveCount(0);
   });
@@ -246,9 +246,10 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
     await openAs(page, 'ADMIN', '/arqueo/historial');
     await expect(page.getByRole('heading', { name: 'Historial de caja' })).toBeVisible();
     await expect(page.getByTestId('ch-row')).toHaveCount(20);
-    await expect(page.getByTestId('ch-total')).toContainText('25 turnos cerrados');
+    await expect(page.getByTestId('ch-total')).toContainText('25 turnos');
     const first = page.getByTestId('ch-row').first();
-    await expect(first.getByTestId('ch-people')).toContainText('Abrió Administrador demo · Cerró Otra Admin');
+    await expect(first.getByTestId('ch-people')).toContainText('Abrió Administrador demo');
+    await expect(first.getByTestId('ch-people')).toContainText('Cerró Otra Admin');
     await expect(first.getByTestId('ch-opening')).toContainText('100.000');
     await expect(first.getByTestId('ch-sales')).toContainText('45.000');
     await expect(first.getByTestId('ch-in')).toContainText('20.000');
@@ -256,7 +257,7 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
     await expect(first.getByTestId('ch-expected')).toContainText('160.000');
     await expect(first.getByTestId('ch-counted')).toContainText('155.000');
     await expect(first.getByTestId('ch-result')).toHaveText('Faltante');
-    await expect(first.getByTestId('ch-observations')).toContainText('Faltó dar un vuelto');
+    await expect(first.getByTestId('ch-has-observations')).toHaveText('Con nota');
     await expect(page.getByTestId('ch-row').nth(1).getByTestId('ch-result')).toHaveText('Sobrante');
     await expect(page.getByTestId('ch-row').nth(2).getByTestId('ch-result')).toHaveText('Exacto');
     await expectNoHorizontalOverflow(page, 'cash history');
@@ -267,6 +268,7 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
   test('shows the movements of one session on demand', async ({ page }, testInfo) => {
     await openAs(page, 'ADMIN', '/arqueo/historial');
     await page.getByTestId('ch-toggle').first().click();
+    await expect(page.getByTestId('ch-observations')).toContainText('Faltó dar un vuelto');
     await expect(page.getByTestId('ch-movement')).toHaveCount(2);
     await expect(page.getByTestId('ch-movement').first()).toContainText('Aporte del dueño');
     await expect(page.getByTestId('ch-movement').nth(1)).toContainText('Hielo');
@@ -276,6 +278,16 @@ test.describe('admin: Historial de caja (Phase 7C)', () => {
     await page.getByTestId('ch-toggle').nth(1).click();
     await expect(page.getByTestId('ch-no-movements')).toBeVisible();
     await expect(page.getByTestId('ch-movement')).toHaveCount(0);
+  });
+
+  test('lists the movements of every shift in their own tab', async ({ page }, testInfo) => {
+    await openAs(page, 'ADMIN', '/arqueo/historial');
+    await page.getByTestId('ch-tab-movements').click();
+    await expect(page.getByTestId('chm-row')).toHaveCount(2);
+    await expect(page.getByTestId('chm-row').first()).toContainText('Hielo');
+    await expectNoHorizontalOverflow(page, 'cash movement history');
+    await expectTouchTargets(page, 'cash movement history');
+    await snap(page, testInfo, 'cash-history-movements');
   });
 
   test('paginates and rejects an inverted range without calling the server', async ({ page }) => {

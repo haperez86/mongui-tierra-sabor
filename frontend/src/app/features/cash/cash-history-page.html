@@ -6,89 +6,129 @@
   <a class="btn small" data-testid="back-to-count" routerLink="/arqueo">Volver al arqueo</a>
 </header>
 
-<form class="card filters" novalidate (submit)="load(0); $event.preventDefault()">
-  <div class="field">
-    <label for="ch-from">Desde</label>
-    <input id="ch-from" type="date" data-testid="ch-from" [value]="from()" (input)="onInput('from', $event)" />
-  </div>
-  <div class="field">
-    <label for="ch-to">Hasta</label>
-    <input id="ch-to" type="date" data-testid="ch-to" [value]="to()" (input)="onInput('to', $event)" />
-  </div>
-  @if (formError()) {
-    <p class="form-error" role="alert" data-testid="ch-form-error">{{ formError() }}</p>
-  }
-  <div class="actions">
-    <button type="submit" class="btn primary" data-testid="ch-apply" [disabled]="loading()">Consultar</button>
-  </div>
-</form>
+<div class="tabs" role="tablist" aria-label="Historial de caja">
+  <button type="button" role="tab" class="tab" data-testid="ch-tab-sessions" [attr.aria-selected]="tab() === 'sessions'" [class.on]="tab() === 'sessions'" (click)="tab.set('sessions')">Turnos</button>
+  <button type="button" role="tab" class="tab" data-testid="ch-tab-movements" [attr.aria-selected]="tab() === 'movements'" [class.on]="tab() === 'movements'" (click)="tab.set('movements')">Movimientos</button>
+</div>
 
-@if (error()) {
-  <p class="form-error" role="alert" data-testid="ch-error">{{ error() }}</p>
-} @else if (loading() && rows().length === 0) {
-  <p class="muted">Cargando el historial…</p>
-} @else if (rows().length === 0) {
-  <p class="muted" data-testid="ch-empty">No hay turnos cerrados en este rango.</p>
+@if (tab() === 'movements') {
+  <app-cash-movement-history />
 } @else {
-  <p class="muted" data-testid="ch-total">{{ total() }} {{ total() === 1 ? 'turno cerrado' : 'turnos cerrados' }}</p>
-  <ul class="list">
-    @for (r of rows(); track r.id) {
-      <li class="card session" data-testid="ch-row">
-        <div class="session-head">
-          <b>Turno del {{ when(r.openedAt) }}</b>
-          <span class="result" [class.exact]="r.result === 'EXACT'" data-testid="ch-result">{{ resultLabels[r.result] }}</span>
-        </div>
-        <p class="muted" data-testid="ch-people">Abrió {{ r.openedBy }} · Cerró {{ r.closedBy }} ({{ when(r.closedAt) }})</p>
-        <dl class="figures">
-          <div><dt>Base inicial</dt><dd data-testid="ch-opening">{{ r.openingAmount | cop }}</dd></div>
-          <div><dt>Ventas en efectivo</dt><dd data-testid="ch-sales">{{ r.cashSales | cop }}</dd></div>
-          <div><dt>Entradas</dt><dd data-testid="ch-in">{{ r.cashIn | cop }}</dd></div>
-          <div><dt>Salidas</dt><dd data-testid="ch-out">{{ r.cashOut | cop }}</dd></div>
-          <div><dt>Esperado</dt><dd data-testid="ch-expected">{{ r.expectedCash | cop }}</dd></div>
-          <div><dt>Contado</dt><dd data-testid="ch-counted">{{ r.countedCash | cop }}</dd></div>
-          <div><dt>Diferencia</dt><dd data-testid="ch-difference">{{ r.difference | cop }}</dd></div>
-        </dl>
-        @if (r.observations) {
-          <p class="muted" data-testid="ch-observations">Observaciones: {{ r.observations }}</p>
-        }
-        <button type="button" class="btn small" data-testid="ch-toggle" [attr.aria-expanded]="openId() === r.id" (click)="toggle(r.id)">
-          {{ openId() === r.id ? 'Ocultar movimientos' : 'Ver movimientos' }}
-        </button>
-        @if (openId() === r.id) {
-          <div class="detail" data-testid="ch-detail">
-            @if (detailError()) {
-              <p class="form-error" role="alert" data-testid="ch-detail-error">{{ detailError() }}</p>
-            } @else if (detailLoading() || !detail()) {
-              <p class="muted">Cargando…</p>
-            } @else {
-              @let d = detail()!;
-              @if (d.movements.length === 0) {
-                <p class="muted" data-testid="ch-no-movements">Este turno no tuvo movimientos de caja.</p>
-              } @else {
-                <ul class="moves">
-                  @for (m of d.movements; track m.id) {
-                    <li data-testid="ch-movement">
-                      <span>{{ m.type === 'IN' ? 'Entrada' : 'Salida' }} · {{ m.reason }}</span>
-                      <b>{{ m.type === 'OUT' ? '−' : '+' }}{{ m.amount | cop }}</b>
-                      <span class="muted">{{ m.userName }} · {{ when(m.createdAt) }}</span>
-                    </li>
-                  }
-                </ul>
-              }
-              <app-electronic-recap [methods]="d.electronic" />
-              @if (d.counts.length > 0) {
-                <p class="muted" data-testid="ch-counts">
-                  Conteo:
-                  @for (c of d.counts; track c.denomination) {
-                    @if (c.quantity > 0) {<span>{{ c.quantity }} × {{ c.denomination | cop }}; </span>}
-                  }
-                </p>
-              }
-            }
-          </div>
-        }
-      </li>
+  <form class="card filters" novalidate (submit)="load(0); $event.preventDefault()">
+    <div class="field">
+      <label for="ch-status">Estado</label>
+      <select id="ch-status" data-testid="ch-status" (change)="onStatus($event)">
+        <option value="ALL" [selected]="status() === 'ALL'">Todos</option>
+        <option value="OPEN" [selected]="status() === 'OPEN'">Abierto</option>
+        <option value="CLOSED" [selected]="status() === 'CLOSED'">Cerrados</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ch-from">Desde</label>
+      <input id="ch-from" type="date" data-testid="ch-from" [value]="from()" (input)="onInput('from', $event)" />
+    </div>
+    <div class="field">
+      <label for="ch-to">Hasta</label>
+      <input id="ch-to" type="date" data-testid="ch-to" [value]="to()" (input)="onInput('to', $event)" />
+    </div>
+    @if (formError()) {
+      <p class="form-error" role="alert" data-testid="ch-form-error">{{ formError() }}</p>
     }
-  </ul>
-  <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+    <div class="actions">
+      <button type="submit" class="btn primary" data-testid="ch-apply" [disabled]="loading()">Consultar</button>
+    </div>
+  </form>
+
+  @if (error()) {
+    <p class="form-error" role="alert" data-testid="ch-error">{{ error() }}</p>
+  } @else if (loading() && rows().length === 0) {
+    <p class="muted">Cargando el historial…</p>
+  } @else if (rows().length === 0) {
+    <p class="muted" data-testid="ch-empty">No hay turnos para estos filtros.</p>
+  } @else {
+    <p class="muted" data-testid="ch-total">{{ total() }} {{ total() === 1 ? 'turno' : 'turnos' }}</p>
+    <div class="card records">
+      <table class="shifts">
+        <thead>
+          <tr>
+            <th scope="col">Turno</th>
+            <th scope="col">Apertura y cierre</th>
+            <th scope="col" class="num">Base</th>
+            <th scope="col" class="num">Ventas efectivo</th>
+            <th scope="col" class="num">Entradas</th>
+            <th scope="col" class="num">Salidas</th>
+            <th scope="col" class="num">Esperado</th>
+            <th scope="col" class="num">Contado</th>
+            <th scope="col" class="num">Diferencia</th>
+            <th scope="col">Resultado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.id) {
+            <tr data-testid="ch-row" [class.selected]="openId() === r.id">
+              <td class="id">
+                <button type="button" class="btn small" data-testid="ch-toggle" [attr.aria-expanded]="openId() === r.id" [attr.aria-label]="(openId() === r.id ? 'Ocultar' : 'Ver') + ' detalle del turno ' + r.id" (click)="toggle(r.id)">#{{ r.id }} <span aria-hidden="true">{{ openId() === r.id ? '▴' : '▾' }}</span></button>
+              </td>
+              <td class="people" data-testid="ch-people">
+                <span class="line">{{ when(r.openedAt) }}@if (r.closedAt) { → {{ when(r.closedAt) }}}</span>
+                <small class="muted">Abrió {{ r.openedBy }}@if (r.closedAt) { · Cerró {{ r.closedBy }}}</small>
+              </td>
+              <td class="num" data-label="Base" data-testid="ch-opening">{{ r.openingAmount | cop }}</td>
+              <td class="num" data-label="Ventas efectivo" data-testid="ch-sales">{{ r.cashSales | cop }}</td>
+              <td class="num" data-label="Entradas" data-testid="ch-in">{{ r.cashIn | cop }}</td>
+              <td class="num" data-label="Salidas" data-testid="ch-out">{{ r.cashOut | cop }}</td>
+              <td class="num" data-label="Esperado" data-testid="ch-expected">{{ r.expectedCash | cop }}</td>
+              <td class="num" data-label="Contado" data-testid="ch-counted">{{ r.countedCash === null ? '—' : (r.countedCash | cop) }}</td>
+              <td class="num" data-label="Diferencia" data-testid="ch-difference" [class.short]="(r.difference ?? 0) !== 0">{{ r.difference === null ? '—' : (r.difference | cop) }}</td>
+              <td class="outcome">
+                <span class="result" [class.ok]="r.result === 'EXACT'" [class.short]="r.result && r.result !== 'EXACT'" data-testid="ch-result">{{ r.result ? resultLabels[r.result] : 'Abierto' }}</span>
+                @if (r.observations) {
+                  <small class="muted" data-testid="ch-has-observations">Con nota</small>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pager [total]="total()" [page]="page()" [size]="size()" [busy]="loading()" (pageChange)="goTo($event)" (sizeChange)="setSize($event)" />
+
+    @if (openId() !== null) {
+      <section class="card detail" data-testid="ch-detail" aria-labelledby="ch-detail-title">
+        <h2 id="ch-detail-title">Detalle del turno #{{ openId() }}</h2>
+        @if (detailError()) {
+          <p class="form-error" role="alert" data-testid="ch-detail-error">{{ detailError() }}</p>
+        } @else if (detailLoading() || !detail()) {
+          <p class="muted">Cargando…</p>
+        } @else {
+          @let d = detail()!;
+          @if (d.observations) {
+            <p data-testid="ch-observations">Observaciones: {{ d.observations }}</p>
+          }
+          @if (d.movements.length === 0) {
+            <p class="muted" data-testid="ch-no-movements">Este turno no tuvo movimientos de caja.</p>
+          } @else {
+            <ul class="moves">
+              @for (m of d.movements; track m.id) {
+                <li data-testid="ch-movement">
+                  <span>{{ m.type === 'IN' ? 'Entrada' : 'Salida' }} · {{ m.reason }}</span>
+                  <b>{{ m.type === 'OUT' ? '−' : '+' }}{{ m.amount | cop }}</b>
+                  <span class="muted">{{ m.userName }} · {{ when(m.createdAt) }}</span>
+                </li>
+              }
+            </ul>
+          }
+          <app-electronic-recap [methods]="d.electronic" />
+          @if (d.counts.length > 0) {
+            <p class="muted" data-testid="ch-counts">
+              Conteo:
+              @for (c of d.counts; track c.denomination) {
+                @if (c.quantity > 0) {<span>{{ c.quantity }} × {{ c.denomination | cop }}; </span>}
+              }
+            </p>
+          }
+        }
+      </section>
+    }
+  }
 }

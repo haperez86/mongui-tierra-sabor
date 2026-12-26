@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { Role, expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, signInAs, snap, test } from './fixtures';
+import { Role, confirmPayment, expect, expectNoHorizontalOverflow, expectTouchTargets, isDesktop, mockApi, signInAs, snap, startPayment, test } from './fixtures';
 
 async function openAs(page: Page, role: Role, path = '/cobros'): Promise<void> {
   await mockApi(page, role);
@@ -15,7 +15,10 @@ async function chooseAccount(page: Page, table: number): Promise<void> {
 test.describe('cashier: payments', () => {
   test('/cobros lists the accounts to collect and fits the viewport', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
-    await expect(page.getByRole('heading', { name: 'Cobros', exact: true })).toBeVisible();
+    await expect(page.getByTestId('page-title')).toHaveText('Cobros');
+    await expect(page.getByTestId('page-title')).toBeVisible();
+    await expect(page.getByTestId('tab-pending')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('open-count')).toHaveText('3');
     await expect(page.getByTestId('pending-row')).toHaveCount(3);
     await expect(page.getByTestId('pending-row').first()).toContainText('Mesa 9');
     await expect(page.getByTestId('pending-row').first()).toContainText('María Fernanda');
@@ -27,14 +30,20 @@ test.describe('cashier: payments', () => {
   test('list -> detail -> pay with two methods -> "Cuenta cerrada" -> back to the refreshed list', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await expect(page.getByTestId('pay-item')).toHaveCount(3);
-    await expect(page.getByTestId('pay-item').nth(2)).toContainText('Cancelado');
+    // The cancelled dish is not a line of the ticket any more: it is only mentioned.
+    await expect(page.getByTestId('pay-item')).toHaveCount(2);
+    await expect(page.getByTestId('cancelled-note')).toContainText('1 producto cancelado, no se cobra');
     await expect(page.getByTestId('pay-total')).toContainText('45.000');
     await expect(page.getByTestId('undelivered-warning')).toHaveCount(0);
+    await page.getByTestId('charge').click();
+    await expect(page.getByTestId('sheet-total')).toContainText('45.000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
 
+    await page.getByTestId('method-CASH').click();
     await page.getByTestId('add-line').click();
     await page.getByTestId('line-amount').nth(0).fill('20000');
+    // A line added when something is missing starts with what is missing.
+    await page.getByTestId('remove-line').nth(1).click();
     await page.getByTestId('add-line').click();
     await expect(page.getByTestId('line-amount').nth(1)).toHaveValue('25000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled(); // Nequi asks for its reference
@@ -45,6 +54,9 @@ test.describe('cashier: payments', () => {
     await snap(page, testInfo, 'payments-form');
 
     await page.getByTestId('submit-payment').click();
+    await expect(page.getByTestId('confirm-panel')).toContainText('45.000');
+    await expect(page.getByTestId('payment-result')).toHaveCount(0); // nothing is registered before confirming
+    await page.getByTestId('confirm-payment').click();
     const result = page.getByTestId('payment-result');
     await expect(result).toContainText('Cuenta cerrada');
     await expect(result).toContainText('La mesa 9 quedó libre');
@@ -65,15 +77,14 @@ test.describe('cashier: payments', () => {
   test('NEQUI full charge: the reference is required, then it shows on the result and on the saved receipt', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('line-method').selectOption('NEQUI');
+    await startPayment(page, 'NEQUI');
     await expect(page.getByTestId('line-reference')).toBeVisible();
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
     await expectNoHorizontalOverflow(page, 'payments reference field');
     await expectTouchTargets(page, 'payments reference field');
     await snap(page, testInfo, 'payments-reference');
     await page.getByTestId('line-reference').fill('NQ123456');
-    await page.getByTestId('submit-payment').click();
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
     await expect(page.getByTestId('result-reference')).toHaveText('Referencia: NQ123456');
     await expect(page.getByTestId('receipt-reference')).toHaveCount(1);
@@ -82,10 +93,9 @@ test.describe('cashier: payments', () => {
   test('combined NEQUI + DAVIPLATA + CASH: each line keeps its own reference and cash has none', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
+    await startPayment(page, 'NEQUI');
     await page.getByTestId('add-line').click();
-    await page.getByTestId('line-method').nth(0).selectOption('NEQUI');
     await page.getByTestId('line-amount').nth(0).fill('20000');
-    await page.getByTestId('add-line').click();
     await page.getByTestId('line-method').nth(1).selectOption('DAVIPLATA');
     await page.getByTestId('line-amount').nth(1).fill('15000');
     await page.getByTestId('add-line').click();
@@ -94,7 +104,7 @@ test.describe('cashier: payments', () => {
     await expect(page.getByTestId('line-reference')).toHaveCount(2);
     await page.getByTestId('line-reference').nth(0).fill('NQ123456');
     await page.getByTestId('line-reference').nth(1).fill('DV987654');
-    await page.getByTestId('submit-payment').click();
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
     await expect(page.getByTestId('result-reference')).toHaveText(['Referencia: NQ123456', 'Referencia: DV987654']);
     const lines = page.getByTestId('receipt-line');
@@ -107,21 +117,25 @@ test.describe('cashier: payments', () => {
   test('switching a line to another method does not carry its reference over', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('line-method').selectOption('NEQUI');
+    await startPayment(page, 'NEQUI');
     await page.getByTestId('line-reference').fill('NQ123456');
-    await page.getByTestId('line-method').selectOption('DAVIPLATA');
+    await page.getByTestId('method-DAVIPLATA').click();
     await expect(page.getByTestId('line-reference')).toHaveValue('');
+    await expect(page.getByTestId('submit-payment')).toBeDisabled();
+    // The same rule for a line of a split payment, where the method is a list.
+    await page.getByTestId('line-reference').fill('DV987654');
+    await page.getByTestId('add-line').click();
+    await page.getByTestId('line-method').nth(0).selectOption('NEQUI');
+    await expect(page.getByTestId('line-reference').nth(0)).toHaveValue('');
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
   });
 
   test('the receipt is printable: 80 mm ticket with brand, account, table, each line and total; no fiscal data', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('line-method').selectOption('NEQUI');
+    await startPayment(page, 'NEQUI');
     await page.getByTestId('line-reference').fill('NQ123456');
-    await page.getByTestId('submit-payment').click();
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
     await expect(page.getByTestId('print-receipt')).toBeVisible();
     await expectTouchTargets(page, 'payments print button');
@@ -147,11 +161,11 @@ test.describe('cashier: payments', () => {
   test('cash received above the account: applied stays the total, change is shown on the result and saved in the receipt', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
-    await expect(page.getByTestId('line-amount')).toHaveValue('45000');
+    await startPayment(page);
+    await expect(page.getByTestId('quick-cash').first()).toHaveText(/Exacto \$\s?45\.000/);
     await page.getByTestId('cash-received').fill('100000');
     await expect(page.getByTestId('pay-change')).toContainText('55.000');
-    await page.getByTestId('submit-payment').click();
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toBeVisible();
     await expect(page.getByTestId('result-total')).toContainText('45.000'); // the sale is the applied value, not 100.000
     await expect(page.getByTestId('result-applied')).toContainText('45.000');
@@ -167,7 +181,7 @@ test.describe('cashier: payments', () => {
   test('cash received below the applied value blocks the payment and says how much is missing', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
+    await startPayment(page);
     await page.getByTestId('cash-received').fill('40000');
     await expect(page.getByTestId('pay-change-short')).toContainText('5.000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
@@ -176,11 +190,15 @@ test.describe('cashier: payments', () => {
   test('the submit stays disabled while the lines do not sum the total', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
+    await startPayment(page);
     await page.getByTestId('add-line').click();
-    await page.getByTestId('line-amount').fill('44000');
+    await page.getByTestId('line-reference').fill('NQ123456');
+    await page.getByTestId('line-amount').nth(0).fill('20000');
+    await page.getByTestId('line-amount').nth(1).fill('24000');
     await expect(page.getByTestId('pay-remaining')).toContainText('Faltan');
+    await expect(page.getByTestId('pay-remaining')).toContainText('1.000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
-    await page.getByTestId('line-amount').fill('45000');
+    await page.getByTestId('line-amount').nth(1).fill('25000');
     await expect(page.getByTestId('submit-payment')).toBeEnabled();
   });
 
@@ -188,14 +206,17 @@ test.describe('cashier: payments', () => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 11);
     await expect(page.getByTestId('pay-total')).toContainText('40.000');
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('pay-error')).toContainText('La cuenta cambió');
+    await expect(page.getByTestId('sheet-total')).toContainText('45.000');
     await expect(page.getByTestId('pay-total')).toContainText('45.000');
     await expect(page.getByTestId('pay-line')).toHaveCount(0);
-    await page.getByTestId('add-line').click();
-    await expect(page.getByTestId('line-amount')).toHaveValue('45000');
-    await page.getByTestId('submit-payment').click();
+    await expect(page.getByTestId('method-CASH')).toHaveAttribute('aria-pressed', 'false'); // the payment starts over
+    await expect(page.getByTestId('submit-payment')).toBeDisabled();
+    await page.getByTestId('method-CASH').click();
+    await expect(page.getByTestId('quick-cash').first()).toHaveText(/Exacto \$\s?45\.000/);
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toContainText('Cuenta cerrada');
   });
 
@@ -203,8 +224,8 @@ test.describe('cashier: payments', () => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 10);
     await expect(page.getByTestId('undelivered-warning')).toBeVisible();
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('pay-error')).toContainText('aún no se han entregado');
     await expect(page.getByTestId('pay-error')).toContainText('La cuenta sigue abierta');
     await expect(page.getByTestId('payment-result')).toHaveCount(0);
@@ -212,7 +233,10 @@ test.describe('cashier: payments', () => {
     await expectNoHorizontalOverflow(page, 'payments error');
     await expectTouchTargets(page, 'payments error');
     await snap(page, testInfo, 'payments-undelivered');
-    await page.getByTestId('back-to-list').click();
+    await page.getByTestId('pay-close').click();
+    // On desktop the list stays beside the ticket, so there is nothing to go back from.
+    if (!isDesktop(page)) await page.getByTestId('back-to-list').click();
+    await expect(page.getByTestId('pending-row').first()).toBeVisible();
     await expect(page.getByTestId('pending-row')).toHaveCount(3);
   });
 
@@ -238,8 +262,8 @@ test.describe('cashier: payments without an open register', () => {
     await signInAs(page, 'CASHIER');
     await page.goto('/cobros');
     await chooseAccount(page, 9);
-    await page.getByTestId('add-line').click();
-    await page.getByTestId('submit-payment').click();
+    await startPayment(page);
+    await confirmPayment(page);
     await expect(page.getByTestId('pay-error')).toContainText('No hay caja abierta: pide al administrador que la abra para poder cobrar.');
     await expect(page.getByTestId('payment-result')).toHaveCount(0);
     await expect(page.getByTestId('pay-total')).toContainText('45.000');

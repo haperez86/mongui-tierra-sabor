@@ -77,6 +77,11 @@ test.describe('waiter: accounts, order and ready alerts', () => {
     await page.getByTestId('add-product').first().click();
     await page.getByTestId('add-product').first().click();
     await expect(page.getByTestId('line-quantity')).toHaveText('2');
+    // Below desktop the order is a collapsed summary with the portions; its lines open on tap.
+    if (!isDesktop(page)) {
+      await expect(page.getByTestId('cart-summary')).toContainText('2 porciones');
+      await page.getByTestId('cart-toggle').click();
+    }
     await page.getByTestId('line-note').fill('sin cebolla');
     await expectNoHorizontalOverflow(page, 'order dialog');
     await expectTouchTargets(page, 'order dialog');

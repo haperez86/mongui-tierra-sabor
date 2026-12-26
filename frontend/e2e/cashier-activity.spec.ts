@@ -1,11 +1,11 @@
 import { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, expectTouchTargets, ledgerSeed, mockApi, signInAs, snap, test } from './fixtures';
+import { confirmPayment, expect, expectNoHorizontalOverflow, expectTouchTargets, ledgerSeed, mockApi, signInAs, snap, startPayment, test } from './fixtures';
 
 /** A cashier session: the mock answers "Mi actividad" for `cashierId` (what the server reads from the token) over a shared ledger. */
 async function openAs(page: Page, cashierId: number, ledger = ledgerSeed()): Promise<ReturnType<typeof ledgerSeed>> {
   await mockApi(page, 'CASHIER', { ledger, cashierId });
   await signInAs(page, 'CASHIER');
-  await page.goto('/cobros');
+  await page.goto('/cobros?tab=historial');
   await expect(page.getByTestId('my-activity')).toBeVisible();
   return ledger;
 }
@@ -131,27 +131,31 @@ test.describe('cashier: Mi actividad', () => {
   });
 
   test('the pending queue stays the main function and is separate from my activity', async ({ page }) => {
-    await openAs(page, 1);
+    await mockApi(page, 'CASHIER');
+    await signInAs(page, 'CASHIER');
+    await page.goto('/cobros');
+    // The queue is the first tab and the one that opens by default; the activity is not mixed with it.
+    await expect(page.getByRole('tab').first()).toHaveAttribute('data-testid', 'tab-pending');
+    await expect(page.getByTestId('tab-pending')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('pending-row')).toHaveCount(3);
-    await expect(page.getByTestId('my-activity').getByTestId('pending-row')).toHaveCount(0);
     await expect(page.getByTestId('pending-row').first()).toContainText('Mesa 9');
-    const queueBeforeActivity = await page.evaluate(() => {
-      const row = document.querySelector('[data-testid="pending-row"]');
-      const mine = document.querySelector('[data-testid="my-activity"]');
-      return !!row && !!mine && !!(row.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING);
-    });
-    expect(queueBeforeActivity).toBe(true);
+    await expect(page.getByTestId('my-activity')).toHaveCount(0);
+    await page.getByTestId('tab-history').click();
+    await expect(page.getByTestId('my-activity')).toBeVisible();
+    await expect(page.getByTestId('pending-row')).toHaveCount(0);
   });
 
   test('a payment made now shows up in my activity when I come back to the list', async ({ page }) => {
     await openAs(page, 1);
     await expect(page.getByTestId('ma-count')).toHaveText('3');
+    await page.getByTestId('tab-pending').click();
     await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
-    await page.getByTestId('add-line').click();
+    await startPayment(page);
     await page.getByTestId('cash-received').fill('50000');
-    await page.getByTestId('submit-payment').click();
+    await confirmPayment(page);
     await expect(page.getByTestId('payment-result')).toBeVisible();
     await page.getByTestId('result-done').click();
+    await page.getByTestId('tab-history').click();
     await expect(page.getByTestId('ma-count')).toHaveText('4');
     await expect(page.getByTestId('ma-total')).toContainText('145.000');
     await expect(page.getByTestId('ma-row').first()).toContainText('Mesa 9');
@@ -162,7 +166,7 @@ test.describe('cashier: Mi actividad', () => {
     await mockApi(page, 'CASHIER');
     await signInAs(page, 'CASHIER');
     await page.route('**/api/v1/cashier/me/**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"status":500,"detail":"x"}' }));
-    await page.goto('/cobros');
+    await page.goto('/cobros?tab=historial');
     await expect(page.getByTestId('ma-error')).toBeVisible();
     await page.unroute('**/api/v1/cashier/me/**');
     await page.getByTestId('ma-retry').click();

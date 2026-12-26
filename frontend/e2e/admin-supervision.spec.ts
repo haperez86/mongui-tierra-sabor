@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, expectTouchTargets, isDesktop, mockApi, reachableDestinations, signInAs, snap, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, expectTouchTargets, isDesktop, mockApi, reachableDestinations, showStatus, signInAs, snap, test } from './fixtures';
 import { Role } from '../src/app/core/auth/role';
 
 async function openAsAdmin(page: Page, path: string): Promise<void> {
@@ -33,16 +33,26 @@ test.describe('admin: supervise accounts and orders (Phase 7A)', () => {
 
   test('/pedidos lists the commands, filters by status and opens the detail', async ({ page }, testInfo) => {
     await openAsAdmin(page, '/pedidos');
-    await expect(page.getByTestId('order')).toHaveCount(1);
-    await expect(page.getByTestId('order')).toContainText('Comanda 1 · Mesa 4');
-    await expect(page.getByTestId('order')).toContainText('Mesero: Usuario de prueba');
+    await expect(page.getByTestId('od-total')).toHaveText('1 comanda');
+    // The board splits the command by state: one card per column that holds one of its dishes.
+    await expect(page.getByTestId('ticket')).toHaveCount(2);
+    await expect(page.getByTestId('ticket-item')).toHaveCount(2);
+    await showStatus(page, 'READY');
+    const ready = page.getByTestId('column-READY').getByTestId('ticket');
+    await expect(ready).toHaveCount(1);
+    await expect(ready).toBeVisible();
+    await expect(ready).toContainText('Comanda 1');
+    await expect(ready.getByLabel('Mesa 4')).toBeVisible();
+    await expect(ready).toContainText('Mesero: Usuario de prueba');
+    await expect(ready.getByTestId('ticket-note')).toHaveText('OBS: sin sal y con la salsa aparte, por favor');
+    await expect(ready.getByTestId('order-total')).toContainText('36.500');
+    await expect(ready.getByTestId('order-account')).toHaveAttribute('href', '/cuentas/5');
     await expectNoHorizontalOverflow(page, 'orders');
     await expectTouchTargets(page, 'orders');
     await snap(page, testInfo, 'admin-orders');
 
-    await page.getByTestId('order-toggle').click();
-    await expect(page.getByTestId('order-item')).toHaveCount(2);
-    await expect(page.getByTestId('order-item').first()).toContainText('Observación: sin sal y con la salsa aparte, por favor');
+    await showStatus(page, 'IN_PREPARATION');
+    await expect(page.getByTestId('column-IN_PREPARATION').getByTestId('ticket-item')).toContainText('Café de origen');
     await expectNoHorizontalOverflow(page, 'orders detail');
     await snap(page, testInfo, 'admin-orders-detail');
 
@@ -51,7 +61,8 @@ test.describe('admin: supervise accounts and orders (Phase 7A)', () => {
     await expect(page.getByTestId('od-empty')).toBeVisible();
     await page.getByTestId('od-status').selectOption('READY');
     await page.getByTestId('od-apply').click();
-    await expect(page.getByTestId('order')).toHaveCount(1);
+    await expect(page.getByTestId('od-total')).toHaveText('1 comanda');
+    await expect(ready).toHaveCount(1);
     await page.getByTestId('od-table').fill('9');
     await page.getByTestId('od-apply').click();
     await expect(page.getByTestId('od-empty')).toBeVisible();
@@ -81,12 +92,12 @@ test.describe('admin: Dashboard accesses and menu', () => {
     await expect(page).toHaveURL(/\/cocina$/);
   });
 
-  test('the administrator reaches all sixteen modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
+  test('the administrator reaches all eighteen modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
     await openAsAdmin(page, '/dashboard');
     const hrefs = await reachableDestinations(page);
-    expect(hrefs).toHaveLength(16);
+    expect(hrefs).toHaveLength(18);
     expect([...hrefs].sort()).toEqual(
-      ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion'].sort(),
+      ['/dashboard', '/pedidos', '/cocina', '/mesas', '/cuentas', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/opciones', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion', '/correcciones'].sort(),
     );
     expect(hrefs[0]).toBe('/dashboard');
   });

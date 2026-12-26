@@ -946,7 +946,7 @@ class UsersApiSecuritySliceTest {
     @DisplayName("7C historial de caja: solo ADMIN lista y consulta el detalle; cajero, mesero y cocina 403 aun con parámetros inválidos; sin sesión 401")
     void cashHistoryIsAdminOnly() throws Exception {
         for (String url : List.of(CASH, CASH + "?from=2026-12-01&to=2026-12-31&page=0&size=20", CASH + "?from=x&size=999",
-                CASH + "/7", CASH + "/abc")) {
+                CASH + "/7", CASH + "/abc", CASH + "/movements", CASH + "?status=ALL")) {
             assertDenied(call(get(url), null, null), true);
             for (String role : List.of("CASHIER", "WAITER", "KITCHEN")) {
                 assertDenied(call(get(url), as(role), null), false);
@@ -954,7 +954,7 @@ class UsersApiSecuritySliceTest {
         }
         verifyNoInteractions(cashHistoryService, cashService);
 
-        when(cashHistoryService.search(any(), any(), anyInt(), anyInt()))
+        when(cashHistoryService.search(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new CashHistoryService.Result(List.of(), 0, 20, 0, 0));
         call(get(CASH), as("ADMIN"), null).andExpect(status().isOk()).andExpect(jsonPath("$.sessions").isEmpty())
                 .andExpect(jsonPath("$.totalElements").value(0));

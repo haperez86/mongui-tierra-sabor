@@ -3,13 +3,14 @@ package co.mongui.gestion.cash.infrastructure;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import co.mongui.gestion.cash.domain.CashMovement;
 import co.mongui.gestion.cash.domain.CashMovementType;
 
-public interface CashMovementRepository extends JpaRepository<CashMovement, Long> {
+public interface CashMovementRepository extends JpaRepository<CashMovement, Long>, JpaSpecificationExecutor<CashMovement> {
 
     /**
      * Anula los movimientos vivos de una caja (corrección del administrador); devuelve cuántos. No limpia el contexto de

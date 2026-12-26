@@ -57,13 +57,15 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
             """, nativeQuery = true)
     java.util.List<Object[]> sumElectronicPaymentsByMethod(@Param("sessionId") Long sessionId);
 
-    /** Turnos cerrados abiertos en el rango [from, to), el más reciente primero (historial del administrador). */
-    @Query(value = "select s from CashSession s where s.status = co.mongui.gestion.cash.domain.CashSessionStatus.CLOSED"
+    /** Turnos en esos estados abiertos en el rango [from, to), el más reciente primero (historial del administrador). */
+    @Query(value = "select s from CashSession s where s.status in :statuses"
             + " and s.openedAt >= :from and s.openedAt < :to order by s.openedAt desc, s.id desc",
-            countQuery = "select count(s) from CashSession s where s.status = co.mongui.gestion.cash.domain.CashSessionStatus.CLOSED"
+            countQuery = "select count(s) from CashSession s where s.status in :statuses"
                     + " and s.openedAt >= :from and s.openedAt < :to")
-    org.springframework.data.domain.Page<CashSession> findClosedOpenedBetween(@Param("from") java.time.Instant from,
-            @Param("to") java.time.Instant to, org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<CashSession> findOpenedBetween(
+            @Param("statuses") java.util.Collection<co.mongui.gestion.cash.domain.CashSessionStatus> statuses,
+            @Param("from") java.time.Instant from, @Param("to") java.time.Instant to,
+            org.springframework.data.domain.Pageable pageable);
 
     /** Efectivo cobrado por turno (una sola consulta para varios turnos): {@code [sessionId, total]}. */
     @Query(value = """

@@ -461,7 +461,7 @@ test.describe('/inventario (ADMIN)', () => {
     await expect(dialog).toBeVisible();
   });
 
-  test('units: pounds show their equivalence, are converted exactly and a non-exact amount is refused', async ({ page }, testInfo) => {
+  test('units: pounds show their equivalence, are converted exactly and more than 3 decimals are refused', async ({ page }, testInfo) => {
     const control = await open(page, 'ADMIN', '/inventario', 'inventory-row');
     await rowOf(page, 'Harina').getByTestId('register-movement').click();
     const dialog = page.getByRole('dialog', { name: /Movimiento · Harina/ });
@@ -472,9 +472,9 @@ test.describe('/inventario (ADMIN)', () => {
     await snap(page, testInfo, 'inventory-movement-units', false);
 
     await dialog.getByTestId('movement-unit').selectOption('LB');
-    await dialog.getByTestId('movement-quantity').fill('0,001');
+    await dialog.getByTestId('movement-quantity').fill('0,0001');
     await dialog.getByTestId('save-movement').click();
-    await expect(dialog.getByTestId('error-quantity')).toContainText('No se redondea');
+    await expect(dialog.getByTestId('error-quantity')).toContainText('hasta 3 decimales');
     await dialog.getByTestId('movement-quantity').fill('0,25');
     await expect(dialog.getByTestId('movement-preview')).toHaveText('+125 g · quedará en 2,625 kg');
     await dialog.getByTestId('save-movement').click();

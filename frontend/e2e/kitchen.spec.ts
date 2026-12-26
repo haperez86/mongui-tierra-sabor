@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, signInAs, snap, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, expectTouchTargets, mockApi, showStatus, signInAs, snap, test } from './fixtures';
 
 const NOW = Date.now();
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -52,14 +52,20 @@ test.describe('kitchen board', () => {
     await page.getByTestId('advance').click();
     await expect(page.getByTestId('ticket-item').first()).toHaveAttribute('data-status', 'IN_PREPARATION');
     expect(patches).toEqual([{ from: 'PENDING', to: 'IN_PREPARATION' }]);
-    await expect(page.getByTestId('advance')).toContainText('Listo');
+    await expect(page.getByTestId('advance')).toContainText('Marcar listo');
+    await showStatus(page, 'IN_PREPARATION');
+    await expect(page.getByTestId('column-IN_PREPARATION').getByTestId('ticket-item')).toBeVisible();
   });
 
-  test('the READY filter shows only the ready dishes', async ({ page }) => {
+  test('the "Listo" column shows only the ready dishes', async ({ page }) => {
     await openBoard(page);
-    await page.getByTestId('filter-READY').click();
-    await expect(page.getByTestId('ticket')).toHaveCount(1);
-    await expect(page.getByTestId('ticket-item')).toHaveAttribute('data-status', 'READY');
+    await showStatus(page, 'READY');
+    const ready = page.getByTestId('column-READY');
+    await expect(ready.getByTestId('ticket')).toHaveCount(1);
+    await expect(ready.getByTestId('ticket-item')).toHaveAttribute('data-status', 'READY');
+    await expect(ready.getByTestId('ticket-item')).toBeVisible();
+    // With tabs, choosing one hides the others.
+    if (await page.getByTestId('tab-READY').isVisible()) await expect(page.getByTestId('column-PENDING')).toBeHidden();
   });
 
   test('touch targets are large enough', async ({ page }) => {
@@ -67,24 +73,26 @@ test.describe('kitchen board', () => {
     await expectTouchTargets(page, 'kitchen board');
   });
 
-  test('a dish moves between filters after the server confirms, and the counters follow without changing tab', async ({ page }) => {
+  test('a dish moves between columns after the server confirms, and the counters follow without changing tab', async ({ page }) => {
     await openBoard(page);
-    const count = (f: string) => page.getByTestId(`count-${f}`);
-    await expect(count('PENDING')).toHaveText('1');
-    await page.getByTestId('filter-PENDING').click();
-    await expect(page.getByTestId('ticket-item')).toHaveCount(1);
+    const items = (status: string) => page.getByTestId(`column-${status}`).getByTestId('ticket-item');
+    const expectCount = async (status: string, n: number) => {
+      await expect(page.getByTestId(`count-${status}`)).toHaveText(String(n));
+      await expect(page.getByTestId(`column-count-${status}`)).toHaveText(String(n));
+      await expect(items(status)).toHaveCount(n);
+    };
+    await expectCount('PENDING', 1);
+    await showStatus(page, 'PENDING');
     await page.getByTestId('advance').click();
-    // It leaves "Pendientes" by itself and the counters move: no manual tab change needed.
-    await expect(page.getByTestId('ticket-item')).toHaveCount(0);
-    await expect(count('PENDING')).toHaveText('0');
-    await expect(count('IN_PREPARATION')).toHaveText('1');
-    await page.getByTestId('filter-IN_PREPARATION').click();
-    await expect(page.getByTestId('ticket-item')).toHaveCount(1);
+    // It leaves "Pendiente" by itself and the counters move: no manual tab change needed.
+    await expectCount('PENDING', 0);
+    await expectCount('IN_PREPARATION', 1);
+    await showStatus(page, 'IN_PREPARATION');
     await page.getByTestId('advance').click();
-    await expect(page.getByTestId('count-IN_PREPARATION')).toHaveText('0');
-    await expect(page.getByTestId('count-READY')).toHaveText('2');
-    await page.getByTestId('filter-READY').click();
-    await expect(page.getByTestId('ticket-item')).toHaveCount(2);
+    await expectCount('IN_PREPARATION', 0);
+    await expectCount('READY', 2);
+    await showStatus(page, 'READY');
+    await expect(items('READY').first()).toBeVisible();
     await expect(page.getByTestId('advance')).toHaveCount(0); // READY is a final state
   });
 

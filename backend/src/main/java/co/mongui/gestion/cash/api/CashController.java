@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.mongui.gestion.cash.application.CashHistoryService;
+import co.mongui.gestion.cash.domain.CashMovementType;
 import co.mongui.gestion.cash.application.CashService;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.shared.idempotency.IdempotencyService;
@@ -61,14 +62,29 @@ class CashController {
         return CashSessionResponse.from(cash.open(body.openingAmount(), CurrentUser.id(jwt)));
     }
 
-    /** Historial: turnos cerrados abiertos entre {@code from} y {@code to} (días de negocio, inclusivos), paginado. */
+    /**
+     * Historial: turnos abiertos entre {@code from} y {@code to} (días de negocio, inclusivos), paginado. Sin
+     * {@code status}, solo los cerrados.
+     */
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    CashHistoryResponse history(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+    CashHistoryResponse history(@RequestParam(defaultValue = "CLOSED") CashHistoryService.StatusFilter status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + CashHistoryService.DEFAULT_PAGE_SIZE) int size) {
-        return CashHistoryResponse.from(history.search(from, to, page, size));
+        return CashHistoryResponse.from(history.search(status, from, to, page, size));
+    }
+
+    /** Movimientos de efectivo de todos los turnos (no anulados), filtrables por tipo, turno y días de negocio. */
+    @GetMapping("/movements")
+    @PreAuthorize("hasRole('ADMIN')")
+    CashMovementHistoryResponse movements(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) CashMovementType type, @RequestParam(required = false) Long sessionId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + CashHistoryService.DEFAULT_PAGE_SIZE) int size) {
+        return CashMovementHistoryResponse.from(history.movements(from, to, type, sessionId, page, size));
     }
 
     /** Un turno cerrado o abierto con sus movimientos y su conteo por denominación. */

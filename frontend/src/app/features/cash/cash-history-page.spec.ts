@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CashHistoryPage as HistoryResult, CashHistoryRow, CashSession } from './cash.model';
-import { CASH_URL } from './cash.service';
+import { CASH_MOVEMENT_HISTORY_URL, CASH_URL } from './cash.service';
 import { CashHistoryPage, HISTORY_RANGE_ORDER, daysBefore } from './cash-history-page';
 
 const ROW: CashHistoryRow = {
-  id: 7, openedAt: '2026-12-01T13:00:00Z', openedBy: 'Laura Gómez', closedAt: '2026-12-01T23:00:00Z', closedBy: 'Pedro Ruiz',
+  id: 7, status: 'CLOSED', openedAt: '2026-12-01T13:00:00Z', openedBy: 'Laura Gómez', closedAt: '2026-12-01T23:00:00Z', closedBy: 'Pedro Ruiz',
   openingAmount: 100000, cashSales: 45000, cashIn: 20000, cashOut: 5000, expectedCash: 160000, countedCash: 155000,
   difference: -5000, result: 'SHORTAGE', observations: 'Faltó un vuelto',
 };
@@ -57,7 +57,8 @@ describe('CashHistoryPage (admin)', () => {
 
   it('shows who opened and closed, every figure and the result stored for the session', async () => {
     await create();
-    expect($('[data-testid="ch-people"]')?.textContent).toContain('Abrió Laura Gómez · Cerró Pedro Ruiz');
+    expect($('[data-testid="ch-people"]')?.textContent).toContain('Abrió Laura Gómez');
+    expect($('[data-testid="ch-people"]')?.textContent).toContain('Cerró Pedro Ruiz');
     const text = (id: string) => $(`[data-testid="${id}"]`)?.textContent ?? '';
     expect(text('ch-opening')).toContain('100.000');
     expect(text('ch-sales')).toContain('45.000');
@@ -67,8 +68,8 @@ describe('CashHistoryPage (admin)', () => {
     expect(text('ch-counted')).toContain('155.000');
     expect(text('ch-difference')).toContain('5.000');
     expect(text('ch-result').trim()).toBe('Faltante');
-    expect(text('ch-observations')).toContain('Faltó un vuelto');
-    expect(text('ch-total')).toContain('1 turno cerrado');
+    expect(text('ch-has-observations').trim()).toBe('Con nota');
+    expect(text('ch-total')).toContain('1 turno');
     http.verify();
   });
 
@@ -78,6 +79,7 @@ describe('CashHistoryPage (admin)', () => {
     $('[data-testid="ch-toggle"]')!.click();
     http.expectOne(`${CASH_URL}/7`).flush(DETAIL);
     await settle();
+    expect($('[data-testid="ch-observations"]')?.textContent).toContain('Faltó un vuelto');
     expect(all('[data-testid="ch-movement"]').length).toBe(1);
     expect($('[data-testid="ch-movement"]')?.textContent).toContain('Aporte');
     expect($('[data-testid="ch-counts"]')?.textContent).toContain('3 ×');
@@ -165,5 +167,76 @@ describe('CashHistoryPage (admin)', () => {
   it('shows a clear error when the history cannot be loaded', async () => {
     await create({ status: 500 });
     expect($('[data-testid="ch-error"]')).not.toBeNull();
+  });
+
+  it('asks for every status by default and applies the chosen one', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(CashHistoryPage);
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+    const first = listRequest();
+    expect(first.request.params.get('status')).toBe('ALL');
+    first.flush(PAGE);
+    await settle();
+    const select = $('[data-testid="ch-status"]') as HTMLSelectElement;
+    select.value = 'OPEN';
+    select.dispatchEvent(new Event('change'));
+    $('[data-testid="ch-apply"]')!.click();
+    const req = listRequest();
+    expect(req.request.params.get('status')).toBe('OPEN');
+    req.flush(PAGE);
+    await settle();
+  });
+
+  it('shows the open shift without closing figures', async () => {
+    const open: CashHistoryRow = { ...ROW, status: 'OPEN', closedAt: null, closedBy: null, countedCash: null, difference: null, result: null, observations: null };
+    await create({ ...PAGE, sessions: [open] });
+    expect($('[data-testid="ch-result"]')?.textContent?.trim()).toBe('Abierto');
+    expect($('[data-testid="ch-expected"]')?.textContent).toContain('160.000');
+    expect($('[data-testid="ch-counted"]')?.textContent?.trim()).toBe('—');
+    expect($('[data-testid="ch-difference"]')?.textContent?.trim()).toBe('—');
+    expect($('[data-testid="ch-people"]')?.textContent).not.toContain('Cerró');
+  });
+
+  const movementsRequest = () => http.expectOne((r) => r.url === CASH_MOVEMENT_HISTORY_URL);
+  const MOVES = {
+    movements: [{ id: 3, sessionId: 7, type: 'OUT' as const, amount: 5000, reason: 'Hielo', userName: 'Pedro Ruiz', createdAt: '2026-12-01T16:00:00Z' }],
+    page: 0, size: 20, totalElements: 1, totalPages: 1,
+  };
+
+  it('lists the movements of every shift in their own tab', async () => {
+    await create();
+    $('[data-testid="ch-tab-movements"]')!.click();
+    fixture.detectChanges();
+    const req = movementsRequest();
+    expect(req.request.params.get('from')).toBeTruthy();
+    expect(req.request.params.has('type')).toBe(false);
+    req.flush(MOVES);
+    await settle();
+    const text = $('[data-testid="chm-row"]')!.textContent!;
+    for (const part of ['#7', 'Salida', 'Hielo', 'Pedro Ruiz', '5.000']) expect(text).toContain(part);
+    http.verify();
+  });
+
+  it('filters the movements by type and shift number', async () => {
+    await create();
+    $('[data-testid="ch-tab-movements"]')!.click();
+    fixture.detectChanges();
+    movementsRequest().flush(MOVES);
+    await settle();
+    const type = $('[data-testid="chm-type"]') as HTMLSelectElement;
+    type.value = 'IN';
+    type.dispatchEvent(new Event('change'));
+    const shift = $('[data-testid="chm-session"]') as HTMLInputElement;
+    shift.value = '7';
+    shift.dispatchEvent(new Event('input'));
+    $('[data-testid="chm-apply"]')!.click();
+    const req = movementsRequest();
+    expect(req.request.params.get('type')).toBe('IN');
+    expect(req.request.params.get('sessionId')).toBe('7');
+    req.flush({ ...MOVES, movements: [], totalElements: 0, totalPages: 0 });
+    await settle();
+    expect($('[data-testid="chm-empty"]')).not.toBeNull();
   });
 });
