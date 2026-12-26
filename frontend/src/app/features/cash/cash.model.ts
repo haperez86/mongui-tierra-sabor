@@ -97,22 +97,60 @@ export const CASH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   COUNT_STALE: 'Hubo movimientos o cobros en efectivo después del conteo: vuelve a guardarlo para cerrar.',
 };
 
-/** One closed session of the history (`GET /cash-sessions`): the figures stored at closing plus the aggregates of the session. */
+/** Which shifts the history asks for; a voided one is never included. */
+export type CashHistoryStatus = 'ALL' | CashSessionStatus;
+
+/**
+ * One shift of the history (`GET /cash-sessions`): the figures stored at closing plus the aggregates of the session. An
+ * open shift has the expected cash of the moment and no closing figures.
+ */
 export interface CashHistoryRow {
   readonly id: number;
+  readonly status: CashSessionStatus;
   readonly openedAt: string;
   readonly openedBy: string;
-  readonly closedAt: string;
-  readonly closedBy: string;
+  readonly closedAt: string | null;
+  readonly closedBy: string | null;
   readonly openingAmount: number;
   readonly cashSales: number;
   readonly cashIn: number;
   readonly cashOut: number;
   readonly expectedCash: number;
+  readonly countedCash: number | null;
+  readonly difference: number | null;
+  readonly result: CashResult | null;
+  readonly observations: string | null;
+}
+
+/** A closed shift: every closing figure exists. This is what the history answers when no status is asked for. */
+export interface ClosedCashHistoryRow extends CashHistoryRow {
+  readonly closedAt: string;
+  readonly closedBy: string;
   readonly countedCash: number;
   readonly difference: number;
   readonly result: CashResult;
-  readonly observations: string | null;
+}
+
+/** A cash movement of any shift (`GET /cash-sessions/movements`). */
+export interface CashHistoryMovement extends CashMovement {
+  readonly sessionId: number;
+}
+
+export interface CashMovementHistoryPage {
+  readonly movements: readonly CashHistoryMovement[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalElements: number;
+  readonly totalPages: number;
+}
+
+export interface CashMovementHistoryQuery {
+  readonly from?: string;
+  readonly to?: string;
+  readonly type?: CashMovementType | '';
+  readonly sessionId?: number | null;
+  readonly page?: number;
+  readonly size?: number;
 }
 
 export interface CashHistoryPage {
@@ -124,6 +162,7 @@ export interface CashHistoryPage {
 }
 
 export interface CashHistoryQuery {
+  readonly status?: CashHistoryStatus;
   readonly from?: string;
   readonly to?: string;
   readonly page?: number;

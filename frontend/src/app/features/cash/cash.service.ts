@@ -3,10 +3,11 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
 import { problemCode } from '../../shared/forms/problem-code';
-import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementRequest, CashSession, MethodReportLine } from './cash.model';
+import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementHistoryPage, CashMovementHistoryQuery, CashMovementRequest, CashSession, MethodReportLine } from './cash.model';
 
 export const CASH_URL = '/api/v1/cash-sessions';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
+export const CASH_MOVEMENT_HISTORY_URL = `${CASH_URL}/movements`;
 export const CASH_MOVEMENTS_URL = `${CASH_CURRENT_URL}/movements`;
 export const CASH_COUNT_URL = `${CASH_CURRENT_URL}/count`;
 export const CASH_CLOSE_URL = `${CASH_CURRENT_URL}/close`;
@@ -61,14 +62,27 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashSession>(CASH_CLOSE_URL, null));
   }
 
-  /** History of closed sessions (admin): filtered by day range and paginated by the backend. */
+  /** Shift history (admin): filtered by day range and status, paginated by the backend. No status = closed only. */
   history(query: CashHistoryQuery): Promise<CashHistoryPage> {
     let params = new HttpParams();
+    if (query.status) params = params.set('status', query.status);
     if (query.from) params = params.set('from', query.from);
     if (query.to) params = params.set('to', query.to);
     if (query.page) params = params.set('page', query.page);
     if (query.size) params = params.set('size', query.size);
     return firstValueFrom(this.#http.get<CashHistoryPage>(CASH_URL, { params }));
+  }
+
+  /** Cash movements of every shift (admin), newest first. */
+  movementHistory(query: CashMovementHistoryQuery): Promise<CashMovementHistoryPage> {
+    let params = new HttpParams();
+    if (query.from) params = params.set('from', query.from);
+    if (query.to) params = params.set('to', query.to);
+    if (query.type) params = params.set('type', query.type);
+    if (query.sessionId) params = params.set('sessionId', query.sessionId);
+    if (query.page) params = params.set('page', query.page);
+    if (query.size) params = params.set('size', query.size);
+    return firstValueFrom(this.#http.get<CashMovementHistoryPage>(CASH_MOVEMENT_HISTORY_URL, { params }));
   }
 
   /** One session with its movements and denomination count. */

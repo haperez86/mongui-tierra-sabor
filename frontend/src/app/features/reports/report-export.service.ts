@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { CsvBlock, downloadCsv, toCsv } from '../../shared/export/csv';
 import { businessToday, formatBusinessDateTime, formatIsoDate } from '../../shared/dates/business-date';
 import { CashService } from '../cash/cash.service';
-import { CashHistoryRow, CASH_RESULT_LABELS } from '../cash/cash.model';
+import { CASH_RESULT_LABELS, ClosedCashHistoryRow } from '../cash/cash.model';
 import { ITEMS_URL, INVENTORY_URL } from '../inventory/inventory.service';
 import { Article, ITEM_TYPE_LABELS, MOVEMENT_LABELS, Movement, MovementPage, REASON_LABELS } from '../inventory/inventory.model';
 import { SalesReport } from './report.model';
@@ -132,7 +132,7 @@ export class ReportExportService {
   /** Closed cash sessions of the range with their figures and totals. */
   async cashHistory(range: ExportRange): Promise<void> {
     const sessions = await this.#closedSessions(range);
-    const sum = (pick: (s: CashHistoryRow) => number) => sessions.reduce((n, s) => n + pick(s), 0);
+    const sum = (pick: (s: ClosedCashHistoryRow) => number) => sessions.reduce((n, s) => n + pick(s), 0);
     const csv = toCsv([
       {
         title: `Historial de caja del ${formatIsoDate(range.from)} al ${formatIsoDate(range.to)}`,
@@ -173,15 +173,15 @@ export class ReportExportService {
     downloadCsv(`movimientos-caja_${span(range)}.csv`, csv);
   }
 
-  async #closedSessions(range: ExportRange): Promise<CashHistoryRow[]> {
-    const sessions: CashHistoryRow[] = [];
+  async #closedSessions(range: ExportRange): Promise<ClosedCashHistoryRow[]> {
+    const sessions: ClosedCashHistoryRow[] = [];
     let page = 0;
     do {
       const result = await this.#cash.history({ from: range.from, to: range.to, page, size: PAGE });
       if (result.totalElements > EXPORT_MAX_SESSIONS) {
         throw new ExportTooLargeError(`Hay ${result.totalElements} turnos en ese rango; el máximo por archivo es ${EXPORT_MAX_SESSIONS}. Acorta las fechas.`);
       }
-      sessions.push(...result.sessions);
+      sessions.push(...(result.sessions as readonly ClosedCashHistoryRow[]));
       page = result.page + 1;
       if (page >= result.totalPages) break;
     } while (true);
