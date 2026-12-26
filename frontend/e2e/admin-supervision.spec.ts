@@ -92,12 +92,12 @@ test.describe('admin: Dashboard accesses and menu', () => {
     await expect(page).toHaveURL(/\/cocina$/);
   });
 
-  test('the administrator reaches all sixteen modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
+  test('the administrator reaches all eighteen modules, Dashboard first, Mesas and Cocina included', async ({ page }) => {
     await openAsAdmin(page, '/dashboard');
     const hrefs = await reachableDestinations(page);
-    expect(hrefs).toHaveLength(16);
+    expect(hrefs).toHaveLength(18);
     expect([...hrefs].sort()).toEqual(
-      ['/dashboard', '/cuentas', '/pedidos', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/mesas', '/cocina', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion'].sort(),
+      ['/dashboard', '/pedidos', '/cocina', '/mesas', '/cuentas', '/caja', '/arqueo', '/arqueo/historial', '/menu', '/opciones', '/inventario', '/compras', '/proveedores', '/costos', '/informes', '/usuarios', '/configuracion', '/correcciones'].sort(),
     );
     expect(hrefs[0]).toBe('/dashboard');
   });

@@ -103,6 +103,7 @@ test.describe('/mesas (ADMIN)', () => {
     await open(page, 'ADMIN', '/mesas', 'table-row');
     await expect(page.getByRole('button', { name: 'QR y PIN de la mesa 12' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Activar mesa 12' }).click();
+    await page.getByTestId('confirm-toggle').click();
     await expect(page.getByTestId('table-status').last()).toHaveText('Libre');
   });
 });
@@ -159,13 +160,14 @@ test.describe('/mesas/hoja-qr (ADMIN)', () => {
 });
 
 test.describe('/mesas by profile', () => {
-  test('WAITER sees the salon first, with the tables in view and the identification as a secondary action', async ({ page }, testInfo) => {
+  test('WAITER sees the QR scanner first, then the salon, with the identification as a secondary action', async ({ page }, testInfo) => {
     await open(page, 'WAITER', '/mesas', 'table-tile');
     await expect(page.getByTestId('table-tile')).toHaveCount(ACTIVE_TABLES);
     await expect(page.getByTestId('identify-submit')).toBeHidden();
     await expect(page.getByTestId('toggle-identify')).toBeVisible();
-    // Mobile first: the first table is inside the first screen, no scrolling past a form.
-    await expect(page.getByTestId('table-tile').first()).toBeInViewport({ ratio: 1 });
+    // Mobile first: scanning is the main action and fits the first screen; the salon follows below it, no form in between.
+    await expect(page.getByTestId('open-scanner')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('table-tile').first()).toBeVisible();
     await expectNoHorizontalOverflow(page, 'waiter salon');
     await expectTouchTargets(page, 'waiter salon');
     await expect(page.getByTestId('new-table')).toHaveCount(0);

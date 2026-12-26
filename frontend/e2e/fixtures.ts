@@ -955,6 +955,15 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       acc.details.set(created.id, { ...created, table: { id: created.tableId, number: created.tableNumber }, commands: [] });
       return json(201, created);
     }
+    // ---- cash movements of every shift (ADMIN only)
+    if (path.endsWith('/cash-sessions/movements') && method === 'GET') {
+      if (role !== 'ADMIN') return json(403, { status: 403, code: 'FORBIDDEN', detail: 'No tienes permiso para esta acción.' });
+      const movements = [
+        { id: 2, sessionId: 25, type: 'OUT', amount: 5000, reason: 'Hielo', userName: 'Administrador demo', createdAt: '2026-12-01T16:00:00Z' },
+        { id: 1, sessionId: 25, type: 'IN', amount: 20000, reason: 'Aporte del dueño', userName: 'Administrador demo', createdAt: '2026-12-01T15:00:00Z' },
+      ];
+      return json(200, { movements, page: 0, size: 20, totalElements: movements.length, totalPages: 1 });
+    }
     // ---- cash history (ADMIN only): 25 closed sessions, newest first; paginated like the backend (size <= 50)
     const historyRoute = path.match(/\/cash-sessions(?:\/(\d+))?$/);
     if (historyRoute && method === 'GET' && (historyRoute[1] || !path.endsWith('/current'))) {
@@ -1570,14 +1579,16 @@ export async function reachableDestinations(page: Page): Promise<string[]> {
   }
   const bar = page.getByTestId('bottom-nav-link');
   await expect(bar.first()).toBeVisible();
-  const hrefs = (await bar.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
   const more = page.getByTestId('bottom-more');
-  if (await more.count()) {
-    await more.click();
-    await expect(page.getByTestId('more-sheet')).toBeVisible();
-    hrefs.push(...(((await page.getByTestId('more-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[])));
-    await page.getByTestId('more-close').click();
-    await expect(page.getByTestId('more-sheet')).toBeHidden();
+  if (!(await more.count())) {
+    return (await bar.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
   }
+  // "Más" opens the drawer, which lists every module (the ones in the bar included).
+  await more.click();
+  const links = page.getByTestId('nav-link');
+  await expect(links.first()).toBeVisible();
+  const hrefs = (await links.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) as string[];
+  await page.getByTestId('drawer-close').click();
+  await expect(page.getByTestId('sidebar')).toBeHidden();
   return hrefs;
 }
