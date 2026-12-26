@@ -94,10 +94,10 @@ async function check(page: Page, testInfo: import('@playwright/test').TestInfo, 
 }
 
 test.describe('corrections', () => {
-  test('hub: lists, danger zone, no overflow, 44px targets', async ({ page }, testInfo) => {
+  test('hub: lists, no data reset, no overflow, 44px targets', async ({ page }, testInfo) => {
     await open(page, '/correcciones');
     await expect(page.getByTestId('open-account')).toBeVisible();
-    await expect(page.getByTestId('danger-zone')).toBeVisible();
+    await expect(page.getByTestId('danger-zone')).toHaveCount(0);
     await expectNoHorizontalOverflow(page, 'hub');
     await expectTouchTargets(page, 'hub');
     await snap(page, testInfo, 'corr-hub');
@@ -119,7 +119,7 @@ test.describe('corrections', () => {
     await expect(page.getByTestId('confirm-remove')).toHaveCount(0);
   });
 
-  test('void account, void cash and reset dialogs', async ({ page }, testInfo) => {
+  test('void account and void cash dialogs', async ({ page }, testInfo) => {
     await open(page, '/correcciones');
     await page.getByTestId('void-account').first().click();
     await expect(page.getByTestId('cancel-void-account')).toBeFocused();
@@ -128,11 +128,6 @@ test.describe('corrections', () => {
     await page.getByTestId('void-cash').first().click();
     await expect(page.getByTestId('cancel-void-cash')).toBeFocused();
     await check(page, testInfo, 'void-cash');
-    await page.keyboard.press('Escape');
-    await page.getByTestId('open-reset').scrollIntoViewIfNeeded();
-    await page.getByTestId('open-reset').click();
-    await expect(page.getByTestId('confirm-reset')).toBeDisabled();
-    await check(page, testInfo, 'reset');
   });
 
   test('audit: filters, cards, detail, pager, no overflow', async ({ page }, testInfo) => {

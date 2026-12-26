@@ -2,6 +2,8 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ToastService } from '../../core/notifications/toast.service';
+import { Pager } from '../../shared/pager/pager';
+import { createPaging } from '../../shared/pager/paging';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { watchRealtime } from '../../core/realtime/watch-realtime';
 import { formatCop, ITEM_STATUS_LABELS, ItemStatus } from '../accounts/accounts.model';
@@ -9,21 +11,25 @@ import { ReleaseTableDialog } from '../tables/release-table-dialog';
 import { DiningTable, Released } from '../tables/tables.model';
 import { TABLES_URL } from '../tables/tables.service';
 import { ListState } from './list-state';
-import { cashStatusLabel, CashSessionRow, methodLabel, OpenAccount, OpenAccountItem, PaidAccount, ResetResult } from './corrections.model';
+import { cashStatusLabel, CashSessionRow, methodLabel, OpenAccount, OpenAccountItem, PaidAccount } from './corrections.model';
 import { CorrectionsService } from './corrections.service';
 import { RemoveItemDialog } from './remove-item-dialog';
-import { ResetDataDialog } from './reset-data-dialog';
 import { VoidAccountDialog } from './void-account-dialog';
 import { VoidCashDialog } from './void-cash-dialog';
 
+function pagedBy10<T>(source: () => readonly T[]) {
+  const paging = createPaging(source);
+  paging.setSize(10);
+  return paging;
+}
+
 /**
- * Administrator corrections hub: free a table, remove a product, void a paid account, void a cash session and reset the
- * operational data. Every action asks for a reason and is recorded in the audit trail. The lists reload on the live
- * events (table released, account/cash voided, data reset) and on reconnection.
+ * Administrator corrections hub: free a table, remove a product, void a paid account and void a cash session. Every action asks for a reason and is recorded in the audit trail. The lists reload on the live
+ * events (table released, account/cash voided, data reset) and on reconnection. Each list shows 10 rows per page.
  */
 @Component({
   selector: 'app-corrections-page',
-  imports: [RouterLink, ListState, ReleaseTableDialog, RemoveItemDialog, VoidAccountDialog, VoidCashDialog, ResetDataDialog],
+  imports: [RouterLink, ListState, ReleaseTableDialog, RemoveItemDialog, VoidAccountDialog, VoidCashDialog, Pager],
   styleUrl: './corrections-page.scss',
   template: `
     <div class="page-head">
@@ -46,7 +52,7 @@ import { VoidCashDialog } from './void-cash-dialog';
               <tr><th scope="col">Mesa</th><th scope="col">Mesero</th><th scope="col">Pedidos</th><th scope="col"><span class="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody>
-              @for (t of occupiedTables(); track t.id) {
+              @for (t of tablesPaging.slice(); track t.id) {
                 <tr data-testid="occupied-table">
                   <td class="cell-name"><b>Mesa {{ t.number }}</b></td>
                   <td data-label="Mesero">{{ t.account?.waiter?.name ?? '—' }}</td>
@@ -59,6 +65,7 @@ import { VoidCashDialog } from './void-cash-dialog';
             </tbody>
           </table>
         </div>
+        <app-pager [total]="tablesPaging.total()" [page]="tablesPaging.page()" [size]="tablesPaging.size()" (pageChange)="tablesPaging.setPage($event)" (sizeChange)="tablesPaging.setSize($event)" />
       </app-list-state>
     </section>
 
@@ -67,7 +74,7 @@ import { VoidCashDialog } from './void-cash-dialog';
       <p class="desc" data-testid="desc-remove">Quita un plato de una cuenta abierta (pedido equivocado o repetido).</p>
       <p class="impact-line" data-testid="impact-remove"><span aria-hidden="true">⚠</span> <span>El plato queda cancelado y el total de la cuenta baja.</span></p>
       <app-list-state testId="open" [loading]="loading(openAccounts)" [failed]="openAccounts.status() === 'error'" [empty]="openList().length === 0" emptyTestId="no-open" emptyText="No hay cuentas abiertas." errorText="No se pudieron cargar las cuentas abiertas." (retry)="openAccounts.reload()">
-        @for (a of openList(); track a.accountId) {
+        @for (a of openPaging.slice(); track a.accountId) {
           <div class="account" data-testid="open-account">
             <h3 class="account-head">Mesa {{ a.tableNumber }} · ticket #{{ a.ticketNumber }}</h3>
             <p class="muted account-sub">{{ a.waiterName }} · total {{ money(a.total) }}</p>
@@ -93,10 +100,11 @@ import { VoidCashDialog } from './void-cash-dialog';
             </div>
           </div>
         }
+        <app-pager [total]="openPaging.total()" [page]="openPaging.page()" [size]="openPaging.size()" (pageChange)="openPaging.setPage($event)" (sizeChange)="openPaging.setSize($event)" />
       </app-list-state>
     </section>
 
-    <section class="card" aria-labelledby="c-void-account">
+    <section class="card" aria-labelledby="c-void-account" data-testid="paid-section">
       <h2 id="c-void-account" class="section-title">Anular cuenta cobrada</h2>
       <p class="desc" data-testid="desc-void-account">Anula una cuenta que ya se cobró (cobro hecho por error).</p>
       <p class="impact-line" data-testid="impact-void-account"><span aria-hidden="true">⚠</span> <span>El pago dejará de contar en caja e informes.</span></p>
@@ -107,7 +115,7 @@ import { VoidCashDialog } from './void-cash-dialog';
               <tr><th scope="col">Ticket</th><th scope="col">Mesa</th><th scope="col">Total</th><th scope="col">Medios de pago</th><th scope="col">Disponibilidad</th><th scope="col"><span class="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody>
-              @for (p of paidList(); track p.accountId) {
+              @for (p of paidPaging.slice(); track p.accountId) {
                 <tr data-testid="paid-account">
                   <td class="cell-name"><b>Ticket #{{ p.ticketNumber }}</b></td>
                   <td data-label="Mesa">{{ p.tableNumber }}</td>
@@ -128,6 +136,7 @@ import { VoidCashDialog } from './void-cash-dialog';
             </tbody>
           </table>
         </div>
+        <app-pager [total]="paidPaging.total()" [page]="paidPaging.page()" [size]="paidPaging.size()" (pageChange)="paidPaging.setPage($event)" (sizeChange)="paidPaging.setSize($event)" />
       </app-list-state>
     </section>
 
@@ -142,7 +151,7 @@ import { VoidCashDialog } from './void-cash-dialog';
               <tr><th scope="col">Caja</th><th scope="col">Estado</th><th scope="col">Pagos activos</th><th scope="col">Disponibilidad</th><th scope="col"><span class="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody>
-              @for (c of cashList(); track c.id) {
+              @for (c of cashPaging.slice(); track c.id) {
                 <tr data-testid="cash-session">
                   <td class="cell-name"><b>Caja #{{ c.id }}</b></td>
                   <td data-label="Estado">{{ cashStatus(c.status) }}</td>
@@ -162,14 +171,8 @@ import { VoidCashDialog } from './void-cash-dialog';
             </tbody>
           </table>
         </div>
+        <app-pager [total]="cashPaging.total()" [page]="cashPaging.page()" [size]="cashPaging.size()" (pageChange)="cashPaging.setPage($event)" (sizeChange)="cashPaging.setSize($event)" />
       </app-list-state>
-    </section>
-
-    <section class="card danger-zone" aria-labelledby="c-reset" data-testid="danger-zone">
-      <h2 id="c-reset" class="section-title"><span aria-hidden="true">⚠ </span>Zona de peligro: reiniciar datos operativos</h2>
-      <p class="desc" data-testid="desc-reset">Deja el sistema en cero para empezar a operar de nuevo. Antes se hace un respaldo automático.</p>
-      <p class="impact-line" data-testid="impact-reset"><span aria-hidden="true">⚠</span> <span>Borra cuentas, comandas, pagos y cajas; conserva usuarios, menú, inventario y mesas. No se puede deshacer.</span></p>
-      <button type="button" class="btn btn-danger-solid" data-testid="open-reset" (click)="resetting.set(true)">Reiniciar datos…</button>
     </section>
 
     @if (releasing(); as t) {
@@ -183,9 +186,6 @@ import { VoidCashDialog } from './void-cash-dialog';
     }
     @if (voidingCash(); as c) {
       <app-void-cash-dialog [session]="c" (done)="onDone('Caja anulada. Ya puedes abrir una nueva.', voidingCashId)" (stale)="reloadAll()" (closed)="voidingCashId.set(null)" />
-    }
-    @if (resetting()) {
-      <app-reset-data-dialog (done)="onReset($event)" (closed)="resetting.set(false)" />
     }
   `,
 })
@@ -216,11 +216,15 @@ export class CorrectionsPage {
     this.tables.hasValue() ? this.tables.value().filter((t) => t.status === 'OCCUPIED').sort((a, b) => a.number - b.number) : [],
   );
 
+  protected readonly tablesPaging = pagedBy10(() => this.occupiedTables());
+  protected readonly openPaging = pagedBy10(() => this.openList());
+  protected readonly paidPaging = pagedBy10(() => this.paidList());
+  protected readonly cashPaging = pagedBy10(() => this.cashList());
+
   protected readonly releasingId = signal<number | null>(null);
   protected readonly removing = signal<{ accountId: number; itemId: number } | null>(null);
   protected readonly voidingAccountId = signal<number | null>(null);
   protected readonly voidingCashId = signal<number | null>(null);
-  protected readonly resetting = signal(false);
 
   /** Dialogs follow the lists: after a reload a row that disappeared closes its dialog instead of acting on stale data. */
   protected readonly releasing = computed(() => this.occupiedTables().find((t) => t.id === this.releasingId()) ?? null);
@@ -265,11 +269,6 @@ export class CorrectionsPage {
   protected onDone(message: string, dialog: { set(value: null): void }): void {
     dialog.set(null);
     this.#toast.success(message);
-    this.reloadAll();
-  }
-
-  protected onReset(_result: ResetResult): void {
-    this.#toast.success('Datos operativos reiniciados. Se generó un respaldo.');
     this.reloadAll();
   }
 }

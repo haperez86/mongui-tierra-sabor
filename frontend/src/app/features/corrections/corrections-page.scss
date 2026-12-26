@@ -1,5 +1,3 @@
-@use 'styles/breakpoints' as bp;
-
 // Mobile-first. Lists use the shared .data-table (cards on phones, table on wide containers).
 .card {
   margin-bottom: 16px;
@@ -44,27 +42,4 @@
   font-size: 0.9em;
   color: var(--danger);
   overflow-wrap: anywhere;
-}
-
-// Danger zone: separated from the other corrections, always last.
-.danger-zone {
-  margin-top: 32px;
-  border: 2px solid var(--danger);
-  background: var(--danger-bg);
-}
-
-.btn-danger-solid {
-  width: 100%;
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--white);
-  font-weight: 700;
-
-  &:hover:not(:disabled) {
-    filter: brightness(0.92);
-  }
-
-  @include bp.up(bp.$bp-tablet) {
-    width: auto;
-  }
 }

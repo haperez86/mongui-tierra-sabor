@@ -2,8 +2,6 @@
 export const CORRECTION_REASON_MAX = 200;
 /** Minimum length (after trim) of the reason the administrator must give for any correction. */
 export const CORRECTION_REASON_MIN = 10;
-/** Word the administrator types to confirm the operational data reset. */
-export const RESET_CONFIRMATION = 'REINICIAR';
 
 export interface OpenAccountItem {
   readonly itemId: number;
@@ -102,16 +100,6 @@ export interface VoidAccountBody {
 export interface VoidCashBody {
   readonly expectedVersion: number;
   readonly reason: string;
-}
-
-export interface ResetBody {
-  readonly confirmation: string;
-  readonly reason: string;
-}
-
-export interface ResetResult {
-  readonly backupFile: string;
-  readonly deleted: Record<string, number>;
 }
 
 /** Short JSON answer of the item/account/cash actions (not relied upon by the screens beyond success). */
