@@ -2,6 +2,10 @@ package co.mongui.gestion.cash.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static co.mongui.gestion.cash.application.CashHistoryService.StatusFilter.ALL;
+import static co.mongui.gestion.cash.application.CashHistoryService.StatusFilter.CLOSED;
+import static co.mongui.gestion.cash.application.CashHistoryService.StatusFilter.OPEN;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -23,12 +27,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import co.mongui.gestion.cash.domain.CashMovement;
 import co.mongui.gestion.cash.domain.CashMovementType;
 import co.mongui.gestion.cash.domain.CashResult;
 import co.mongui.gestion.cash.domain.CashSession;
+import co.mongui.gestion.cash.domain.CashSessionStatus;
 import co.mongui.gestion.cash.infrastructure.CashMovementRepository;
 import co.mongui.gestion.cash.infrastructure.CashSessionRepository;
 import co.mongui.gestion.shared.error.BusinessException;
@@ -72,7 +79,7 @@ class CashHistoryServiceTest {
 
     private void page(List<CashSession> content, long total) {
         Page<CashSession> p = new PageImpl<>(content, PageRequest.of(0, 20), total);
-        when(sessions.findClosedOpenedBetween(any(), any(), any(Pageable.class))).thenReturn(p);
+        when(sessions.findOpenedBetween(any(), any(), any(), any(Pageable.class))).thenReturn(p);
     }
 
     @Test
@@ -80,11 +87,11 @@ class CashHistoryServiceTest {
     void defaultsToTheLast30BusinessDays() {
         page(List.of(), 0);
 
-        service.search(null, null, 0, 20);
+        service.search(CLOSED, null, null, 0, 20);
 
         var from = ArgumentCaptor.forClass(Instant.class);
         var to = ArgumentCaptor.forClass(Instant.class);
-        verify(sessions).findClosedOpenedBetween(from.capture(), to.capture(), any(Pageable.class));
+        verify(sessions).findOpenedBetween(any(), from.capture(), to.capture(), any(Pageable.class));
         // hoy es 6 de diciembre en Bogotá aunque en UTC ya sea 7: 7 nov .. 6 dic (30 días)
         assertThat(from.getValue()).isEqualTo(LocalDate.of(2026, 11, 7).atStartOfDay(BOGOTA).toInstant());
         assertThat(to.getValue()).isEqualTo(LocalDate.of(2026, 12, 7).atStartOfDay(BOGOTA).toInstant());
@@ -95,7 +102,7 @@ class CashHistoryServiceTest {
     void emptyPageSkipsTheAggregates() {
         page(List.of(), 0);
 
-        var result = service.search(null, null, 0, 20);
+        var result = service.search(CLOSED, null, null, 0, 20);
 
         assertThat(result.rows()).isEmpty();
         assertThat(result.totalElements()).isZero();
@@ -111,7 +118,7 @@ class CashHistoryServiceTest {
         when(movements.sumBySessionsAndType(any())).thenReturn(List.of(
                 new Object[] { 10L, CashMovementType.IN, 20_000L }, new Object[] { 10L, CashMovementType.OUT, 5_000L }));
 
-        var result = service.search(null, null, 0, 20);
+        var result = service.search(CLOSED, null, null, 0, 20);
 
         assertThat(result.rows()).hasSize(2);
         var a = result.rows().get(0);
@@ -139,7 +146,7 @@ class CashHistoryServiceTest {
         when(sessions.sumCashPaymentsBySession(any())).thenReturn(List.of());
         when(movements.sumBySessionsAndType(any())).thenReturn(List.of());
 
-        service.search(null, null, 0, 20);
+        service.search(CLOSED, null, null, 0, 20);
 
         verify(sessions, times(1)).sumCashPaymentsBySession(List.of(10L, 11L, 12L));
         verify(movements, times(1)).sumBySessionsAndType(List.of(10L, 11L, 12L));
@@ -153,7 +160,7 @@ class CashHistoryServiceTest {
         when(sessions.sumCashPaymentsBySession(any())).thenReturn(List.of());
         when(movements.sumBySessionsAndType(any())).thenReturn(List.of());
 
-        assertThat(service.search(null, null, 0, 20).rows().get(0).result()).isEqualTo(CashResult.SURPLUS);
+        assertThat(service.search(CLOSED, null, null, 0, 20).rows().get(0).result()).isEqualTo(CashResult.SURPLUS);
     }
 
     @Test
@@ -161,11 +168,11 @@ class CashHistoryServiceTest {
     void rejectsInvalidParameters() {
         LocalDate d = LocalDate.of(2026, 12, 1);
         for (Runnable call : List.<Runnable>of(
-                () -> service.search(d.plusDays(5), d, 0, 20),
-                () -> service.search(d.minusDays(366), d, 0, 20),
-                () -> service.search(null, null, -1, 20),
-                () -> service.search(null, null, 0, 0),
-                () -> service.search(null, null, 0, 51))) {
+                () -> service.search(CLOSED, d.plusDays(5), d, 0, 20),
+                () -> service.search(CLOSED, d.minusDays(366), d, 0, 20),
+                () -> service.search(CLOSED, null, null, -1, 20),
+                () -> service.search(CLOSED, null, null, 0, 0),
+                () -> service.search(CLOSED, null, null, 0, 51))) {
             assertThatThrownBy(call::run).isInstanceOfSatisfying(BusinessException.class,
                     e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
@@ -178,8 +185,71 @@ class CashHistoryServiceTest {
         page(List.of(), 0);
         LocalDate d = LocalDate.of(2026, 12, 1);
 
-        service.search(d.minusDays(365), d, 0, 50);
+        service.search(CLOSED, d.minusDays(365), d, 0, 50);
 
-        verify(sessions).findClosedOpenedBetween(any(), any(), any(Pageable.class));
+        verify(sessions).findOpenedBetween(any(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("el filtro de estado pide solo esos turnos y nunca los anulados")
+    void statusFilterNeverAsksForVoidedSessions() {
+        page(List.of(), 0);
+
+        service.search(CLOSED, null, null, 0, 20);
+        service.search(OPEN, null, null, 0, 20);
+        service.search(ALL, null, null, 0, 20);
+
+        verify(sessions).findOpenedBetween(eq(List.of(CashSessionStatus.CLOSED)), any(), any(), any(Pageable.class));
+        verify(sessions).findOpenedBetween(eq(List.of(CashSessionStatus.OPEN)), any(), any(), any(Pageable.class));
+        verify(sessions).findOpenedBetween(eq(List.of(CashSessionStatus.OPEN, CashSessionStatus.CLOSED)), any(), any(),
+                any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("el turno abierto trae el esperado al momento y sin contado, diferencia, resultado ni cierre")
+    void openShiftHasLiveExpectedCashAndNoClosingFigures() {
+        CashSession open = CashSession.open(100_000, 1L, NOW.minusSeconds(3_600));
+        ReflectionTestUtils.setField(open, "id", 20L);
+        page(List.of(open), 1);
+        when(sessions.sumCashPaymentsBySession(any())).thenReturn(List.<Object[]>of(new Object[] { 20L, 45_000L }));
+        when(movements.sumBySessionsAndType(any())).thenReturn(List.of(
+                new Object[] { 20L, CashMovementType.IN, 20_000L }, new Object[] { 20L, CashMovementType.OUT, 5_000L }));
+
+        var row = service.search(OPEN, null, null, 0, 20).rows().get(0);
+
+        assertThat(row.expectedCash()).isEqualTo(160_000);
+        assertThat(row.result()).isNull();
+        assertThat(row.closedBy()).isNull();
+        assertThat(row.session().getCountedCash()).isNull();
+    }
+
+    @Test
+    @DisplayName("los movimientos llevan turno, concepto y quién los registró")
+    void movementsCarryTheUserName() {
+        CashMovement move = new CashMovement(10L, CashMovementType.OUT, 5_000, "Hielo", 2L, NOW);
+        when(movements.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(move), PageRequest.of(0, 20), 1));
+
+        var result = service.movements(null, null, null, null, 0, 20);
+
+        assertThat(result.rows()).hasSize(1);
+        assertThat(result.rows().get(0).movement().getReason()).isEqualTo("Hielo");
+        assertThat(result.rows().get(0).userName()).isEqualTo("Otra Admin");
+        assertThat(result.totalElements()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("los movimientos validan rango y página igual que los turnos")
+    void movementsRejectInvalidParameters() {
+        LocalDate d = LocalDate.of(2026, 12, 1);
+        for (Runnable call : List.<Runnable>of(
+                () -> service.movements(d.plusDays(5), d, null, null, 0, 20),
+                () -> service.movements(d.minusDays(366), d, null, null, 0, 20),
+                () -> service.movements(null, null, null, null, -1, 20),
+                () -> service.movements(null, null, null, null, 0, 51))) {
+            assertThatThrownBy(call::run).isInstanceOfSatisfying(BusinessException.class,
+                    e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+        verifyNoInteractions(sessions, movements, users);
     }
 }
