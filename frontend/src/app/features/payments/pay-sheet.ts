@@ -31,13 +31,18 @@ interface FormLine {
 /** Quick cash buttons besides "Exacto": common notes, shown only when they cover the cash line. */
 export const QUICK_CASH = [50_000, 100_000, 200_000] as const;
 
-/** Whole pesos, at least 1; anything else is invalid (`null`). */
+/**
+ * Whole pesos, written plain or with "." every three digits, with an optional "$": 80500, 80.500, $ 80.500.
+ * Anything else (decimals, commas, letters, negatives, misplaced separators) is `null`: it is never converted silently.
+ */
 function parseAmount(raw: string): number | null {
-  const text = raw.trim();
-  if (!/^\d+$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isSafeInteger(value) && value >= 1 ? value : null;
+  const match = /^(?:\$\s*)?(\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.exec(raw.trim());
+  if (!match) return null;
+  const value = Number(match[1].replaceAll('.', ''));
+  return Number.isSafeInteger(value) ? value : null;
 }
+
+const AMOUNT_HINT = 'Escribe pesos enteros, por ejemplo 80500 o 80.500.';
 
 /**
  * The payment step of "Cobrar": big method buttons, the cash handed over with quick amounts and the change in large type,
@@ -79,11 +84,22 @@ export class PaySheet {
   /** Identifies the CURRENT body: it changes whenever the lines or the loaded version change, never on a plain retry. */
   readonly #key = signal(newIdempotencyKey());
   #nextLid = 1;
+  /** Line that takes "total minus the others" while a payment is split; `null` once the cashier edits it. */
+  readonly #autoLid = signal<number | null>(null);
 
   /** Total 0: nothing to split, the account is closed with no lines. */
   protected readonly free = computed(() => this.account().total === 0);
   protected readonly split = computed(() => this.lines().length > 1);
-  protected readonly amounts = computed(() => this.lines().map((l) => parseAmount(l.amount)));
+  /** A single line takes the whole total; the automatic line of a split takes what the others leave, never below 0. */
+  protected readonly amounts = computed<readonly (number | null)[]>(() => {
+    const lines = this.lines();
+    const total = this.account().total;
+    if (lines.length === 1) return [total];
+    const auto = this.#autoLid();
+    const typed = lines.map((l) => parseAmount(l.amount));
+    const others = typed.reduce<number>((acc, a, i) => acc + (lines[i].lid === auto ? 0 : (a ?? 0)), 0);
+    return lines.map((l, i) => (l.lid === auto ? Math.max(0, total - others) : typed[i]));
+  });
   protected readonly sum = computed(() => this.amounts().reduce<number>((acc, a) => acc + (a ?? 0), 0));
   protected readonly difference = computed(() => this.account().total - this.sum());
   protected readonly cashLine = computed(() => {
@@ -91,17 +107,17 @@ export class PaySheet {
     return i < 0 ? null : { applied: this.amounts()[i] };
   });
   protected readonly receivedAmount = computed(() => parseAmount(this.received()));
-  /** `null` while there is nothing to compute; negative means the customer gave less than the cash line. */
+  /** `null` while there is nothing to compute (also with no cash part); negative means the customer gave less than the cash line. */
   protected readonly changeDue = computed<number | null>(() => {
     const cash = this.cashLine();
     const got = this.receivedAmount();
-    if (!cash || cash.applied === null || got === null) return null;
+    if (!cash || !cash.applied || got === null) return null;
     return got - cash.applied;
   });
   /** Quick cash amounts: the exact value of the cash line, then the notes that cover it. */
   protected readonly quickAmounts = computed<readonly number[]>(() => {
     const applied = this.cashLine()?.applied;
-    if (applied === null || applied === undefined) return [];
+    if (!applied) return [];
     return [applied, ...QUICK_CASH.filter((n) => n > applied)];
   });
   /** Typed but unusable (not whole pesos) or below the cash line: the payment is not sent until it is fixed or cleared. */
@@ -126,7 +142,34 @@ export class PaySheet {
   protected readonly canSubmit = computed(() => {
     if (this.sending()) return false;
     if (this.free()) return this.lines().length === 0;
-    return this.lines().length > 0 && this.amounts().every((a) => a !== null) && !this.repeated() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
+    return this.lines().length > 0 && this.amounts().every((a) => a !== null && a > 0) && !this.repeated() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
+  });
+  protected readonly receivedInvalid = computed(() => !!this.cashLine() && this.received().trim() !== '' && this.receivedAmount() === null);
+  /** Cash still missing from what was received; 0 when it covers the cash part or there is nothing to compare. */
+  protected readonly shortBy = computed(() => Math.max(0, -(this.changeDue() ?? 0)));
+  /**
+   * Why "Cobrar" is disabled, shown next to it. Empty when another visible element already says it: the confirmation,
+   * a repeated method (`error`) or the "Faltan / Sobran" summary of a split.
+   */
+  protected readonly blockReason = computed(() => {
+    if (this.canSubmit() || this.sending() || this.confirming() || this.free()) return '';
+    // The shortage goes first: it is shown only here, so no other reason may hide it.
+    if (this.shortBy() > 0) return `El efectivo recibido no alcanza: faltan ${formatCop(this.shortBy())}.`;
+    if (this.repeated()) return '';
+    const lines = this.lines();
+    if (lines.length === 0) return 'Elige un medio de pago.';
+    const amounts = this.amounts();
+    const name = (i: number) => this.methodName(lines[i].method);
+    const invalid = amounts.findIndex((a, i) => a === null && lines[i].amount.trim() !== '');
+    if (invalid >= 0) return `Monto de ${name(invalid)} no válido. ${AMOUNT_HINT}`;
+    const empty = amounts.findIndex((a) => a === null);
+    if (empty >= 0) return `Escribe el monto de ${name(empty)}.`;
+    if (this.receivedInvalid()) return `Efectivo recibido no válido. ${AMOUNT_HINT}`;
+    const zero = amounts.indexOf(0);
+    if (zero >= 0 && this.difference() === 0) return `${name(zero)} queda en ${formatCop(0)}: quítalo o ajusta los otros montos.`;
+    const unreferenced = lines.find((l) => this.ruleOf(l.method) === 'required' && l.reference.trim() === '');
+    if (unreferenced) return `Falta la referencia de ${this.methodName(unreferenced.method)}.`;
+    return '';
   });
   protected readonly error = computed(() => this.serverError() || this.validation());
 
@@ -146,7 +189,11 @@ export class PaySheet {
     const used = new Set(this.lines().map((l) => l.method));
     const method = code ?? this.methods().find((m) => !used.has(m.code))?.code;
     if (!method) return;
-    const remaining = this.difference();
+    const current = this.lines();
+    // Splitting: the first line becomes automatic.
+    if (current.length === 1) this.#autoLid.set(current[0].lid);
+    const automatic = current.some((l) => l.lid === this.#autoLid());
+    const remaining = automatic ? 0 : this.difference();
     this.#edit((list) => [...list, { lid: this.#nextLid++, method, amount: remaining > 0 ? String(remaining) : '', reference: '' }]);
   }
 
@@ -164,6 +211,8 @@ export class PaySheet {
   }
 
   protected setAmount(lid: number, amount: string): void {
+    // A hand edit of the automatic line is respected from then on.
+    if (this.#autoLid() === lid) this.#autoLid.set(null);
     this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, amount } : l)));
   }
 
@@ -177,6 +226,12 @@ export class PaySheet {
 
   protected methodName(code: string): string {
     return this.methods().find((m) => m.code === code)?.name ?? code;
+  }
+
+  /** Text of the amount input: the computed value for the automatic line, what was typed for the others. */
+  protected shownAmount(index: number): string {
+    const line = this.lines()[index];
+    return line.lid === this.#autoLid() ? String(this.amounts()[index]) : line.amount;
   }
 
   protected inputOf(event: Event): string {
@@ -255,6 +310,7 @@ export class PaySheet {
   #reset(): void {
     this.confirming.set(false);
     this.lines.set([]);
+    this.#autoLid.set(null);
     this.received.set('');
     this.serverError.set('');
     this.#key.set(newIdempotencyKey());

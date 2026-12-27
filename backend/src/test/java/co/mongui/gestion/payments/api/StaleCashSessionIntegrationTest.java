@@ -107,6 +107,25 @@ class StaleCashSessionIntegrationTest extends RoleApiIntegrationTest {
                         "lines", List.of(Map.of("method", "CASH", "amount", PRICE))));
     }
 
+    @Test
+    @DisplayName("cobro dividido: las líneas guardadas suman el total y el arqueo solo suma el efectivo")
+    void aSplitPaymentAddsUpAndOnlyCashEntersTheDrawer() throws Exception {
+        nowInBogota("2026-12-22T10:00");
+        openCash();
+        long account = accountToPay();
+
+        call("camila", post(ACCOUNTS + "/" + account + "/payment").header("Idempotency-Key", "split"),
+                Map.of("expectedVersion", accountVersion(account), "lines", List.of(
+                        Map.of("method", "CASH", "amount", 8_000, "cashReceivedAmount", 10_000),
+                        Map.of("method", "NEQUI", "amount", 12_000, "reference", "NQ1"))))
+                .andExpect(status().isCreated());
+
+        assertThat(count("SELECT sum(amount) FROM payment_line")).isEqualTo(PRICE);
+        call("admin", get(CASH + "/current"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashSales").value(8_000))
+                .andExpect(jsonPath("$.expectedCash").value(58_000));
+    }
+
     @ParameterizedTest(name = "abierta {0}, cobro {1}: bloqueado = {2}")
     @CsvSource({
             // Después de las 19:00 en UTC ya es el día siguiente, pero la jornada es la misma.

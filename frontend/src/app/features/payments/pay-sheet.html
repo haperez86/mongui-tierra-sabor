@@ -54,7 +54,7 @@
                     data-testid="line-amount"
                     [disabled]="sending()"
                     [attr.aria-invalid]="amounts()[n] === null"
-                    [value]="l.amount"
+                    [value]="shownAmount(n)"
                     (input)="setAmount(l.lid, inputOf($event))"
                   />
                 </div>
@@ -97,7 +97,7 @@
         <div class="cash" data-testid="cash-box">
           <div class="field">
             <label for="received">Efectivo recibido</label>
-            <input id="received" type="text" inputmode="numeric" autocomplete="off" placeholder="Opcional: sin valor se cobra exacto" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
+            <input id="received" type="text" inputmode="numeric" [attr.aria-invalid]="receivedInvalid() || shortBy() > 0" [attr.aria-describedby]="receivedInvalid() || shortBy() > 0 ? 'pay-blocked' : null" autocomplete="off" placeholder="Opcional: sin valor se cobra exacto" data-testid="cash-received" [disabled]="sending()" [value]="received()" (input)="setReceived(inputOf($event))" />
           </div>
           @if (quickAmounts().length > 0) {
             <div class="quick" role="group" aria-label="Valores rápidos de efectivo recibido">
@@ -108,36 +108,37 @@
               }
             </div>
           }
-          @if (changeDue() !== null) {
-            @if (changeDue()! >= 0) {
-              <p class="change" data-testid="pay-change" aria-live="polite"><span>Cambio a devolver</span> <b>{{ money(changeDue()!) }}</b></p>
-            } @else {
-              <p class="form-error" data-testid="pay-change-short" role="status">El efectivo recibido no alcanza: faltan {{ money(-changeDue()!) }}.</p>
-            }
+          @if (changeDue() !== null && changeDue()! >= 0) {
+            <p class="change" data-testid="pay-change" aria-live="polite"><span>Cambio a devolver</span> <b>{{ money(changeDue()!) }}</b></p>
           }
         </div>
       }
 
-      @if (split()) {
-        <p class="sums" aria-live="polite">
-          <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
-          <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
-            @if (difference() > 0) {
-              Faltan {{ money(difference()) }}
-            } @else if (difference() < 0) {
-              Sobran {{ money(-difference()) }}
-            } @else {
-              Cuadra con el total
-            }
-          </span>
-        </p>
-      }
     }
   </div>
 
   <footer class="foot">
     @if (error()) {
       <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
+    }
+    @if (split()) {
+      <p class="sums" aria-live="polite">
+        <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
+        <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
+          @if (difference() > 0) {
+            Faltan {{ money(difference()) }}
+          } @else if (difference() < 0) {
+            Sobran {{ money(-difference()) }}
+          } @else {
+            Cuadra con el total
+          }
+        </span>
+      </p>
+    }
+    @if (blockReason()) {
+      <p class="form-error blocked" id="pay-blocked" role="status" data-testid="pay-blocked">
+        <span [attr.data-testid]="shortBy() > 0 ? 'pay-change-short' : null">{{ blockReason() }}</span>
+      </p>
     }
     @if (confirming()) {
       <div class="confirm" role="alertdialog" aria-labelledby="confirm-title" data-testid="confirm-panel">
