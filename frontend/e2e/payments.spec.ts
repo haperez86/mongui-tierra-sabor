@@ -42,10 +42,11 @@ test.describe('cashier: payments', () => {
     await page.getByTestId('method-CASH').click();
     await page.getByTestId('add-line').click();
     await page.getByTestId('line-amount').nth(0).fill('20000');
-    // A line added when something is missing starts with what is missing.
+    // Back to one method it takes the whole total again; splitting makes the first line automatic.
     await page.getByTestId('remove-line').nth(1).click();
     await page.getByTestId('add-line').click();
-    await expect(page.getByTestId('line-amount').nth(1)).toHaveValue('25000');
+    await page.getByTestId('line-amount').nth(1).fill('25000');
+    await expect(page.getByTestId('line-amount').nth(0)).toHaveValue('20000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled(); // Nequi asks for its reference
     await page.getByTestId('line-reference').fill('NQ123456');
     await expect(page.getByTestId('pay-remaining')).toContainText('Cuadra');

@@ -333,7 +333,7 @@ describe('PaymentsPage', () => {
     // Back to a single line: the big method buttons are back and the amount is the whole total again.
     expect(all('[data-testid="line-amount"]')).toHaveLength(0);
     expect($('[data-testid="method-NEQUI"]')).not.toBeNull();
-    expect(submit().disabled).toBe(true); // that single line holds 20000, not the total
+    expect(submit().disabled).toBe(false); // back to one method: that line takes the whole total
   });
 
   it('pays with two methods: exact body and Idempotency-Key, then shows "Cuenta cerrada" and goes back to a fresh list', async () => {
@@ -768,6 +768,188 @@ describe('PaymentsPage', () => {
       await addLine();
       await choose('NEQUI');
       expect($('[data-testid="cash-received"]')).toBeNull();
+    });
+  });
+
+  describe('split payment and amount entry (account of $75.000)', () => {
+    const BIG: AccountDetail = { ...DETAIL, total: 75000 };
+    const amounts = () => all('[data-testid="line-amount"]').map((el) => (el as HTMLInputElement).value);
+    const remaining = () => text('[data-testid="pay-remaining"]');
+    const reason = () => text('[data-testid="pay-blocked"]');
+
+    async function openBig(): Promise<void> {
+      await create([{ ...ACCOUNT, total: 75000 }]);
+      await openDetail(BIG);
+      await choose('CASH');
+    }
+
+    /** Cash, then split with Nequi and type its amount and reference. */
+    async function splitWithNequi(amount = '40000'): Promise<void> {
+      await openBig();
+      await addLine();
+      await type('line-amount', 1, amount);
+      await type('line-reference', 0, 'NQ1');
+    }
+
+    async function addDaviplata(amount: string): Promise<void> {
+      await addLine();
+      await type('line-amount', 2, amount);
+      await type('line-reference', 1, 'DP1');
+    }
+
+    it('1. the first line takes the total minus the others', async () => {
+      await splitWithNequi();
+      expect(amounts()).toEqual(['35000', '40000']);
+      expect(remaining()).toContain('Cuadra');
+      expect(submit().disabled).toBe(false);
+    });
+
+    it('2. adding another method recalculates it', async () => {
+      await splitWithNequi();
+      await addDaviplata('10000');
+      expect(amounts()).toEqual(['25000', '40000', '10000']);
+      expect(remaining()).toContain('Cuadra');
+      expect(submit().disabled).toBe(false);
+    });
+
+    it('3. removing a method recalculates it, and back to one method it takes the whole total', async () => {
+      await splitWithNequi();
+      await addDaviplata('10000');
+      all('[data-testid="remove-line"]')[1].click();
+      await settle();
+      expect(amounts()).toEqual(['65000', '10000']);
+      expect(remaining()).toContain('Cuadra');
+      all('[data-testid="remove-line"]')[1].click();
+      await settle();
+      expect(amounts()).toEqual([]);
+      pay();
+      expect(http.expectOne(PAY_URL).request.body.lines).toEqual([{ method: 'CASH', amount: 75000 }]);
+    });
+
+    it('4. an edited first line is respected from then on', async () => {
+      await splitWithNequi();
+      await type('line-amount', 0, '30000');
+      expect(remaining()).toMatch(/Faltan \$\s?5\.000/);
+      expect(submit().disabled).toBe(true);
+      await type('line-amount', 1, '45000');
+      expect(amounts()).toEqual(['30000', '45000']);
+    });
+
+    it('5. never negative: the others above the total leave it at 0', async () => {
+      await splitWithNequi('80000');
+      expect(amounts()).toEqual(['0', '80000']);
+      expect(remaining()).toMatch(/Sobran \$\s?5\.000/);
+      expect(submit().disabled).toBe(true);
+    });
+
+    it('6. change is computed over the cash part only', async () => {
+      await splitWithNequi();
+      await type('cash-received', 0, '50.000');
+      expect(text('[data-testid="pay-change"]')).toMatch(/15\.000/);
+      expect(submit().disabled).toBe(false);
+    });
+
+    for (const written of ['80500', '80.500', '$ 80.500', '$\u00a080.500']) {
+      it(`7. received written as "${written}" is 80500`, async () => {
+        await openBig();
+        await type('cash-received', 0, written);
+        expect(text('[data-testid="pay-change"]')).toMatch(/Cambio a devolver\s*\$\s?5\.500/);
+        pay();
+        expect(http.expectOne(PAY_URL).request.body.lines).toEqual([{ method: 'CASH', amount: 75000, cashReceivedAmount: 80500 }]);
+      });
+    }
+
+    it('8. received below the total says how much is missing next to the button', async () => {
+      await openBig();
+      await type('cash-received', 0, '50000');
+      expect(reason()).toMatch(/faltan \$\s?25\.000/);
+      expect(submit().disabled).toBe(true);
+    });
+
+    for (const written of ['80.5', '80,50', 'abc', '-80500', '80.50', '8.0500']) {
+      it(`9. received "${written}" is rejected with a visible message`, async () => {
+        await openBig();
+        await type('cash-received', 0, written);
+        expect(reason()).toContain('Efectivo recibido no válido');
+        expect($('[data-testid="pay-change"]')).toBeNull();
+        expect(submit().disabled).toBe(true);
+      });
+    }
+
+    it('9b. the amount field uses the same parsing', async () => {
+      await splitWithNequi('40.000');
+      expect(amounts()[0]).toBe('35000');
+      expect(submit().disabled).toBe(false);
+      await type('line-amount', 1, '40,50');
+      expect(reason()).toContain('Monto de Nequi no válido');
+      expect(submit().disabled).toBe(true);
+    });
+
+    it('10. a valid split payment sends lines that sum the total', async () => {
+      await splitWithNequi();
+      await type('cash-received', 0, '50000');
+      pay();
+      expect(http.expectOne(PAY_URL).request.body.lines).toEqual([
+        { method: 'CASH', amount: 35000, cashReceivedAmount: 50000 },
+        { method: 'NEQUI', amount: 40000, reference: 'NQ1' },
+      ]);
+    });
+
+    it('always shows why the button is disabled', async () => {
+      await create([{ ...ACCOUNT, total: 75000 }]);
+      await openDetail(BIG);
+      expect(reason()).toContain('Elige un medio de pago');
+      await choose('NEQUI');
+      expect(reason()).toContain('Falta la referencia de Nequi');
+      await addLine();
+      expect(reason()).toContain('Escribe el monto de Efectivo');
+      await type('line-amount', 1, '75000');
+      expect(reason()).toContain('Nequi queda en $');
+      expect($('.foot [data-testid="pay-sum"]')).not.toBeNull();
+      expect($('.foot [data-testid="pay-remaining"]')).not.toBeNull();
+    });
+  });
+
+  describe('cash part at $0 and the shortage message (account of $45.000)', () => {
+    async function received30000(): Promise<void> {
+      await create();
+      await openDetail();
+      await choose('CASH');
+      await type('cash-received', 0, '30000');
+    }
+
+    for (const [others, label] of [['60000', 'above'], ['45000', 'exactly']] as const) {
+      it(`shows no change while the others are ${label} the total, and recalculates it after`, async () => {
+        await received30000();
+        await addLine();
+        await type('line-amount', 1, others);
+        expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('0');
+        expect($('[data-testid="pay-change"]')).toBeNull();
+        expect($('[data-testid="pay-change-short"]')).toBeNull();
+        expect(submit().disabled).toBe(true);
+        await type('line-amount', 1, '20000');
+        expect(text('[data-testid="pay-change"]')).toMatch(/Cambio a devolver\s*\$\s?5\.000/);
+      });
+    }
+
+    const shortages = () => root.textContent!.match(/no alcanza/g)?.length ?? 0;
+
+    it('says the cash is short only once, next to the button, and describes the field with it', async () => {
+      await received30000();
+      expect(shortages()).toBe(1);
+      expect(text('.foot [data-testid="pay-change-short"]')).toMatch(/faltan \$\s?15\.000/);
+      const field = $('[data-testid="cash-received"]')!;
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      const described = field.getAttribute('aria-describedby')!;
+      expect(root.querySelector(`#${described}`)?.textContent).toContain('no alcanza');
+    });
+
+    it('keeps the shortage visible when something else is also missing', async () => {
+      await received30000();
+      await addLine();
+      await type('line-amount', 1, '5000'); // cash takes 40000 and Nequi still lacks its reference
+      expect(shortages()).toBe(1);
+      expect(text('.foot [data-testid="pay-change-short"]')).toMatch(/faltan \$\s?10\.000/);
     });
   });
 });
