@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { User } from '../users/user.model';
 import { USERS_URL } from '../users/user.service';
 import {
+  AbonoCorrectionBody,
   AuditKind,
   AuditPage,
   CashSessionRow,
@@ -68,6 +69,14 @@ export class CorrectionsService {
 
   voidAccount(accountId: number, body: VoidAccountBody): Promise<CorrectionResult> {
     return firstValueFrom(this.#http.post<CorrectionResult>(`${CORRECTIONS_URL}/accounts/${accountId}/void`, body));
+  }
+
+  voidAbono(paymentId: number, body: AbonoCorrectionBody): Promise<CorrectionResult> {
+    return firstValueFrom(this.#http.post<CorrectionResult>(`${CORRECTIONS_URL}/payments/${paymentId}/void`, body));
+  }
+
+  writeOff(accountId: number, body: AbonoCorrectionBody): Promise<CorrectionResult> {
+    return firstValueFrom(this.#http.post<CorrectionResult>(`${CORRECTIONS_URL}/accounts/${accountId}/write-off`, body));
   }
 
   voidCashSession(id: number, body: VoidCashBody): Promise<CorrectionResult> {

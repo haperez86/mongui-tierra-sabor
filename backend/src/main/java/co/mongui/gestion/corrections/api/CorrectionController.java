@@ -49,6 +49,9 @@ class CorrectionController {
     record VoidAccountRequest(@NotNull Long expectedVersion, boolean restock, String reason) {
     }
 
+    record AbonoRequest(@NotNull Long expectedVersion, String reason) {
+    }
+
     record VoidCashRequest(@NotNull Long expectedVersion, String reason) {
     }
 
@@ -90,6 +93,18 @@ class CorrectionController {
             @AuthenticationPrincipal Jwt jwt) {
         return corrections.voidAccount(accountId, body.expectedVersion(), body.restock(), body.reason(),
                 CurrentUser.id(jwt));
+    }
+
+    @PostMapping("/payments/{paymentId}/void")
+    CorrectionService.AbonoVoided voidPayment(@PathVariable long paymentId, @Valid @RequestBody AbonoRequest body,
+            @AuthenticationPrincipal Jwt jwt) {
+        return corrections.voidPayment(paymentId, body.expectedVersion(), body.reason(), CurrentUser.id(jwt));
+    }
+
+    @PostMapping("/accounts/{accountId}/write-off")
+    CorrectionService.WrittenOff writeOff(@PathVariable long accountId, @Valid @RequestBody AbonoRequest body,
+            @AuthenticationPrincipal Jwt jwt) {
+        return corrections.writeOff(accountId, body.expectedVersion(), body.reason(), CurrentUser.id(jwt));
     }
 
     @PostMapping("/cash-sessions/{id}/void")

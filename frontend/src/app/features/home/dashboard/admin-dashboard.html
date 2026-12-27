@@ -48,7 +48,7 @@
         label="Ticket promedio"
         [source]="data.sales.state()"
         [value]="(sales()?.averageTicket ?? 0) | cop"
-        [hint]="sales()?.accounts === 0 ? 'Sin cobros hoy' : ''"
+        [hint]="sales()?.accounts === 0 ? 'Sin cuentas cerradas hoy' : ''"
         (retry)="data.sales.retry()"
         data-testid="kpi-average"
       />

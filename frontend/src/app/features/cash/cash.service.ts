@@ -1,9 +1,9 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { IDEMPOTENCY_KEY_HEADER } from '../accounts/accounts.service';
 import { problemCode } from '../../shared/forms/problem-code';
-import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementHistoryPage, CashMovementHistoryQuery, CashMovementRequest, CashSession, MethodReportLine } from './cash.model';
+import { CashCountLine, CashHistoryPage, CashHistoryQuery, CashMovement, CashMovementHistoryPage, CashMovementHistoryQuery, CashMovementRequest, CashSession, MethodReportLine, OpenBalance } from './cash.model';
 
 export const CASH_URL = '/api/v1/cash-sessions';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
@@ -11,6 +11,7 @@ export const CASH_MOVEMENT_HISTORY_URL = `${CASH_URL}/movements`;
 export const CASH_MOVEMENTS_URL = `${CASH_CURRENT_URL}/movements`;
 export const CASH_COUNT_URL = `${CASH_CURRENT_URL}/count`;
 export const CASH_CLOSE_URL = `${CASH_CURRENT_URL}/close`;
+export const CASH_OPEN_BALANCES_URL = `${CASH_CURRENT_URL}/open-balances`;
 
 /** The cashier's register: open session, opening, movements, count and closing. Rules are validated by the backend. */
 @Service()
@@ -58,6 +59,12 @@ export class CashService {
   }
 
   /** Closes the open session (no body). */
+  /** Accounts with partial payments and a balance still to collect. */
+  openBalances(): Promise<OpenBalance[]> {
+    // A request that never answers counts as a failure: the close stays blocked only while it can still arrive.
+    return firstValueFrom(this.#http.get<OpenBalance[]>(CASH_OPEN_BALANCES_URL).pipe(timeout(15_000)));
+  }
+
   close(): Promise<CashSession> {
     return firstValueFrom(this.#http.post<CashSession>(CASH_CLOSE_URL, null));
   }

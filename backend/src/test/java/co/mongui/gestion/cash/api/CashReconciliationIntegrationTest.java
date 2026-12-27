@@ -56,6 +56,7 @@ class CashReconciliationIntegrationTest extends RoleApiIntegrationTest {
         for (int i = 1; i < lines.length; i += 2) {
             total += ((Number) lines[i]).longValue();
         }
+        dishes(accountId, total);
         long paymentId = jdbcTemplate.queryForObject("""
                 INSERT INTO payment (account_id, total, idempotency_key, cashier_id, paid_at, cash_session_id)
                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id
@@ -64,6 +65,25 @@ class CashReconciliationIntegrationTest extends RoleApiIntegrationTest {
             jdbcTemplate.update("INSERT INTO payment_line (payment_id, method_code, amount) VALUES (?, ?, ?)", paymentId,
                     lines[i], ((Number) lines[i + 1]).longValue());
         }
+    }
+
+    /** Un plato que vale {@code total}: la base no admite pagos por encima del total de la cuenta. */
+    private void dishes(long accountId, long total) {
+        long commandId = jdbcTemplate.queryForObject("""
+                INSERT INTO command (account_id, sequence, sent_at, sent_by, idempotency_key)
+                VALUES (?, 1, now(), ?, ?) RETURNING id
+                """, Long.class, accountId, waiterId(), "c-" + accountId);
+        long categoryId = jdbcTemplate.queryForObject(
+                "INSERT INTO category (name, position, created_at) VALUES (?, 0, now()) RETURNING id", Long.class,
+                "c-" + accountId);
+        long productId = jdbcTemplate.queryForObject(
+                "INSERT INTO product (name, category_id, price, kind, created_at) VALUES (?, ?, ?, 'DIRECT', now()) RETURNING id",
+                Long.class, "p-" + accountId, categoryId, total);
+        jdbcTemplate.update("""
+                INSERT INTO command_item (command_id, account_id, product_id, product_name, unit_price, quantity, status,
+                                          routes_to_kitchen, delivered_at)
+                VALUES (?, ?, ?, 'Plato', ?, 1, 'DELIVERED', false, now())
+                """, commandId, accountId, productId, total);
     }
 
     private JsonNode body(org.springframework.test.web.servlet.ResultActions result) throws Exception {

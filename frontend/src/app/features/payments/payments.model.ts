@@ -49,14 +49,70 @@ export interface PaymentReceipt {
     readonly subtotal: number;
     readonly options?: readonly ItemOption[];
   }[];
-  readonly lines: readonly {
-    readonly method: string;
-    readonly methodName: string;
-    readonly amount: number;
-    readonly reference?: string;
-    readonly cashReceivedAmount?: number;
-    readonly cashChange?: number;
+  readonly lines: readonly ReceiptLine[];
+  /** Only in the receipt of one partial payment: what was left to pay after it. */
+  readonly balanceAfter?: number;
+  /** With partial payments: the total of the account and what had been paid before this payment. */
+  readonly accountTotal?: number;
+  readonly paidBefore?: number;
+  /** Only in the final receipt of an account paid in several parts. */
+  readonly payments?: readonly {
+    readonly paymentId: number;
+    readonly paidAt: string;
+    readonly total: number;
+    readonly balanceAfter?: number;
+    readonly lines: readonly ReceiptLine[];
   }[];
+}
+
+export interface ReceiptLine {
+  readonly method: string;
+  readonly methodName: string;
+  readonly amount: number;
+  readonly reference?: string;
+  readonly cashReceivedAmount?: number;
+  readonly cashChange?: number;
+}
+
+/** One partial payment as `GET /accounts/{id}/payments` lists it. */
+export interface Abono {
+  readonly id: number;
+  readonly at: string;
+  readonly cashier: string;
+  readonly amount: number;
+  readonly balanceAfter: number | null;
+  readonly status: 'ACTIVE' | 'VOIDED';
+  readonly lines: readonly ReceiptLine[];
+}
+
+export interface Statement {
+  readonly accountId: number;
+  readonly status: string;
+  readonly total: number;
+  readonly paid: number;
+  readonly balance: number;
+  readonly version: number;
+  readonly partialEnabled: boolean;
+  readonly payments: readonly Abono[];
+}
+
+/** Answer of `POST /accounts/{id}/payments`. */
+export interface AbonoResult {
+  readonly paymentId: number;
+  readonly accountId: number;
+  readonly accountStatus: 'PAYMENT_REQUESTED' | 'CLOSED';
+  readonly amount: number;
+  readonly balance: number;
+  readonly version: number;
+  readonly paidAt: string;
+  readonly lines: readonly PaymentLine[];
+}
+
+/** The earlier partial payment that looks like the one being registered. */
+export interface DuplicateSuspect {
+  readonly previousPaidAt: string;
+  readonly amount: number;
+  readonly method: string;
 }
 
 /** Body of `POST /accounts/{id}/payment`. For an account with total 0 the lines are empty. */
@@ -89,6 +145,11 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PAYMENT_REFERENCE_NOT_ALLOWED: 'El efectivo no lleva referencia. Quítala e inténtalo de nuevo.',
   PAYMENT_CASH_RECEIVED_INSUFFICIENT: 'El efectivo recibido no puede ser menor que el valor aplicado. Corrígelo e inténtalo de nuevo.',
   PAYMENT_CASH_RECEIVED_NOT_ALLOWED: 'Solo el efectivo admite efectivo recibido y cambio. Quítalo e inténtalo de nuevo.',
+  PAYMENT_EXCEEDS_BALANCE: 'El abono supera el saldo de la cuenta. Revisa el valor.',
+  PARTIAL_PAYMENTS_DISABLED: 'Los abonos están desactivados: cobra el saldo completo.',
+  PAYMENT_REFERENCE_REPEATED: 'Esa referencia ya está registrada en un abono de esta cuenta. Verifica el comprobante del cliente.',
+  BALANCE_SETTLED: 'Los abonos ya cubren el total: usa «Cerrar cuenta».',
+  BALANCE_PENDING: 'La cuenta aún tiene saldo por cobrar.',
 };
 
 export const PAYMENT_FORBIDDEN_MESSAGE = 'No tienes permiso para registrar este cobro.';

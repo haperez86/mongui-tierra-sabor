@@ -34,17 +34,21 @@ public class SalesReportService {
     public SalesReportView report(String month, LocalDate from, LocalDate to) {
         ReportPeriod period = ReportPeriod.of(month, from, to, LocalDate.ofInstant(clock.instant(), businessZone),
                 businessZone);
-        Totals totals = queries.paidTotals(period.start(), period.end());
-        long average = totals.count() == 0 ? 0 : Math.round((double) totals.amount() / totals.count());
+        Totals closed = queries.closedAccounts(period.start(), period.end());
+        long collected = queries.collected(period.start(), period.end());
+        // Ticket promedio de las cuentas cerradas: el recaudo puede incluir abonos de cuentas aún abiertas.
+        long average = closed.count() == 0 ? 0 : Math.round((double) closed.amount() / closed.count());
+        Totals writtenOff = queries.writtenOff(period.start(), period.end());
         List<SalesReportView.MethodSummary> methods = queries.methodTotals(period.start(), period.end()).stream()
                 .map(m -> new SalesReportView.MethodSummary(m.code(), m.name(), m.payments(), m.amount())).toList();
         List<SalesReportView.TopProduct> top = queries.topProducts(period.start(), period.end(), TOP_LIMIT).stream()
                 .map(p -> new SalesReportView.TopProduct(p.productId(), p.name(), p.units(), p.value())).toList();
         KitchenTimes kitchen = queries.kitchenTimes(period.start(), period.end());
         return new SalesReportView(new SalesReportView.Period(period.month(), period.from(), period.to()),
-                totals.count(), totals.amount(), average, methods, top,
+                closed.count(), collected, average, methods, top,
                 new SalesReportView.Kitchen(kitchen.dishes(), round1(kitchen.averageMinutes()),
-                        round1(kitchen.maxMinutes())));
+                        round1(kitchen.maxMinutes())),
+                writtenOff.count(), writtenOff.amount());
     }
 
     private static double round1(double v) {

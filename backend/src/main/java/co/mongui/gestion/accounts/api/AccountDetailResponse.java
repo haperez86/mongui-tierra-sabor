@@ -8,7 +8,7 @@ import co.mongui.gestion.options.application.OptionViews.ItemOptionView;
 
 /** Detalle de una cuenta: comandas con sus platos, total cobrable y {@code version}. */
 public record AccountDetailResponse(Long id, long ticketNumber, Table table, String status, Long waiterId,
-        String waiterName, Instant openedAt, long version, long total, List<CommandResponse> commands) {
+        String waiterName, Instant openedAt, long version, long total, List<CommandResponse> commands, long paid, long balance, boolean partialPaymentsEnabled) {
 
     public record Table(Long id, int number) {
     }
@@ -21,7 +21,7 @@ public record AccountDetailResponse(Long id, long ticketNumber, Table table, Str
             List<ItemOptionView> options) {
     }
 
-    static AccountDetailResponse from(AccountService.Detail d) {
+    static AccountDetailResponse from(AccountService.Detail d, boolean partialPaymentsEnabled) {
         var v = d.view();
         var a = v.account();
         List<CommandResponse> commands = d.commands().stream()
@@ -34,6 +34,6 @@ public record AccountDetailResponse(Long id, long ticketNumber, Table table, Str
                 .toList();
         return new AccountDetailResponse(a.getId(), a.getTicketNumber(), new Table(a.getTableId(), v.tableNumber()),
                 a.getStatus().name(), a.getWaiterId(), v.waiterName(), a.getOpenedAt(), a.getVersion(), v.total(),
-                commands);
+                commands, v.paid(), v.balance(), partialPaymentsEnabled);
     }
 }

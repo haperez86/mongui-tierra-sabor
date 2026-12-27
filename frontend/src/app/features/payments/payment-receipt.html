@@ -9,7 +9,7 @@
   @if (shown().phone) {
     <p class="meta" data-testid="receipt-phone">Tel. {{ shown().phone }}</p>
   }
-  <p class="title" data-testid="receipt-title">COMPROBANTE DE PAGO</p>
+  <p class="title" data-testid="receipt-title">{{ receipt().balanceAfter === undefined ? 'COMPROBANTE DE PAGO' : 'COMPROBANTE DE ABONO' }}</p>
   <p class="meta" data-testid="receipt-account">Cuenta {{ receipt().ticketNumber }}</p>
   <p class="meta" data-testid="receipt-table">Mesa {{ receipt().tableNumber }}</p>
   <p class="meta" data-testid="receipt-when">{{ when(receipt().paidAt) }}</p>
@@ -27,6 +27,25 @@
     </ul>
     <hr />
   }
+  @if (receipt().payments; as parts) {
+    <ul data-testid="receipt-payments">
+      @for (p of parts; track p.paymentId) {
+        <li data-testid="receipt-payment">
+          <span class="method">ABONO {{ $index + 1 }} · {{ when(p.paidAt) }}</span>
+          @for (l of p.lines; track $index) {
+            <span class="row">{{ l.methodName }}: {{ money(l.amount) }}</span>
+            @if (l.reference) {
+              <span class="row">Referencia: {{ l.reference }}</span>
+            }
+            @if (l.cashReceivedAmount !== undefined) {
+              <span class="row">Efectivo recibido: {{ money(l.cashReceivedAmount) }}</span>
+              <span class="row">Cambio: {{ money(l.cashChange ?? l.cashReceivedAmount - l.amount) }}</span>
+            }
+          }
+        </li>
+      }
+    </ul>
+  } @else {
   <ul>
     @for (l of receipt().lines; track l.method) {
       <li data-testid="receipt-line">
@@ -42,8 +61,18 @@
       </li>
     }
   </ul>
+  }
   <hr />
-  <p class="total" data-testid="receipt-total">TOTAL: {{ money(receipt().total) }}</p>
+  @if (receipt().accountTotal !== undefined) {
+    <p class="total" data-testid="receipt-account-total">TOTAL CUENTA: {{ money(receipt().accountTotal!) }}</p>
+    <p class="total" data-testid="receipt-paid-before">ABONOS ANTERIORES: {{ money(receipt().paidBefore ?? 0) }}</p>
+    <p class="total" data-testid="receipt-total">{{ receipt().balanceAfter === undefined ? 'ESTE PAGO' : 'ESTE ABONO' }}: {{ money(receipt().accountTotal! - (receipt().paidBefore ?? 0) - (receipt().balanceAfter ?? 0)) }}</p>
+  } @else {
+    <p class="total" data-testid="receipt-total">TOTAL: {{ money(receipt().total) }}</p>
+  }
+  @if (receipt().balanceAfter !== undefined) {
+    <p class="total" data-testid="receipt-balance">SALDO PENDIENTE: {{ money(receipt().balanceAfter!) }}</p>
+  }
   @if (shown().footer) {
     <hr />
     <p class="footer" data-testid="receipt-footer">{{ shown().footer }}</p>

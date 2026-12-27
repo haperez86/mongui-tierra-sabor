@@ -1370,7 +1370,7 @@ export async function mockApi(page: Page, role: Role = 'ADMIN', options: { cashO
       }
     }
     // Receipts of the seeded payments (the real endpoint is CASHIER-only and keyed by account).
-    const ledgerReceipt = path.match(/\/accounts\/(\d+)\/payment$/);
+    const ledgerReceipt = path.match(/\/accounts\/(\d+)\/payment(?:s\/\d+)?$/);
     if (ledgerReceipt && method === 'GET' && !pay.details.has(Number(ledgerReceipt[1]))) {
       const entry = ledger.entries.find((e) => e.accountId === Number(ledgerReceipt[1]));
       if (role !== 'CASHIER') return json(403, { status: 403, detail: 'No tienes permiso para esta acción.' });

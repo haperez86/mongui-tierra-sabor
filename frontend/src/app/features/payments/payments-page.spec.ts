@@ -952,4 +952,303 @@ describe('PaymentsPage', () => {
       expect(text('.foot [data-testid="pay-change-short"]')).toMatch(/faltan \$\s?10\.000/);
     });
   });
+
+  it('with the switch off the charge request is the same as ever', async () => {
+    await create();
+    await openDetail();
+    await choose('CASH');
+    pay();
+    const req = http.expectOne(PAY_URL);
+    expect(req.request.body).toEqual({ expectedVersion: 7, lines: [{ method: 'CASH', amount: 45000 }] });
+    req.flush({ ...RESULT, lines: req.request.body.lines });
+    await settle();
+    expect($('[data-testid="result-breakdown"]')).toBeNull();
+    expect(text('[data-testid="result-total"]')).toMatch(/45\.000/);
+  });
+
+  describe('partial payments', () => {
+    const PARTS_URL = `${ACCOUNTS_URL}/5/payments`;
+    const bill = (paid = 0, version = 7): AccountDetail => ({
+      ...DETAIL, version, total: 640000, paid, balance: 640000 - paid, partialPaymentsEnabled: true,
+    });
+    const STATEMENT = {
+      accountId: 5, status: 'PAYMENT_REQUESTED', total: 640000, paid: 100000, balance: 540000, version: 8, partialEnabled: true,
+      payments: [{
+        id: 71, at: '2026-12-06T15:00:00Z', cashier: 'Caja', amount: 100000, balanceAfter: 540000, status: 'ACTIVE',
+        lines: [{ method: 'NEQUI', methodName: 'Nequi', amount: 100000, reference: 'NQ1' }],
+      }],
+    };
+    const DONE = { paymentId: 71, accountId: 5, accountStatus: 'PAYMENT_REQUESTED', amount: 100000, balance: 540000, version: 8, paidAt: '2026-12-06T15:00:00Z' };
+
+    const startAbono = async (value: string) => {
+      $('[data-testid="toggle-abono"]')!.click();
+      await settle();
+      await type('abono-amount', 0, value);
+    };
+    const flushStatement = async () => {
+      http.match((r) => r.method === 'GET' && r.url === PARTS_URL).forEach((r) => r.flush(STATEMENT));
+      await settle();
+    };
+    const open = async (detail: AccountDetail = bill()) => {
+      await create();
+      await openDetail(detail);
+      if (detail.paid) await flushStatement();
+    };
+    const post = () => http.expectOne((r) => r.method === 'POST' && r.url === PARTS_URL);
+
+    it('with the switch off there is no balance box nor partial payment button', async () => {
+      await create();
+      await openDetail();
+      expect($('[data-testid="sheet-balance-box"]')).toBeNull();
+      expect($('[data-testid="toggle-abono"]')).toBeNull();
+      expect(submit().textContent).toMatch(/Cobrar\s+\$/);
+    });
+
+    it('shows total, paid and balance with "Cobrar todo" first and "Abonar una parte" second', async () => {
+      await open(bill(100000, 8));
+      expect(text('[data-testid="sheet-total"]')).toMatch(/640\.000/);
+      expect(text('[data-testid="sheet-paid"]')).toMatch(/100\.000/);
+      expect(text('[data-testid="sheet-balance"]')).toMatch(/540\.000/);
+      expect(submit().textContent).toContain('Cobrar todo');
+      expect(submit().textContent).toMatch(/540\.000/);
+      expect(text('[data-testid="toggle-abono"]')).toBe('Abonar una parte');
+      expect(text('[data-testid="abono-row"]')).toContain('Nequi · NQ1');
+    });
+
+    for (const written of ['80500', '80.500', '$ 80.500']) {
+      it(`the value starts empty and accepts ${written}`, async () => {
+        await open();
+        $('[data-testid="toggle-abono"]')!.click();
+        await settle();
+        expect(($('[data-testid="abono-amount"]') as HTMLInputElement).value).toBe('');
+        await choose('CASH');
+        expect(submit().disabled).toBe(true);
+        await type('abono-amount', 0, written);
+        pay();
+        const req = post();
+        expect(req.request.body.lines).toEqual([{ method: 'CASH', amount: 80500 }]);
+        req.flush({ ...DONE, amount: 80500, balance: 559500, lines: req.request.body.lines });
+        await settle();
+        http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(80500, 8));
+        await settle();
+        await flushStatement();
+      });
+    }
+
+    it('rejects a value above the balance', async () => {
+      await open(bill(340000, 8));
+      await startAbono('300001');
+      await choose('CASH');
+      expect(submit().disabled).toBe(true);
+      expect(text('[data-testid="pay-blocked"]')).toContain('no puede superar el saldo');
+    });
+
+    it('splits the value of the partial payment, not the total', async () => {
+      await open();
+      await startAbono('100.000');
+      await choose('CASH');
+      await addLine();
+      await type('line-amount', 1, '40000');
+      expect((all('[data-testid="line-amount"]')[0] as HTMLInputElement).value).toBe('60000');
+      expect(text('[data-testid="pay-remaining"]')).toBe('Cuadra con el abono');
+    });
+
+    it('stays on the account after a partial payment, with the new balance and the change', async () => {
+      await open();
+      await startAbono('40000');
+      await choose('CASH');
+      await type('cash-received', 0, '50000').catch(() => undefined);
+      pay();
+      post().flush({ ...DONE, amount: 40000, balance: 600000, lines: [{ method: 'CASH', amount: 40000, cashReceivedAmount: 50000, cashChange: 10000 }] });
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(40000, 8));
+      await settle();
+      await flushStatement();
+      expect(text('[data-testid="abono-balance"]')).toMatch(/600\.000/);
+      expect(text('[data-testid="abono-change"]')).toMatch(/10\.000/);
+      expect($('[data-testid="pay-sheet"]')).not.toBeNull();
+    });
+
+    it('asks before registering a look-alike and sends the confirmation with a new key', async () => {
+      await open(bill(100000, 8));
+      await startAbono('100000');
+      await choose('CASH');
+      pay();
+      const first = post();
+      first.flush(
+        { code: 'DUPLICATE_PAYMENT_SUSPECTED', previousPaidAt: '2026-12-06T15:00:00Z', amount: 100000, method: 'CASH' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+      const panel = text('[data-testid="duplicate-panel"]');
+      expect(panel).toMatch(/100\.000/);
+      expect(panel).toContain('Efectivo');
+      $('[data-testid="duplicate-confirm"]')!.click();
+      const second = post();
+      expect(second.request.body.confirmDuplicate).toBe(true);
+      expect(second.request.headers.get('Idempotency-Key')).not.toBe(first.request.headers.get('Idempotency-Key'));
+      second.flush({ ...DONE, lines: second.request.body.lines, balance: 440000 });
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(200000, 9));
+      await settle();
+      await flushStatement();
+    });
+
+    it('case 2: a second partial payment with another reference leaves 340.000', async () => {
+      await open(bill(100000, 8));
+      await startAbono('200000');
+      await choose('NEQUI');
+      await type('line-reference', 0, 'NQ2');
+      pay();
+      const req = post();
+      expect(req.request.body).toEqual({ expectedVersion: 8, lines: [{ method: 'NEQUI', amount: 200000, reference: 'NQ2' }] });
+      req.flush({ ...DONE, amount: 200000, balance: 340000, version: 9, lines: req.request.body.lines });
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(300000, 9));
+      await settle();
+      await flushStatement();
+      expect(text('[data-testid="abono-balance"]')).toMatch(/340\.000/);
+      expect(text('[data-testid="sheet-balance"]')).toMatch(/340\.000/);
+    });
+
+    it('case 9: paying the balance closes the account and shows total, earlier payments and this one', async () => {
+      await open(bill(140000, 8));
+      await choose('CASH');
+      pay();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body.lines).toEqual([{ method: 'CASH', amount: 500000 }]);
+      req.flush({ ...RESULT, total: 500000, lines: req.request.body.lines });
+      await settle();
+      expect(text('[data-testid="result-account-total"]')).toMatch(/640\.000/);
+      expect(text('[data-testid="result-paid-before"]')).toMatch(/140\.000/);
+      expect(text('[data-testid="result-total"]')).toMatch(/500\.000/);
+    });
+
+    it('case 9: a partial payment worth the whole balance closes the account', async () => {
+      await open(bill(140000, 8));
+      await startAbono('500000');
+      await choose('CASH');
+      pay();
+      post().flush({ ...DONE, accountStatus: 'CLOSED', amount: 500000, balance: 0, lines: [{ method: 'CASH', amount: 500000 }] });
+      await settle();
+      expect(text('[data-testid="payment-result"]')).toContain('Cuenta cerrada');
+      expect(text('[data-testid="result-total"]')).toMatch(/500\.000/);
+    });
+
+    it('case 18: a repeated reference is rejected with its message', async () => {
+      await open(bill(100000, 8));
+      await startAbono('50000');
+      await choose('NEQUI');
+      await type('line-reference', 0, 'NQ1');
+      pay();
+      post().flush({ code: 'PAYMENT_REFERENCE_REPEATED' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect(text('[data-testid="pay-error"]')).toBe(PAYMENT_ERROR_MESSAGES['PAYMENT_REFERENCE_REPEATED']);
+      expect($('[data-testid="duplicate-panel"]')).toBeNull();
+    });
+
+    it('the list and the ticket follow a partial payment on their own, the balance first', async () => {
+      await open();
+      await startAbono('100000');
+      await choose('CASH');
+      pay();
+      post().flush({ ...DONE, lines: [{ method: 'CASH', amount: 100000 }] });
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(100000, 8));
+      await settle();
+      await flushStatement();
+      http.expectNone(LIST_URL);
+      expect(text('[data-testid="row-balance"]')).toMatch(/540\.000/);
+      expect(text('[data-testid="row-total"]')).toMatch(/Total \$\s?640\.000/);
+      expect(text('[data-testid="pay-balance"]')).toMatch(/540\.000/);
+      expect(text('[data-testid="pay-total"]')).toMatch(/640\.000/);
+    });
+
+    it('editing the form drops the look-alike question', async () => {
+      await open(bill(100000, 8));
+      await startAbono('100000');
+      await choose('CASH');
+      pay();
+      post().flush(
+        { code: 'DUPLICATE_PAYMENT_SUSPECTED', previousPaidAt: '2026-12-06T15:00:00Z', amount: 100000, method: 'CASH' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+      await type('abono-amount', 0, '300000');
+      expect($('[data-testid="duplicate-panel"]')).toBeNull();
+    });
+
+    it('after a network failure reads the account again and keeps the key when nothing was saved', async () => {
+      await open();
+      await startAbono('100000');
+      await choose('CASH');
+      pay();
+      const first = post();
+      first.error(new ProgressEvent('error'));
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill());
+      await settle();
+      expect(text('[data-testid="pay-error"]')).toBe('No se registró nada. Puedes reintentar.');
+      pay();
+      const retry = post();
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(first.request.headers.get('Idempotency-Key'));
+      retry.flush({ ...DONE, lines: retry.request.body.lines });
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(100000, 8));
+      await settle();
+      await flushStatement();
+    });
+
+    it('allows no other attempt while the account cannot be read again', async () => {
+      await open();
+      await startAbono('100000');
+      await choose('CASH');
+      pay();
+      post().error(new ProgressEvent('error'));
+      await settle();
+      http.expectOne(`${ACCOUNTS_URL}/5`).error(new ProgressEvent('error'));
+      await settle();
+      expect(submit().disabled).toBe(true);
+      $('[data-testid="reload-account"]')!.click();
+      http.expectOne(`${ACCOUNTS_URL}/5`).flush(bill(100000, 8));
+      await settle();
+      await flushStatement();
+      expect(text('[data-testid="pay-error"]')).toContain('revisa los abonos');
+    });
+
+    it('issue #15: changing the cash received is a new body and takes a new key', async () => {
+      await create();
+      await openDetail();
+      await choose('CASH');
+      await type('cash-received', 0, '50000');
+      pay();
+      const first = http.expectOne(PAY_URL);
+      first.error(new ProgressEvent('error'));
+      await settle();
+      await type('cash-received', 0, '100000');
+      pay();
+      const second = http.expectOne(PAY_URL);
+      expect(second.request.headers.get('Idempotency-Key')).not.toBe(first.request.headers.get('Idempotency-Key'));
+      second.flush(RESULT);
+      await settle();
+    });
+
+    it('an account the partial payments already cover is closed without a payment', async () => {
+      await open(bill(640000, 9));
+      expect(text('[data-testid="submit-payment"]')).toBe('Cerrar cuenta');
+      submit().click();
+      await settle();
+      $('[data-testid="confirm-payment"]')!.click();
+      const req = http.expectOne(`${ACCOUNTS_URL}/5/close-settled`);
+      expect(req.request.body).toEqual({ expectedVersion: 9 });
+      req.flush({ accountId: 5, status: 'CLOSED', total: 640000 });
+      await settle();
+      http.expectOne(LIST_URL).flush([]);
+      await settle();
+      expect(text('[data-testid="pending-notice"]')).toContain('quedó libre');
+      http.expectOne(PAY_URL).flush({ paymentId: 71, ticketNumber: 12, tableNumber: 4, total: 640000, paidAt: '2026-12-06T15:00:00Z', lines: [] });
+      await settle();
+      expect($('[data-testid="print-final"]')).not.toBeNull();
+    });
+  });
 });

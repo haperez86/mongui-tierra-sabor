@@ -35,6 +35,10 @@ const LABELS: Readonly<Record<string, string>> = {
   paymentId: 'Pago',
   paymentStatus: 'Estado del pago',
   total: 'Total',
+  balance: 'Saldo',
+  paid: 'Abonado',
+  writtenOff: 'Saldo no cobrado',
+  paymentIds: 'Pagos',
   methods: 'Medios de pago',
   cashSessionId: 'Caja',
   status: 'Estado',
@@ -69,7 +73,7 @@ const LABELS: Readonly<Record<string, string>> = {
 
 /** Keys whose number is an amount in pesos. */
 const MONEY = new Set([
-  'subtotal', 'accountTotal', 'total', 'openingAmount', 'cashIn', 'cashOut', 'deliveredUnpaidTotal',
+  'subtotal', 'accountTotal', 'total', 'openingAmount', 'cashIn', 'cashOut', 'deliveredUnpaidTotal', 'balance', 'paid', 'writtenOff',
 ]);
 
 const VALUES: Readonly<Record<string, string>> = {
@@ -143,6 +147,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   COMMAND_ITEM: 'Plato',
   ACCOUNT: 'Cuenta',
   CASH_SESSION: 'Caja',
+  PAYMENT: 'Abono',
   DATABASE: 'Base de datos',
 };
 

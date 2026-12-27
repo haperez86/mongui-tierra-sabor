@@ -40,7 +40,7 @@ class PaymentReceiptServiceTest {
         AccountRepository accounts = mock(AccountRepository.class);
         DiningTableRepository tables = mock(DiningTableRepository.class);
         PaymentMethodRepository methods = mock(PaymentMethodRepository.class);
-        Account account = new Account(4L, 1042L, 2L, NOW.minusSeconds(3600));
+        Account account = closed(1042L, NOW.minusSeconds(3600));
         when(accounts.findById(10L)).thenReturn(Optional.of(account));
         DiningTable table = mock(DiningTable.class);
         when(table.getNumber()).thenReturn(6);
@@ -50,7 +50,7 @@ class PaymentReceiptServiceTest {
         Payment payment = new Payment(10L, 150_000, "k", 3L, NOW, 7L, List.of(new PaymentLine("NEQUI", 60_000, "NQ123456"),
                 new PaymentLine("DAVIPLATA", 40_000, "DV987654"), new PaymentLine("CASH", 50_000)));
         ReflectionTestUtils.setField(payment, "id", 55L);
-        when(payments.findByAccountId(10L)).thenReturn(Optional.of(payment));
+        when(payments.findByAccountIdOrderByIdAsc(10L)).thenReturn(List.of(payment));
         service = new PaymentReceiptService(payments, accounts, tables, methods, mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class));
     }
 
@@ -70,12 +70,29 @@ class PaymentReceiptServiceTest {
     }
 
     @Test
+    @DisplayName("cualquier cajero reimprime un abono ajeno, pero no un pago completo ajeno")
+    void anyCashierReprintsAPartialPayment() {
+        Payment abono = new Payment(10L, 30_000, "a", 4L, NOW, 7L, List.of(new PaymentLine("CASH", 30_000)), 120_000);
+        ReflectionTestUtils.setField(abono, "id", 60L);
+        when(payments.findByAccountIdOrderByIdAsc(10L)).thenReturn(List.of(abono));
+        when(payments.findById(60L)).thenReturn(Optional.of(abono));
+
+        assertThat(service.ofPayment(10L, 60L, 3L, false).paidBefore()).isZero();
+
+        Payment whole = new Payment(10L, 150_000, "w", 4L, NOW, 7L, List.of(new PaymentLine("CASH", 150_000)), 0);
+        ReflectionTestUtils.setField(whole, "id", 61L);
+        when(payments.findByAccountIdOrderByIdAsc(10L)).thenReturn(List.of(whole));
+        when(payments.findById(61L)).thenReturn(Optional.of(whole));
+        assertThatThrownBy(() -> service.ofPayment(10L, 61L, 3L, false)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     @DisplayName("F4 un pago histórico sin referencias sigue consultándose")
     void historicalPaymentWithoutReferencesIsReadable() {
         Payment old = new Payment(11L, 20_000, "old", 3L, NOW, null, List.of(new PaymentLine("CASH", 20_000)));
-        when(payments.findByAccountId(11L)).thenReturn(Optional.of(old));
+        when(payments.findByAccountIdOrderByIdAsc(11L)).thenReturn(List.of(old));
         var accounts = mock(AccountRepository.class);
-        when(accounts.findById(11L)).thenReturn(Optional.of(new Account(4L, 900L, 2L, NOW)));
+        when(accounts.findById(11L)).thenReturn(Optional.of(closed(900L, NOW)));
         var tables = mock(DiningTableRepository.class);
         DiningTable table = mock(DiningTable.class);
         when(table.getNumber()).thenReturn(1);
@@ -90,7 +107,7 @@ class PaymentReceiptServiceTest {
     @Test
     @DisplayName("F4 una cuenta sin pago registrado es 404")
     void noPaymentIsNotFound() {
-        when(payments.findByAccountId(10L)).thenReturn(Optional.empty());
+        when(payments.findByAccountIdOrderByIdAsc(10L)).thenReturn(List.of());
         assertThatThrownBy(() -> service.of(10L, 3L)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
     }
@@ -100,10 +117,10 @@ class PaymentReceiptServiceTest {
     void aCashierReadsOnlyHisOwnReceipt() {
         // cuenta 10: cobrada por el cajero 3 (setUp); cuenta 12: cobrada por el cajero 4
         Payment other = new Payment(12L, 30_000, "k2", 4L, NOW, 7L, List.of(new PaymentLine("CASH", 30_000)));
-        when(payments.findByAccountId(12L)).thenReturn(Optional.of(other));
+        when(payments.findByAccountIdOrderByIdAsc(12L)).thenReturn(List.of(other));
         var accounts = mock(AccountRepository.class);
-        when(accounts.findById(10L)).thenReturn(Optional.of(new Account(4L, 1042L, 2L, NOW)));
-        when(accounts.findById(12L)).thenReturn(Optional.of(new Account(4L, 1043L, 2L, NOW)));
+        when(accounts.findById(10L)).thenReturn(Optional.of(closed(1042L, NOW)));
+        when(accounts.findById(12L)).thenReturn(Optional.of(closed(1043L, NOW)));
         var tables = mock(DiningTableRepository.class);
         DiningTable table = mock(DiningTable.class);
         when(table.getNumber()).thenReturn(6);
@@ -126,14 +143,21 @@ class PaymentReceiptServiceTest {
     @DisplayName("Seguridad: un pago histórico sin cajero no se atribuye a nadie: 404 para cualquier cajero")
     void paymentWithoutCashierIsNotAttributedToAnyone() {
         Payment legacy = new Payment(13L, 20_000, "legacy", null, NOW, null, List.of(new PaymentLine("CASH", 20_000)));
-        when(payments.findByAccountId(13L)).thenReturn(Optional.of(legacy));
+        when(payments.findByAccountIdOrderByIdAsc(13L)).thenReturn(List.of(legacy));
         var accounts = mock(AccountRepository.class);
-        when(accounts.findById(13L)).thenReturn(Optional.of(new Account(4L, 901L, 2L, NOW)));
+        when(accounts.findById(13L)).thenReturn(Optional.of(closed(901L, NOW)));
         var tables = mock(DiningTableRepository.class);
         var s = new PaymentReceiptService(payments, accounts, tables, mock(PaymentMethodRepository.class), mock(co.mongui.gestion.accounts.infrastructure.CommandItemRepository.class), mock(co.mongui.gestion.options.application.ItemOptionReader.class));
         for (long cashier : new long[] { 0L, 3L, 5L }) {
             assertThatThrownBy(() -> s.of(13L, cashier)).isInstanceOfSatisfying(BusinessException.class,
                     e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
         }
+    }
+
+    private static Account closed(long ticket, Instant openedAt) {
+        Account account = new Account(4L, ticket, 2L, openedAt);
+        account.requestClose();
+        account.close(NOW);
+        return account;
     }
 }

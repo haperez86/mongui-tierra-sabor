@@ -1,9 +1,12 @@
 package co.mongui.gestion.payments.api;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,10 +50,11 @@ class PaymentController {
     ResponseEntity<Object> pay(@PathVariable long id, @RequestHeader(IdempotencyService.KEY_HEADER) String key,
             @Valid @RequestBody PaymentRequests.Pay body, @AuthenticationPrincipal Jwt jwt) {
         long userId = CurrentUser.id(jwt);
-        var lines = body.lines().stream().map(l -> new PaymentService.Line(l.method(), l.amount(), l.reference(), l.cashReceivedAmount())).toList();
+        var lines = lines(body);
         IdempotencyService.Outcome outcome = idempotency.execute(key, userId, OPERATION, String.valueOf(id), body,
                 HttpStatus.CREATED,
-                () -> PaymentResponse.from(payments.pay(id, userId, key, body.expectedVersion(), lines)));
+                () -> PaymentResponse.from(payments.pay(id, userId, key, body.expectedVersion(), lines,
+                        Boolean.TRUE.equals(body.confirmDuplicate()))));
         if (!outcome.replayed()) {
             return outcome.toResponse();
         }
@@ -59,12 +63,20 @@ class PaymentController {
                 .header(IdempotencyService.REPLAYED_HEADER, "true").body(outcome.body());
     }
 
+    static List<PaymentService.Line> lines(PaymentRequests.Pay body) {
+        return body.lines().stream()
+                .map(l -> new PaymentService.Line(l.method(), l.amount(), l.reference(), l.cashReceivedAmount()))
+                .toList();
+    }
+
     /**
      * Comprobante del pago registrado de la cuenta, con la referencia de cada línea. Solo el cajero que registró el pago (el del token); un pago ajeno responde 404 como una cuenta sin pago; {@code 404} si la cuenta no existe o todavía no tiene pago.
      */
     @GetMapping
-    @PreAuthorize("hasRole('CASHIER')")
-    PaymentReceiptResponse receipt(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
-        return PaymentReceiptResponse.from(receipts.of(id, CurrentUser.id(jwt)));
+    @PreAuthorize("hasAnyRole('CASHIER', 'ADMIN')")
+    PaymentReceiptResponse receipt(@PathVariable long id, Authentication authentication,
+            @AuthenticationPrincipal Jwt jwt) {
+        return PaymentReceiptResponse.from(
+                receipts.of(id, CurrentUser.id(jwt), CurrentUser.hasRole(authentication, "ADMIN")));
     }
 }

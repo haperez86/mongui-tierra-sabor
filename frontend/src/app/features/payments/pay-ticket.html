@@ -53,8 +53,15 @@
     <p class="muted count" data-testid="ticket-count">{{ itemCount() }} {{ itemCount() === 1 ? 'producto' : 'productos' }}</p>
   </div>
 
-  <footer class="foot">
-    <p class="total"><span>TOTAL</span> <b data-testid="pay-total">{{ money(account().total) }}</b></p>
+  <footer class="foot" [class.with-abonos]="account().paid">
+    @if (account().paid) {
+      <p class="total">
+        <span>SALDO</span> <b data-testid="pay-balance">{{ money(account().balance ?? 0) }}</b>
+        <small data-testid="ticket-balance">Total <span data-testid="pay-total">{{ money(account().total) }}</span> · Abonado {{ money(account().paid!) }}</small>
+      </p>
+    } @else {
+      <p class="total"><span>TOTAL</span> <b data-testid="pay-total">{{ money(account().total) }}</b></p>
+    }
     <button type="button" class="btn primary charge" data-testid="charge" [disabled]="busy()" (click)="charge.emit()">Cobrar</button>
   </footer>
 </article>

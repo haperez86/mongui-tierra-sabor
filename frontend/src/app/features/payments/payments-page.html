@@ -3,7 +3,15 @@
     <p class="eyebrow">Cobro registrado</p>
     <h1>Cuenta cerrada</h1>
     <p>La mesa {{ p.tableNumber }} quedó libre.</p>
-    <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
+    @if (p.paidBefore) {
+      <dl class="handover" data-testid="result-breakdown">
+        <div><dt>Total de la cuenta</dt><dd data-testid="result-account-total">{{ money(p.accountTotal) }}</dd></div>
+        <div><dt>Abonos anteriores</dt><dd data-testid="result-paid-before">{{ money(p.paidBefore) }}</dd></div>
+        <div class="change"><dt>Este pago</dt><dd data-testid="result-total">{{ money(p.result.total) }}</dd></div>
+      </dl>
+    } @else {
+      <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
+    }
     <ul class="result-lines">
       @for (l of p.result.lines; track l.method) {
         <li data-testid="result-line">
@@ -46,6 +54,9 @@
         <div class="pane list-pane no-print" aria-label="Cuentas por cobrar">
           @if (notice()) {
             <p class="warning" role="status" data-testid="pending-notice">{{ notice() }}</p>
+          }
+          @if (finalReceipt()) {
+            <button type="button" class="btn small" data-testid="print-final" (click)="printReceipt()">Imprimir comprobante final</button>
           }
 
           <div class="filters">
@@ -103,7 +114,11 @@
                       <span class="acc-meta">{{ a.waiterName }}</span>
                       <span class="acc-meta">{{ clock(a.openedAt) }} · <b>{{ elapsed(a.openedAt) }}</b></span>
                     </span>
-                    <span class="total">{{ money(a.total) }}</span>
+                    @if (a.paid) {
+                      <span class="total"><small>Saldo</small> <span data-testid="row-balance">{{ money(a.balance ?? 0) }}</span><small class="secondary" data-testid="row-total">Total {{ money(a.total) }}</small></span>
+                    } @else {
+                      <span class="total">{{ money(a.total) }}</span>
+                    }
                   </button>
                 </li>
               }
@@ -113,7 +128,7 @@
 
         <div class="pane detail-pane" aria-label="Detalle de la cuenta">
           @if (account(); as a) {
-            <app-pay-ticket [account]="a" [busy]="paying()" (back)="back()" (charge)="paying.set(true)" />
+            <app-pay-ticket class="no-print" [account]="a" [busy]="paying()" (back)="back()" (charge)="paying.set(true)" />
           } @else {
             <p class="muted placeholder no-print" data-testid="no-selection">Selecciona una cuenta para ver su ticket y cobrar.</p>
           }
@@ -122,7 +137,10 @@
     }
 
     @if (paying() && account(); as a) {
-      <app-pay-sheet [account]="a" [methods]="methods()" (paid)="onPaid($event)" (closed)="paying.set(false)" (refreshed)="account.set($event)" (gone)="onGone($event)" />
+      <app-pay-sheet [account]="a" [methods]="methods()" (paid)="onPaid($event)" (closed)="paying.set(false)" (refreshed)="onRefreshed($event)" (gone)="onGone($event)" (settled)="onSettled()" />
     }
   </div>
+}
+@if (!paid() && finalReceipt(); as r) {
+  <app-payment-receipt [receipt]="r" />
 }

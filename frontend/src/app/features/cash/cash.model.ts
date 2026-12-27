@@ -168,3 +168,13 @@ export interface CashHistoryQuery {
   readonly page?: number;
   readonly size?: number;
 }
+
+/** An account with partial payments whose balance is still to collect. */
+export interface OpenBalance {
+  readonly accountId: number;
+  readonly ticketNumber: number;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly paid: number;
+  readonly balance: number;
+}

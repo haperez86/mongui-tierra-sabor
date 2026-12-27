@@ -99,6 +99,10 @@ class UsersApiSecuritySliceTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private co.mongui.gestion.cash.infrastructure.OpenBalanceQueries openBalanceQueries;
+    @MockitoBean
+    private co.mongui.gestion.payments.application.PaymentQueries paymentQueries;
+    @MockitoBean
     private co.mongui.gestion.options.application.OptionCatalog optionCatalog;
     @MockitoBean
     private co.mongui.gestion.options.application.OptionGroupService optionGroupService;
@@ -608,21 +612,41 @@ class UsersApiSecuritySliceTest {
     }
 
     @Test
-    @DisplayName("F4 comprobante: solo CASHIER lo consulta; sin sesión 401; admin, mesero y cocina 403 antes de llegar al servicio")
+    @DisplayName("F4 comprobante: CASHIER y ADMIN lo consultan; sin sesión 401; mesero y cocina 403 antes de llegar al servicio")
     void paymentReceiptRoles() throws Exception {
         assertDenied(call(get(PAYMENT), null, null), true);
-        for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+        for (String role : List.of("WAITER", "KITCHEN")) {
             assertDenied(call(get(PAYMENT), as(role), null), false);
         }
         verifyNoInteractions(paymentReceiptService);
 
-        when(paymentReceiptService.of(1L, 5L)).thenThrow(BusinessException.notFound("La cuenta no tiene un pago registrado."));
-        // CASHIER pasa la autorización: llega al servicio (que aquí responde 404).
+        BusinessException none = BusinessException.notFound("La cuenta no tiene un pago registrado.");
+        when(paymentReceiptService.of(1L, 5L, false)).thenThrow(none);
+        when(paymentReceiptService.of(1L, 5L, true)).thenThrow(none);
         call(get(PAYMENT), as("CASHIER"), null).andExpect(status().isNotFound());
         // la propiedad se decide con el id del token (sub=5), nunca con un dato del cliente
         call(get(PAYMENT + "?cashierId=99"), as("CASHIER"), null).andExpect(status().isNotFound());
-        verify(paymentReceiptService, org.mockito.Mockito.times(2)).of(1L, 5L);
+        call(get(PAYMENT), as("ADMIN"), null).andExpect(status().isNotFound());
+        verify(paymentReceiptService, org.mockito.Mockito.times(2)).of(1L, 5L, false);
+        verify(paymentReceiptService).of(1L, 5L, true);
         org.mockito.Mockito.verifyNoMoreInteractions(paymentReceiptService);
+    }
+
+    @Test
+    @DisplayName("Abonos: registrar y cerrar solo CASHIER; consultar CASHIER y ADMIN; mesero y cocina 403")
+    void partialPaymentRoles() throws Exception {
+        String payments = "/api/v1/accounts/1/payments";
+        String close = "/api/v1/accounts/1/close-settled";
+        for (String role : List.of("ADMIN", "WAITER", "KITCHEN")) {
+            assertDenied(call(post(payments), as(role), PAY_BODY), false);
+            assertDenied(call(post(close), as(role), "{\"expectedVersion\":1}"), false);
+        }
+        for (String role : List.of("WAITER", "KITCHEN")) {
+            assertDenied(call(get(payments), as(role), null), false);
+            assertDenied(call(get(payments + "/9"), as(role), null), false);
+        }
+        assertDenied(call(get(payments), null, null), true);
+        verifyNoInteractions(paymentService, paymentQueries, paymentReceiptService);
     }
 
     @Test
@@ -767,7 +791,7 @@ class UsersApiSecuritySliceTest {
 
         when(salesReportService.report(any(), any(), any())).thenReturn(new SalesReportView(
                 new SalesReportView.Period("2026-12", java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31)),
-                0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0)));
+                0, 0, 0, List.of(), List.of(), new SalesReportView.Kitchen(0, 0, 0), 0, 0));
         call(get("/api/v1/reports/sales"), as("ADMIN"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.month").value("2026-12")).andExpect(jsonPath("$.accounts").value(0));
     }

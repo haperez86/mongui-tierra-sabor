@@ -70,7 +70,7 @@ class PaymentServiceTest {
         cashSessions = mock(CashSessionRepository.class);
         service = new PaymentService(accounts, items, methods, payments, cashSessions,
                 new StaleShiftPolicy(Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("America/Bogota"), "04:00"),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), true);
         CashSession cash = CashSession.open(100_000, CASHIER, NOW.minusSeconds(7200));
         ReflectionTestUtils.setField(cash, "id", CASH_SESSION);
         when(cashSessions.lockOpen()).thenReturn(Optional.of(cash));
@@ -283,12 +283,13 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("S4 CA-14 si la base rechaza el segundo pago de la cuenta (UNIQUE(account_id)): 409 ACCOUNT_NOT_OPEN")
-    void uniqueViolationIsAConflict() {
-        when(payments.saveAndFlush(any(Payment.class))).thenThrow(new DataIntegrityViolationException("uq_payment_account"));
+    @DisplayName("una clave de idempotencia ya usada en otro pago es 422; UNIQUE(account_id) ya no existe (abonos)")
+    void reusedKeyIsRejected() {
+        when(payments.saveAndFlush(any(Payment.class)))
+                .thenThrow(new DataIntegrityViolationException("uq_payment_idempotency_key"));
         assertThatThrownBy(() -> pay(2, lines("CASH", 45000))).isInstanceOfSatisfying(BusinessException.class, e -> {
-            assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-            assertThat(e.getProperties()).containsEntry("code", "ACCOUNT_NOT_OPEN");
+            assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(e.getProperties()).containsEntry("code", "IDEMPOTENCY_KEY_REUSED");
         });
     }
 

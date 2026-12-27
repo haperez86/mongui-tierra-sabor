@@ -89,6 +89,11 @@ describe('AdminDashboard', () => {
     http.match(() => true);
   });
 
+  it('without closed accounts the average says so, not that nothing was collected', async () => {
+    await open({ sales: { ...SALES, accounts: 0, collected: 100000, averageTicket: 0 } });
+    expect(text('[data-testid="kpi-average"]')).toContain('Sin cuentas cerradas hoy');
+  });
+
   it('computes every indicator from its source', async () => {
     await open();
     expect(text('[data-testid="kpi-collected"] [data-testid="tile-value"]')).toContain('100.000');

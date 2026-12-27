@@ -85,3 +85,9 @@ sudo -u postgres psql -v ON_ERROR_STOP=1 -1 -d mongui -f deploy/rollback/V22__ad
 - `V23` solo quita la función. **Un reinicio ya ejecutado no se deshace con scripts:** se restaura el
   `mongui_reset_*.dump` que generó (carpeta de respaldos del reinicio).
 - Ambos scripts borran su fila de `flyway_schema_history` para poder volver a aplicarse.
+
+## Abonos
+
+- **Anular abono:** en «Cuentas con abonos», con motivo. Solo cuentas vivas y con la caja del abono abierta; el saldo vuelve a subir.
+- **Cerrar sin cobrar el saldo:** con motivo. Cancela los platos sin entregar, libera la mesa y registra como saldo no cobrado lo entregado menos los abonos. Si se abonó más de lo entregado, se rechaza y muestra la diferencia.
+- **Anular cuenta cobrada:** anula todos sus abonos; si alguna de sus cajas está cerrada, no anula ninguno.

@@ -10,6 +10,8 @@ spring:
     clean-disabled: false
 
 app:
+  payments:
+    partial-enabled: true
   idempotency:
     # La purga programada no debe correr en medio de una prueba; las pruebas la invocan a mano.
     purge-initial-delay: PT24H

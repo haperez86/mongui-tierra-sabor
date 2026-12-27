@@ -58,6 +58,9 @@
         <p>Total aplicado <b data-testid="ma-receipt-total">{{ money(r.total) }}</b></p>
         <div class="actions">
           <button type="button" class="btn" data-testid="ma-print" (click)="print()">Imprimir comprobante</button>
+          @if (r.balanceAfter === 0) {
+            <button type="button" class="btn" data-testid="ma-final-receipt" (click)="openFinalReceipt(r)">Ver comprobante final</button>
+          }
           <button type="button" class="btn" data-testid="ma-receipt-close" (click)="closeReceipt()">Cerrar</button>
         </div>
       </section>

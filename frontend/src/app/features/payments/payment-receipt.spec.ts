@@ -13,6 +13,30 @@ function render(receipt: PaymentReceipt): HTMLElement {
 const text = (root: HTMLElement, id: string) => root.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
 
 describe('PaymentReceiptTicket', () => {
+  it('the receipt of the payment that closes the account shows total, earlier partial payments and this one', () => {
+    const root = render({ ...BASE, total: 500000, accountTotal: 640000, paidBefore: 140000, lines: [] });
+    expect(text(root, 'receipt-account-total')).toMatch(/TOTAL CUENTA: \$\s?640\.000/);
+    expect(text(root, 'receipt-paid-before')).toMatch(/ABONOS ANTERIORES: \$\s?140\.000/);
+    expect(text(root, 'receipt-total')).toMatch(/ESTE PAGO: \$\s?500\.000/);
+  });
+
+  it('a partial payment says so and prints what is left to pay', () => {
+    const root = render({ ...BASE, total: 100000, balanceAfter: 540000, accountTotal: 640000, paidBefore: 0, lines: [{ method: 'NEQUI', methodName: 'Nequi', amount: 100000 }] });
+    expect(text(root, 'receipt-title')).toBe('COMPROBANTE DE ABONO');
+    expect(text(root, 'receipt-total')).toMatch(/ESTE ABONO: \$\s?100\.000/);
+    expect(text(root, 'receipt-account-total')).toMatch(/640\.000/);
+    expect(text(root, 'receipt-balance')).toMatch(/SALDO PENDIENTE: \$\s?540\.000/);
+  });
+
+  it('the final receipt lists every partial payment, even with the same method twice', () => {
+    const line = { method: 'NEQUI', methodName: 'Nequi', amount: 20000 };
+    const part = { paidAt: BASE.paidAt, total: 20000, lines: [line] };
+    const root = render({ ...BASE, total: 40000, lines: [line, line], payments: [{ ...part, paymentId: 1 }, { ...part, paymentId: 2 }] });
+    expect(root.querySelectorAll('[data-testid="receipt-payment"]')).toHaveLength(2);
+    expect(text(root, 'receipt-title')).toBe('COMPROBANTE DE PAGO');
+    expect(text(root, 'receipt-total')).toMatch(/TOTAL: \$\s?40\.000/);
+  });
+
   it('shows the applied value, the cash received and the change for a cash line', () => {
     const root = render({ ...BASE, lines: [{ method: 'CASH', methodName: 'Efectivo', amount: 39500, cashReceivedAmount: 100000, cashChange: 60500 }] });
     expect(text(root, 'receipt-line')).toContain('Valor: $ 39.500');

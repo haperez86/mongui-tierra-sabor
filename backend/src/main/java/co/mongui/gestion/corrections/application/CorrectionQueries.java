@@ -29,14 +29,20 @@ public class CorrectionQueries {
 
     static final String CASH_CLOSED_REASON = CorrectionService.CASH_SESSION_CLOSED;
     static final String HAS_PAYMENTS_REASON = CorrectionService.CASH_HAS_PAYMENTS;
-    static final Set<String> KINDS = Set.of("TABLE_RELEASE", "ITEM_REMOVED", "ACCOUNT_VOIDED", "CASH_SESSION_VOIDED", "DATA_RESET");
+    static final Set<String> KINDS = Set.of("TABLE_RELEASE", "ITEM_REMOVED", "ACCOUNT_VOIDED", "CASH_SESSION_VOIDED", "DATA_RESET",
+            "PARTIAL_PAYMENT_VOIDED", "BALANCE_WRITTEN_OFF");
 
     public record OpenItem(long itemId, int commandSequence, String productName, int quantity, long unitPrice, long subtotal,
             String status, boolean restockDefault, boolean stockDeducted) {
     }
 
     public record OpenAccount(long accountId, long ticketNumber, long tableId, int tableNumber, String waiterName,
-            String status, long version, long total, List<OpenItem> items) {
+            String status, long version, long total, List<OpenItem> items, long paid) {
+
+        @com.fasterxml.jackson.annotation.JsonProperty
+        public long balance() {
+            return total - paid;
+        }
     }
 
     public record PaidAccount(long accountId, long ticketNumber, int tableNumber, long total, Instant paidAt,
@@ -86,7 +92,9 @@ public class CorrectionQueries {
     public List<OpenAccount> openAccounts() {
         List<Object[]> heads = new ArrayList<>();
         jdbc.query("""
-                select a.id, a.ticket_number, a.table_id, t.number, u.full_name, a.status, a.version
+                select a.id, a.ticket_number, a.table_id, t.number, u.full_name, a.status, a.version,
+                       (select coalesce(sum(p.total), 0) from payment p
+                        where p.account_id = a.id and p.status = 'ACTIVE')
                 from account a
                 join dining_table t on t.id = a.table_id
                 join app_user u on u.id = a.waiter_id
@@ -94,7 +102,7 @@ public class CorrectionQueries {
                 order by t.number, a.id
                 """, rs -> {
             heads.add(new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4), rs.getString(5),
-                    rs.getString(6), rs.getLong(7) });
+                    rs.getString(6), rs.getLong(7), rs.getLong(8) });
         });
         if (heads.isEmpty()) {
             return List.of();
@@ -122,22 +130,25 @@ public class CorrectionQueries {
         return heads.stream().map(h -> {
             List<OpenItem> accountItems = byAccount.getOrDefault((Long) h[0], List.of());
             return new OpenAccount((Long) h[0], (Long) h[1], (Long) h[2], (Integer) h[3], (String) h[4], (String) h[5],
-                    (Long) h[6], accountItems.stream().mapToLong(OpenItem::subtotal).sum(), accountItems);
+                    (Long) h[6], accountItems.stream().mapToLong(OpenItem::subtotal).sum(), accountItems, (Long) h[7]);
         }).toList();
     }
 
     /** Cuentas cobradas (pago activo), las más recientes primero. */
     public List<PaidAccount> paidAccounts(int limit) {
         return jdbc.query("""
-                select a.id, a.ticket_number, t.number, p.total, p.paid_at, p.cash_session_id, cs.status, a.version,
-                       (select string_agg(pl.method_code, ',' order by pl.method_code)
-                        from payment_line pl where pl.payment_id = p.id)
+                select a.id, a.ticket_number, t.number, sum(p.total), max(p.paid_at), max(p.cash_session_id),
+                       case when bool_or(cs.status <> 'OPEN') then 'CLOSED' else max(cs.status) end, a.version,
+                       (select string_agg(distinct pl.method_code, ',' order by pl.method_code)
+                        from payment_line pl join payment q on q.id = pl.payment_id
+                        where q.account_id = a.id and q.status = 'ACTIVE')
                 from payment p
                 join account a on a.id = p.account_id
                 join dining_table t on t.id = a.table_id
                 left join cash_session cs on cs.id = p.cash_session_id
                 where p.status = 'ACTIVE' and a.status = 'CLOSED'
-                order by p.paid_at desc, p.id desc
+                group by a.id, a.ticket_number, t.number, a.version
+                order by max(p.paid_at) desc, max(p.id) desc
                 limit ?
                 """, (rs, i) -> {
             String sessionStatus = rs.getString(7);

@@ -89,6 +89,10 @@ class InventoryRolesSliceTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private co.mongui.gestion.cash.infrastructure.OpenBalanceQueries openBalanceQueries;
+    @MockitoBean
+    private co.mongui.gestion.payments.application.PaymentQueries paymentQueries;
+    @MockitoBean
     private InventoryService inventoryService;
     @MockitoBean
     private ProductLinkService productLinkService;

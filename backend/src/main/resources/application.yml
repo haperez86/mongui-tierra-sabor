@@ -43,6 +43,9 @@ server:
   port: 8082
 
 app:
+  payments:
+    # Abonos (cobro por partes). Apagado: no se crean abonos parciales; "Cobrar todo" funciona igual.
+    partial-enabled: ${APP_PARTIAL_PAYMENTS_ENABLED:false}
   jwt:
     secret: ${JWT_SECRET:}
   tables:

@@ -61,3 +61,10 @@ describe('dashboard indicators', () => {
     expect(formatAge(65 * 60_000)).toBe('1 h 05 min');
   });
 });
+
+describe('summarizeAccounts with partial payments', () => {
+  it('counts only what is left to pay', () => {
+    const account = { id: 1, ticketNumber: 1, tableId: 1, tableNumber: 1, status: 'PAYMENT_REQUESTED' as const, waiterId: 1, waiterName: 'L', openedAt: '', version: 1, total: 640000 };
+    expect(summarizeAccounts([{ ...account, paid: 300000, balance: 340000 }, { ...account, id: 2, total: 5000 }]).toCollect).toBe(345000);
+  });
+});

@@ -46,6 +46,9 @@ export class ReportExportService {
         headers: ['Cuentas cobradas', 'Total recaudado (COP)', 'Ticket promedio (COP)'],
         rows: [[report.accounts, report.collected, report.averageTicket]],
       },
+      ...(report.writtenOffTotal
+        ? [{ title: 'Saldo no cobrado', headers: ['Cuentas', 'Valor (COP)'], rows: [[report.writtenOffAccounts ?? 0, report.writtenOffTotal]] }]
+        : []),
       {
         title: 'Medios de pago',
         headers: ['Medio', 'Pagos', 'Total (COP)'],

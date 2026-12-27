@@ -20,6 +20,9 @@ export type CobrosTab = 'pending' | 'history';
 interface Paid {
   readonly result: PaymentResult;
   readonly tableNumber: number;
+  readonly accountTotal: number;
+  /** Partial payments registered before this one; 0 without them. */
+  readonly paidBefore: number;
   /** What the receipt prints: first built from the saved payment the server returned, then re-read from `GET /payment`. */
   readonly receipt: PaymentReceipt;
   /** The cash line as the server saved it (applied, received, change); null when there is no cash line or no saved received. */
@@ -58,6 +61,8 @@ export class PaymentsPage implements OnInit {
   protected readonly methods = signal<readonly PaymentMethod[]>([]);
   protected readonly paying = signal(false);
   protected readonly paid = signal<Paid | null>(null);
+  /** Final receipt of an account closed with "Cerrar cuenta", offered next to the notice. */
+  protected readonly finalReceipt = signal<PaymentReceipt | null>(null);
   protected readonly money = formatCop;
   protected readonly cashierStatus = CASHIER_STATUS;
   protected readonly clock = clockOf;
@@ -130,6 +135,7 @@ export class PaymentsPage implements OnInit {
 
   protected async open(id: number): Promise<void> {
     this.notice.set('');
+    this.finalReceipt.set(null);
     this.listError.set('');
     this.opening.set(true);
     try {
@@ -183,7 +189,10 @@ export class PaymentsPage implements OnInit {
       result,
       cash: handoverOf(result),
       tableNumber: account.table.number,
+      accountTotal: account.total,
+      paidBefore: account.paid ?? 0,
       receipt: {
+        ...(account.paid ? { accountTotal: account.total, paidBefore: account.paid } : {}),
         paymentId: result.paymentId,
         ticketNumber: account.ticketNumber,
         tableNumber: account.table.number,
@@ -201,6 +210,25 @@ export class PaymentsPage implements OnInit {
     this.paying.set(false);
     this.account.set(null);
     void this.#reloadReceipt(account.id);
+  }
+
+  /** The sheet read the account again (after a partial payment, for one): its row in the list follows. */
+  protected onRefreshed(detail: AccountDetail): void {
+    this.account.set(detail);
+    const { total, paid, balance, version } = detail;
+    this.pending.update((list) => list.map((a) => (a.id === detail.id ? { ...a, total, paid, balance, version } : a)));
+  }
+
+  /** The partial payments covered the total and the account was closed without a new payment. */
+  protected async onSettled(): Promise<void> {
+    const account = this.account();
+    if (!account) return;
+    this.onGone(`Cuenta cerrada: la mesa ${account.table.number} quedó libre.`);
+    try {
+      this.finalReceipt.set(await this.#payments.receipt(account.id));
+    } catch {
+      this.finalReceipt.set(null);
+    }
   }
 
   /** The account is no longer payable (already closed or no longer requested): back to the refreshed list with a notice. */

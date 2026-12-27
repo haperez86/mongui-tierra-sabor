@@ -29,6 +29,10 @@ describe('audit detail', () => {
 
   it('names the entity in words', () => {
     expect(entityLabel('COMMAND_ITEM', 55)).toBe('Plato #55');
+    // Every entity type the server writes has a Spanish name.
+    expect(entityLabel('PAYMENT', 2)).toBe('Abono #2');
+    expect(entityLabel('ACCOUNT', 3)).toBe('Cuenta #3');
+    expect(entityLabel('CASH_SESSION', 4)).toBe('Caja #4');
     expect(entityLabel('DATABASE', null)).toBe('Base de datos');
   });
 });

@@ -14,6 +14,12 @@ import { ListState } from './list-state';
 import { cashStatusLabel, CashSessionRow, methodLabel, OpenAccount, OpenAccountItem, PaidAccount } from './corrections.model';
 import { CorrectionsService } from './corrections.service';
 import { RemoveItemDialog } from './remove-item-dialog';
+import { VoidAbonoDialog } from './void-abono-dialog';
+import { WriteOffDialog } from './write-off-dialog';
+import { problemMessage } from '../../core/http/problem';
+import { PaymentReceiptTicket } from '../payments/payment-receipt';
+import { PaymentReceipt } from '../payments/payments.model';
+import { PaymentsService } from '../payments/payments.service';
 import { VoidAccountDialog } from './void-account-dialog';
 import { VoidCashDialog } from './void-cash-dialog';
 
@@ -29,7 +35,7 @@ function pagedBy10<T>(source: () => readonly T[]) {
  */
 @Component({
   selector: 'app-corrections-page',
-  imports: [RouterLink, ListState, ReleaseTableDialog, RemoveItemDialog, VoidAccountDialog, VoidCashDialog, Pager],
+  imports: [RouterLink, ListState, ReleaseTableDialog, RemoveItemDialog, VoidAccountDialog, VoidCashDialog, VoidAbonoDialog, WriteOffDialog, Pager, PaymentReceiptTicket],
   styleUrl: './corrections-page.scss',
   template: `
     <div class="page-head">
@@ -104,6 +110,35 @@ function pagedBy10<T>(source: () => readonly T[]) {
       </app-list-state>
     </section>
 
+    @if (abonoList().length > 0) {
+      <section class="card" aria-labelledby="c-abonos" data-testid="abono-section">
+        <h2 id="c-abonos" class="section-title">Cuentas con abonos</h2>
+        <p class="desc">Anula un abono registrado por error, o cierra una cuenta cuyo saldo no se va a cobrar.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th scope="col">Ticket</th><th scope="col">Mesa</th><th scope="col">Total</th><th scope="col">Abonado</th><th scope="col">Saldo</th><th scope="col"><span class="sr-only">Acciones</span></th></tr>
+            </thead>
+            <tbody>
+              @for (a of abonoList(); track a.accountId) {
+                <tr data-testid="abono-account">
+                  <td class="cell-name"><b>Ticket #{{ a.ticketNumber }}</b></td>
+                  <td data-label="Mesa">{{ a.tableNumber }}</td>
+                  <td data-label="Total">{{ money(a.total) }}</td>
+                  <td data-label="Abonado">{{ money(a.paid ?? 0) }}</td>
+                  <td data-label="Saldo">{{ money(a.balance ?? a.total) }}</td>
+                  <td class="cell-actions">
+                    <button type="button" class="btn small danger" data-testid="void-abono" [attr.aria-label]="'Anular un abono del ticket ' + a.ticketNumber" (click)="voidingAbonoId.set(a.accountId)">Anular abono</button>
+                    <button type="button" class="btn small danger" data-testid="write-off" [attr.aria-label]="'Cerrar con saldo no cobrado el ticket ' + a.ticketNumber" (click)="writingOffId.set(a.accountId)">Cerrar sin cobrar el saldo</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
     <section class="card" aria-labelledby="c-void-account" data-testid="paid-section">
       <h2 id="c-void-account" class="section-title">Anular cuenta cobrada</h2>
       <p class="desc" data-testid="desc-void-account">Anula una cuenta que ya se cobró (cobro hecho por error).</p>
@@ -129,6 +164,7 @@ function pagedBy10<T>(source: () => readonly T[]) {
                     }
                   </td>
                   <td class="cell-actions">
+                    <button type="button" class="btn small" data-testid="paid-receipt" [attr.aria-label]="'Imprimir comprobante del ticket ' + p.ticketNumber" (click)="printReceipt(p.accountId)">Imprimir</button>
                     <button type="button" class="btn small danger" data-testid="void-account" [attr.aria-label]="'Anular la cuenta cobrada del ticket ' + p.ticketNumber" [disabled]="!p.voidable" (click)="voidingAccountId.set(p.accountId)">Anular cuenta</button>
                   </td>
                 </tr>
@@ -175,11 +211,20 @@ function pagedBy10<T>(source: () => readonly T[]) {
       </app-list-state>
     </section>
 
+    @if (receipt(); as r) {
+      <app-payment-receipt [receipt]="r" />
+    }
     @if (releasing(); as t) {
       <app-release-table-dialog [table]="t" [canForce]="true" (released)="onReleased($event)" (stale)="reloadAll()" (closed)="releasingId.set(null)" />
     }
     @if (removeTarget(); as target) {
       <app-remove-item-dialog [account]="target.account" [item]="target.item" (done)="onDone('Producto quitado de la cuenta. El total se actualizó.', removing)" (stale)="reloadAll()" (closed)="removing.set(null)" />
+    }
+    @if (voidingAbono(); as a) {
+      <app-void-abono-dialog [account]="a" (done)="onDone('Abono anulado. El saldo de la cuenta se actualizó.', voidingAbonoId)" (stale)="reloadAll()" (closed)="voidingAbonoId.set(null)" />
+    }
+    @if (writingOff(); as a) {
+      <app-write-off-dialog [account]="a" (done)="onDone('Cuenta cerrada. La mesa quedó libre.', writingOffId)" (stale)="reloadAll()" (closed)="writingOffId.set(null)" />
     }
     @if (voidingAccount(); as p) {
       <app-void-account-dialog [account]="p" (done)="onDone('Cuenta cobrada anulada. El pago ya no cuenta en caja ni informes.', voidingAccountId)" (stale)="reloadAll()" (closed)="voidingAccountId.set(null)" />
@@ -192,6 +237,7 @@ function pagedBy10<T>(source: () => readonly T[]) {
 export class CorrectionsPage {
   readonly #service = inject(CorrectionsService);
   readonly #toast = inject(ToastService);
+  readonly #payments = inject(PaymentsService);
   readonly #realtime = inject(RealtimeService);
 
   protected readonly tables = httpResource<DiningTable[]>(() => TABLES_URL);
@@ -225,6 +271,12 @@ export class CorrectionsPage {
   protected readonly removing = signal<{ accountId: number; itemId: number } | null>(null);
   protected readonly voidingAccountId = signal<number | null>(null);
   protected readonly voidingCashId = signal<number | null>(null);
+  protected readonly voidingAbonoId = signal<number | null>(null);
+  protected readonly receipt = signal<PaymentReceipt | null>(null);
+  protected readonly writingOffId = signal<number | null>(null);
+  protected readonly abonoList = computed(() => this.openList().filter((a) => (a.paid ?? 0) > 0));
+  protected readonly voidingAbono = computed(() => this.abonoList().find((a) => a.accountId === this.voidingAbonoId()) ?? null);
+  protected readonly writingOff = computed(() => this.abonoList().find((a) => a.accountId === this.writingOffId()) ?? null);
 
   /** Dialogs follow the lists: after a reload a row that disappeared closes its dialog instead of acting on stale data. */
   protected readonly releasing = computed(() => this.occupiedTables().find((t) => t.id === this.releasingId()) ?? null);
@@ -251,6 +303,17 @@ export class CorrectionsPage {
       last = n;
       untracked(() => this.reloadAll());
     });
+  }
+
+  /** The administrator can also print the final receipt. */
+  protected async printReceipt(accountId: number): Promise<void> {
+    try {
+      this.receipt.set(await this.#payments.receipt(accountId));
+      // Printed once the receipt is on the page.
+      setTimeout(() => window.print());
+    } catch (e) {
+      this.#toast.error(problemMessage(e, 'No se pudo cargar el comprobante.'));
+    }
   }
 
   protected reloadAll(): void {
