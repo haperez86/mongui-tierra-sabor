@@ -2,6 +2,7 @@ package co.mongui.gestion.accounts.api;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -31,8 +32,12 @@ class AccountController {
 
     private final AccountService accounts;
 
-    AccountController(AccountService accounts) {
+    private final boolean partialPaymentsEnabled;
+
+    AccountController(AccountService accounts,
+            @Value("${app.payments.partial-enabled:false}") boolean partialPaymentsEnabled) {
         this.accounts = accounts;
+        this.partialPaymentsEnabled = partialPaymentsEnabled;
     }
 
     @PostMapping
@@ -68,6 +73,6 @@ class AccountController {
     @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER')")
     AccountDetailResponse detail(@PathVariable long id, Authentication authentication, @AuthenticationPrincipal Jwt jwt) {
         boolean waiter = CurrentUser.hasRole(authentication, "WAITER");
-        return AccountDetailResponse.from(accounts.detail(id, CurrentUser.id(jwt), waiter));
+        return AccountDetailResponse.from(accounts.detail(id, CurrentUser.id(jwt), waiter), partialPaymentsEnabled);
     }
 }

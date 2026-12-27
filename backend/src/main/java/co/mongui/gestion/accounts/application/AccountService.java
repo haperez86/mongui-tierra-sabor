@@ -1,5 +1,6 @@
 package co.mongui.gestion.accounts.application;
 
+import co.mongui.gestion.payments.infrastructure.PaymentRepository;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -49,7 +50,16 @@ public class AccountService {
             AccountStatus.PAYMENT_REQUESTED);
 
     /** Cuenta con el número de mesa, el nombre del responsable y el total cobrable (sin platos cancelados). */
-    public record View(Account account, int tableNumber, String waiterName, long total) {
+    public record View(Account account, int tableNumber, String waiterName, long total, long paid) {
+
+        public View(Account account, int tableNumber, String waiterName, long total) {
+            this(account, tableNumber, waiterName, total, 0);
+        }
+
+        /** Saldo por cobrar: total menos abonos activos. */
+        public long balance() {
+            return total - paid;
+        }
     }
 
     /** Detalle: la cuenta y sus comandas con sus platos y, por plato, las opciones elegidas (congeladas). */
@@ -72,7 +82,7 @@ public class AccountService {
     private final Clock clock;
 
     public AccountService(AccountRepository accounts, CommandRepository commands, CommandItemRepository items,
-            DiningTableRepository tables, AppUserRepository users, ItemOptionReader itemOptions, Clock clock) {
+            DiningTableRepository tables, AppUserRepository users, ItemOptionReader itemOptions, Clock clock, PaymentRepository payments) {
         this.accounts = accounts;
         this.commands = commands;
         this.items = items;
@@ -80,7 +90,10 @@ public class AccountService {
         this.users = users;
         this.itemOptions = itemOptions;
         this.clock = clock;
+        this.payments = payments;
     }
+
+    private final PaymentRepository payments;
 
     /** Abre la cuenta de una mesa libre; quien la abre queda como responsable. */
     @Transactional
@@ -147,7 +160,7 @@ public class AccountService {
     private View viewOf(Account account) {
         DiningTable table = tables.findById(account.getTableId()).orElseThrow();
         long total = items.findByAccountIdOrderByIdAsc(account.getId()).stream().mapToLong(CommandItem::subtotal).sum();
-        return view(account, table, total);
+        return view(account, table, total, payments.activeTotal(account.getId()));
     }
 
     /** Cuentas en esos estados (por omisión las vivas). El mesero ve solo las suyas; cajero y administrador, todas. */
@@ -157,12 +170,16 @@ public class AccountService {
         List<Account> found = onlyWaiterId == null ? accounts.findByStatuses(wanted)
                 : accounts.findByWaiterAndStatuses(onlyWaiterId, wanted);
         Map<Long, Long> totals = totals(found.stream().map(Account::getId).toList());
+        Map<Long, Long> paid = found.isEmpty() ? Map.of()
+                : payments.activeTotals(found.stream().map(Account::getId).toList()).stream()
+                        .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
         Map<Long, DiningTable> tableById = tables.findAllById(found.stream().map(Account::getTableId).distinct().toList())
                 .stream().collect(Collectors.toMap(DiningTable::getId, t -> t));
         Map<Long, AppUser> waiterById = users.findAllById(found.stream().map(Account::getWaiterId).distinct().toList())
                 .stream().collect(Collectors.toMap(AppUser::getId, u -> u));
         return found.stream().map(a -> new View(a, tableById.get(a.getTableId()).getNumber(),
-                waiterById.get(a.getWaiterId()).getFullName(), totals.getOrDefault(a.getId(), 0L))).toList();
+                waiterById.get(a.getWaiterId()).getFullName(), totals.getOrDefault(a.getId(), 0L),
+                paid.getOrDefault(a.getId(), 0L))).toList();
     }
 
     /** Detalle de una cuenta. El mesero solo consulta las suyas ({@code 403 NOT_RESPONSIBLE}). */
@@ -182,12 +199,16 @@ public class AccountService {
                 .map(c -> new CommandView(c, byCommand.getOrDefault(c.getId(), List.of()))).toList();
         DiningTable table = tables.findById(account.getTableId()).orElseThrow();
         long total = all.stream().mapToLong(CommandItem::subtotal).sum();
-        return new Detail(view(account, table, total), commandViews,
+        return new Detail(view(account, table, total, payments.activeTotal(id)), commandViews,
                 itemOptions.byItems(all.stream().map(CommandItem::getId).toList()));
     }
 
     private View view(Account account, DiningTable table, long total) {
-        return new View(account, table.getNumber(), waiterName(account.getWaiterId()), total);
+        return view(account, table, total, 0);
+    }
+
+    private View view(Account account, DiningTable table, long total, long paid) {
+        return new View(account, table.getNumber(), waiterName(account.getWaiterId()), total, paid);
     }
 
     private String waiterName(Long waiterId) {

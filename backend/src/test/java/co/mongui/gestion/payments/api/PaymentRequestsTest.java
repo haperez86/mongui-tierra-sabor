@@ -20,7 +20,7 @@ class PaymentRequestsTest {
     private static final jakarta.validation.Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private static PaymentRequests.Pay pay(Long received) {
-        return new PaymentRequests.Pay(2L, List.of(new PaymentRequests.Line("CASH", 39_500L, null, received)));
+        return new PaymentRequests.Pay(2L, List.of(new PaymentRequests.Line("CASH", 39_500L, null, received)), null);
     }
 
     @Test
@@ -56,7 +56,7 @@ class PaymentRequestsTest {
     void aRequestWithoutCashReceivedHasTheIdentityItHadBefore() {
         var oldBody = new OldPay(2L, List.of(new OldLine("CASH", 20_000L, null), new OldLine("NEQUI", 25_000L, "NQ123456")));
         var sameBodyNow = new PaymentRequests.Pay(2L, List.of(new PaymentRequests.Line("CASH", 20_000L, null, null),
-                new PaymentRequests.Line("NEQUI", 25_000L, "NQ123456", null)));
+                new PaymentRequests.Line("NEQUI", 25_000L, "NQ123456", null)), null);
         assertThat(JSON.writeValueAsString(sameBodyNow)).isEqualTo(JSON.writeValueAsString(oldBody));
     }
 

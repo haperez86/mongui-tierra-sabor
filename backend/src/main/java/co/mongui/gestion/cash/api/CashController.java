@@ -1,6 +1,7 @@
 package co.mongui.gestion.cash.api;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import co.mongui.gestion.cash.application.CashHistoryService;
 import co.mongui.gestion.cash.domain.CashMovementType;
 import co.mongui.gestion.cash.application.CashService;
+import co.mongui.gestion.cash.infrastructure.OpenBalanceQueries;
 import co.mongui.gestion.shared.error.BusinessException;
 import co.mongui.gestion.shared.idempotency.IdempotencyService;
 import co.mongui.gestion.shared.security.CurrentUser;
@@ -48,11 +50,22 @@ class CashController {
     private final AppUserRepository users;
     private final IdempotencyService idempotency;
 
-    CashController(CashService cash, CashHistoryService history, AppUserRepository users, IdempotencyService idempotency) {
+    CashController(CashService cash, CashHistoryService history, AppUserRepository users, IdempotencyService idempotency,
+            OpenBalanceQueries openBalances) {
         this.cash = cash;
         this.history = history;
         this.users = users;
         this.idempotency = idempotency;
+        this.openBalances = openBalances;
+    }
+
+    private final OpenBalanceQueries openBalances;
+
+    /** Cuentas abonadas con saldo: se avisa al cerrar la caja, sin bloquear; el saldo se cobra en otro turno. */
+    @GetMapping("/current/open-balances")
+    @PreAuthorize("hasRole('ADMIN')")
+    List<OpenBalanceQueries.OpenBalance> openBalances() {
+        return openBalances.list();
     }
 
     @PostMapping

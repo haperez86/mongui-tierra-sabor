@@ -280,3 +280,125 @@
     width: 100%;
   }
 }
+
+.balance-box {
+  grid-area: due;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+
+  div {
+    min-width: 0;
+  }
+
+  dt {
+    font-size: 12px;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: 20px;
+    color: var(--coffee);
+    font-variant-numeric: lining-nums tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  // The balance takes its own row: at 390 px three figures side by side broke the amounts.
+  .pending {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .pending dd {
+    font-size: 30px;
+    font-weight: 700;
+  }
+}
+
+.abono-done {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-btn);
+
+  p {
+    margin: 0 0 8px;
+  }
+}
+
+.abonos {
+  margin-bottom: 14px;
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  li.voided {
+    opacity: 0.6;
+    text-decoration: line-through;
+  }
+
+  .abono-time {
+    grid-area: 1 / 1;
+  }
+
+  .abono-value {
+    grid-area: 1 / 2;
+  }
+
+  li button {
+    grid-area: 2 / 2;
+  }
+
+  .abono-methods {
+    grid-area: 2 / 1;
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+
+  .abono-value {
+    text-align: right;
+  }
+}
+
+.abono-field {
+  margin: 0 0 12px;
+
+  input {
+    font-size: 22px;
+  }
+}
+
+// Printing a partial-payment receipt: only the receipt reaches the paper.
+@media print {
+  :host {
+    position: static;
+    display: block;
+  }
+
+  .sheet {
+    display: none;
+  }
+}

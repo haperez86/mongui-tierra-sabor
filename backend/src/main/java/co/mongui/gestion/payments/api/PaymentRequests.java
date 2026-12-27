@@ -23,7 +23,12 @@ final class PaymentRequests {
      * Cobro: la versión de la cuenta que vio el cajero y las líneas por medio. {@code lines} puede ir vacío solo si la
      * cuenta no tiene platos cobrables (total 0); el servicio lo valida contra el total.
      */
-    record Pay(@NotNull Long expectedVersion, @NotNull @Size(max = 10) @Valid List<Line> lines) {
+    record Pay(@NotNull Long expectedVersion, @NotNull @Size(max = 10) @Valid List<Line> lines,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean confirmDuplicate) {
+    }
+
+    /** «Cerrar cuenta» cuando los abonos ya cubren el total. */
+    record Close(@NotNull Long expectedVersion) {
     }
 
     /**

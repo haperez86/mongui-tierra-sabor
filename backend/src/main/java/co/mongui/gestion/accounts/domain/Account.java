@@ -44,6 +44,10 @@ public class Account {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    /** Saldo no cobrado de una cuenta abonada que el administrador cerró; no es venta ni efectivo. */
+    @Column(name = "written_off_amount")
+    private Long writtenOffAmount;
+
     @Column(nullable = false)
     private long version;
 
@@ -166,6 +170,37 @@ public class Account {
             throw new IllegalStateException("Solo una cuenta viva admite correcciones: " + status);
         }
         version++;
+    }
+
+    /** Un abono que deja saldo: la cuenta sigue en cobro, pero lo cobrable cambió y sube la versión. */
+    public void registerPayment() {
+        if (status != AccountStatus.PAYMENT_REQUESTED) {
+            throw new IllegalStateException("Solo una cuenta PAYMENT_REQUESTED recibe abonos: " + status);
+        }
+        version++;
+    }
+
+    /** Libera la mesa de una cuenta abonada dejando {@code balance} como saldo no cobrado. */
+    public void writeOff(Instant now, long balance) {
+        release(now);
+        writtenOffAmount = balance;
+    }
+
+    /**
+     * Cierra como pagada, desde {@code OPEN} o {@code PAYMENT_REQUESTED}, una cuenta cuyos abonos ya cubren lo
+     * entregado: no hay pérdida.
+     */
+    public void closeAsPaid(Instant now) {
+        if (!isLive()) {
+            throw new IllegalStateException("Solo una cuenta viva se cierra: " + status);
+        }
+        status = AccountStatus.CLOSED;
+        closedAt = now;
+        version++;
+    }
+
+    public Long getWrittenOffAmount() {
+        return writtenOffAmount;
     }
 
     /**

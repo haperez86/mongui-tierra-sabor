@@ -51,6 +51,12 @@
       <dt>Ticket promedio</dt>
       <dd data-testid="rp-average">{{ r.averageTicket | cop }}</dd>
     </div>
+    @if (r.writtenOffTotal) {
+      <div class="tile">
+        <dt>Saldo no cobrado ({{ r.writtenOffAccounts }} {{ r.writtenOffAccounts === 1 ? 'cuenta' : 'cuentas' }})</dt>
+        <dd data-testid="rp-written-off">{{ r.writtenOffTotal | cop }}</dd>
+      </div>
+    }
   </dl>
 
   <div class="columns">

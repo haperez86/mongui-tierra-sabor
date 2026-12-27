@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.mongui.gestion.accounts.domain.Account;
 import co.mongui.gestion.accounts.domain.AccountStatus;
+import co.mongui.gestion.payments.infrastructure.PaymentRepository;
 import co.mongui.gestion.accounts.domain.CommandItem;
 import co.mongui.gestion.accounts.domain.ItemStatus;
 import co.mongui.gestion.accounts.infrastructure.AccountRepository;
@@ -36,6 +37,7 @@ public class ItemCancellationService {
     public static final String ACCOUNT_NOT_REMOVABLE = "Solo se quitan platos de una cuenta abierta o con cierre solicitado. Para una cuenta cobrada, anula el cobro.";
     public static final String STALE_ACCOUNT = "La cuenta cambió mientras la revisabas. Actualiza e inténtalo de nuevo.";
     public static final String ITEM_ALREADY_CANCELLED = "El plato ya estaba cancelado.";
+    public static final String BELOW_PAID_AMOUNT = "No se puede quitar: el total quedaría por debajo de lo ya abonado.";
     public static final String REQUIRES_APPROVAL = "El plato ya salió de pendiente: solo un administrador lo cancela.";
 
     /** Plato cancelado y la versión de la cuenta tras la cancelación. */
@@ -50,8 +52,10 @@ public class ItemCancellationService {
     private final SaleStockService stock;
     private final Clock clock;
 
+    private final PaymentRepository payments;
+
     public ItemCancellationService(CommandItemRepository items, AccountRepository accounts,
-            ApplicationEventPublisher events, RealtimeEvents realtime, ItemAlerts alerts, SaleStockService stock, Clock clock) {
+            ApplicationEventPublisher events, RealtimeEvents realtime, ItemAlerts alerts, SaleStockService stock, Clock clock, PaymentRepository payments) {
         this.items = items;
         this.accounts = accounts;
         this.events = events;
@@ -59,6 +63,7 @@ public class ItemCancellationService {
         this.alerts = alerts;
         this.stock = stock;
         this.clock = clock;
+        this.payments = payments;
     }
 
     @Transactional
@@ -79,6 +84,7 @@ public class ItemCancellationService {
         if (role == Role.WAITER && item.getStatus() != ItemStatus.PENDING) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "REQUIRES_APPROVAL", REQUIRES_APPROVAL);
         }
+        requireTotalCoversPayments(accountId, item);
         Instant now = clock.instant();
         applyCancellation(item, userId, now);
         account.registerCancellation();
@@ -89,6 +95,18 @@ public class ItemCancellationService {
         // Con el plato fuera, los restantes pueden haber quedado todos listos: resumen "comanda completa" (E6-6).
         alerts.commandProgress(item.getCommandId(), accountId);
         return new Cancelled(item.getId(), item.getStatus(), account.getVersion());
+    }
+
+    /** El total sin este plato no puede quedar por debajo de lo abonado. Con la cuenta ya bloqueada. */
+    private void requireTotalCoversPayments(long accountId, CommandItem item) {
+        long paid = payments.activeTotal(accountId);
+        if (paid == 0) {
+            return;
+        }
+        long total = items.findByAccountIdOrderByIdAsc(accountId).stream().mapToLong(CommandItem::subtotal).sum();
+        if (total - item.subtotal() < paid) {
+            throw BusinessException.coded(HttpStatus.CONFLICT, "BELOW_PAID_AMOUNT", BELOW_PAID_AMOUNT);
+        }
     }
 
     /** Plato quitado por corrección: lo que había antes, si se repuso stock y la versión de la cuenta tras el cambio. */
@@ -122,6 +140,7 @@ public class ItemCancellationService {
         if (item.getStatus() == ItemStatus.CANCELLED) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "ITEM_ALREADY_CANCELLED", ITEM_ALREADY_CANCELLED);
         }
+        requireTotalCoversPayments(accountId, item);
         ItemStatus previous = item.getStatus();
         long subtotal = item.subtotal();
         long versionBefore = account.getVersion();
@@ -150,7 +169,7 @@ public class ItemCancellationService {
      *
      * @return el plato, ya bloqueado: {@code CANCELLED} si lo cancelé, {@code DELIVERED} si ya estaba entregado
      */
-    CommandItem cancelForRelease(Account account, long itemId, long userId) {
+    public CommandItem cancelForRelease(Account account, long itemId, long userId) {
         CommandItem item = items.lockById(itemId).orElseThrow(() -> BusinessException.notFound(ItemStatusService.NOT_FOUND));
         if (item.getStatus() == ItemStatus.DELIVERED || item.getStatus() == ItemStatus.CANCELLED) {
             return item;

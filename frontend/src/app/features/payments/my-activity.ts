@@ -100,17 +100,29 @@ export class MyActivity implements OnInit {
     }
   }
 
-  /** The receipt goes through the existing receipt endpoint (CASHIER only); nothing is rebuilt locally. */
+  /** The receipt of THIS payment, as the server saved it; nothing is rebuilt locally. */
   protected async openReceipt(row: ActivityPayment): Promise<void> {
     this.receiptError.set('');
     this.receiptLoading.set(row.paymentId);
     try {
-      this.receipt.set(await this.#payments.receipt(row.accountId));
+      this.receipt.set(await this.#payments.abonoReceipt(row.accountId, row.paymentId));
     } catch (e) {
       this.receipt.set(null);
       this.receiptError.set(problemMessage(e, 'No se pudo cargar el comprobante.'));
     } finally {
       this.receiptLoading.set(null);
+    }
+  }
+
+  /** After the last partial payment the cashier can also get the receipt of the whole account. */
+  protected async openFinalReceipt(row: { readonly paymentId: number }): Promise<void> {
+    const found = this.rows().find((r) => r.paymentId === row.paymentId);
+    if (!found) return;
+    this.receiptError.set('');
+    try {
+      this.receipt.set(await this.#payments.receipt(found.accountId));
+    } catch (e) {
+      this.receiptError.set(problemMessage(e, 'No se pudo cargar el comprobante.'));
     }
   }
 

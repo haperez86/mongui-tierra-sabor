@@ -14,7 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-/** Pago único de una cuenta (UNIQUE(account_id)). Solo cambia al anularlo ({@link #voidPayment}); ningún otro dato se modifica. */
+/** Un pago de una cuenta; con abonos hay varios y {@code total} es el valor de este. Solo cambia al anularlo ({@link #voidPayment}); ningún otro dato se modifica. */
 @Entity
 @Table(name = "payment")
 public class Payment {
@@ -52,6 +52,10 @@ public class Payment {
     @Column(name = "voided_by")
     private Long voidedBy;
 
+    /** Saldo de la cuenta justo después de este pago; nulo en pagos anteriores a los abonos. */
+    @Column(name = "balance_after", updatable = false)
+    private Long balanceAfter;
+
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     @JoinColumn(name = "payment_id", nullable = false, updatable = false)
     private List<PaymentLine> lines;
@@ -68,6 +72,16 @@ public class Payment {
         this.paidAt = paidAt;
         this.cashSessionId = cashSessionId;
         this.lines = List.copyOf(lines);
+    }
+
+    public Payment(Long accountId, long total, String idempotencyKey, Long cashierId, Instant paidAt,
+            Long cashSessionId, List<PaymentLine> lines, long balanceAfter) {
+        this(accountId, total, idempotencyKey, cashierId, paidAt, cashSessionId, lines);
+        this.balanceAfter = balanceAfter;
+    }
+
+    public Long getBalanceAfter() {
+        return balanceAfter;
     }
 
     public Long getId() {

@@ -6,13 +6,19 @@ import java.util.List;
 /** Aggregate queries behind the sales report. All ranges are {@code [start, end)}. */
 public interface ReportQueries {
 
-    /** Paid accounts and the total collected. */
-    Totals paidTotals(Instant start, Instant end);
+    /** Accounts closed in the period with payments, and what was collected on those accounts (at any date). */
+    Totals closedAccounts(Instant start, Instant end);
+
+    /** Active payments registered in the period, partial ones of accounts still open included. */
+    long collected(Instant start, Instant end);
+
+    /** Partially paid accounts closed with a balance left uncollected, and that balance. Neither sales nor cash. */
+    Totals writtenOff(Instant start, Instant end);
 
     /** Every payment method in presentation order (zero when unused); inactive ones only if they were used. */
     List<MethodTotal> methodTotals(Instant start, Instant end);
 
-    /** Most sold products among the dishes of accounts paid in the period (cancelled dishes excluded). */
+    /** Most sold products among the dishes of accounts closed in the period, those with a balance written off included (cancelled dishes excluded). */
     List<ProductTotal> topProducts(Instant start, Instant end, int limit);
 
     /** Average and maximum minutes from sending a kitchen dish to marking it ready, for dishes ready in the period. */

@@ -1,5 +1,6 @@
 package co.mongui.gestion.accounts.application;
 
+import co.mongui.gestion.payments.infrastructure.PaymentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -43,6 +44,7 @@ public class TableReleaseService {
     public static final String FORCE_ADMIN_ONLY = "Solo un administrador puede liberar una mesa con pedidos sin cobrar.";
     public static final String REASON_REQUIRED = "Indica el motivo para liberar una mesa con pedidos.";
     public static final int REASON_MAX = 200;
+    public static final String HAS_PAYMENTS = "La cuenta tiene abonos: anúlalos o ciérrala con saldo no cobrado.";
 
     /** Resultado de la liberación. {@code deliveredUnpaidTotal} es el valor de lo entregado y no cobrado. */
     public record Released(long accountId, long ticketNumber, long tableId, int tableNumber, boolean forced,
@@ -59,7 +61,7 @@ public class TableReleaseService {
 
     public TableReleaseService(AccountRepository accounts, CommandItemRepository items, DiningTableRepository tables,
             TableReleaseAuditRepository audits, ItemCancellationService cancellation, RealtimeEvents realtime,
-            Clock clock) {
+            Clock clock, PaymentRepository payments) {
         this.accounts = accounts;
         this.items = items;
         this.tables = tables;
@@ -67,7 +69,10 @@ public class TableReleaseService {
         this.cancellation = cancellation;
         this.realtime = realtime;
         this.clock = clock;
+        this.payments = payments;
     }
+
+    private final PaymentRepository payments;
 
     @Transactional
     public Released release(long tableId, long expectedVersion, boolean force, String rawReason, long userId, Role role) {
@@ -92,6 +97,9 @@ public class TableReleaseService {
         }
         if (account.getVersion() != expectedVersion) {
             throw BusinessException.coded(HttpStatus.CONFLICT, "STALE_ACCOUNT", STALE);
+        }
+        if (payments.activeTotal(accountId) > 0) {
+            throw BusinessException.coded(HttpStatus.CONFLICT, "ACCOUNT_HAS_PAYMENTS", HAS_PAYMENTS);
         }
         List<LiveItemRow> orders = items.findLiveRows(accountId);
         if (!orders.isEmpty() && !force) {

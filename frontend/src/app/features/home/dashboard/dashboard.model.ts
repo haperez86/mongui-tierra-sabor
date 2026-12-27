@@ -3,7 +3,7 @@ import { KitchenBoard } from '../../kitchen/kitchen.model';
 import { StockAlert } from '../../inventory/inventory.model';
 import { DiningTable } from '../../tables/tables.model';
 
-/** Figures of the accounts card. `toCollect` is the sum of `total` of the accounts that asked for the bill. */
+/** Figures of the accounts card. `toCollect` is what is left to pay (total minus partial payments) of the accounts that asked for the bill. */
 export interface AccountsSummary {
   readonly open: number;
   readonly paymentRequested: number;
@@ -15,7 +15,7 @@ export function summarizeAccounts(accounts: readonly Account[]): AccountsSummary
   return {
     open: accounts.filter((a) => a.status === 'OPEN').length,
     paymentRequested: requested.length,
-    toCollect: requested.reduce((sum, a) => sum + a.total, 0),
+    toCollect: requested.reduce((sum, a) => sum + (a.balance ?? a.total), 0),
   };
 }
 

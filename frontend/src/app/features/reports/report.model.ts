@@ -35,6 +35,9 @@ export interface SalesReport {
   readonly paymentMethods: readonly PaymentMethodSummary[];
   readonly topProducts: readonly TopProduct[];
   readonly kitchen: KitchenTimes;
+  /** Accounts closed with an unpaid balance written off, and the amount lost. */
+  readonly writtenOffAccounts?: number;
+  readonly writtenOffTotal?: number;
 }
 
 /** Query: a month, or a free range that replaces it when both dates are given. */

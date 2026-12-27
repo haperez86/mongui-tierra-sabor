@@ -56,7 +56,8 @@ class ItemCancellationServiceTest {
         realtime = mock(RealtimeEvents.class);
         alerts = mock(ItemAlerts.class);
         stock = mock(SaleStockService.class);
-        service = new ItemCancellationService(items, accounts, events, realtime, alerts, stock, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ItemCancellationService(items, accounts, events, realtime, alerts, stock, Clock.fixed(NOW, ZoneOffset.UTC),
+                org.mockito.Mockito.mock(co.mongui.gestion.payments.infrastructure.PaymentRepository.class));
         account = new Account(3L, 1L, RESPONSIBLE, NOW);
         ReflectionTestUtils.setField(account, "id", 10L);
         when(accounts.lockById(10L)).thenReturn(Optional.of(account));

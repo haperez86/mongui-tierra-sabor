@@ -3,7 +3,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CashSession } from './cash.model';
-import { CASH_CLOSE_URL, CASH_COUNT_URL, CASH_CURRENT_URL } from './cash.service';
+import { CASH_CLOSE_URL, CASH_COUNT_URL, CASH_CURRENT_URL, CASH_OPEN_BALANCES_URL } from './cash.service';
 import { ArqueoPage } from './arqueo-page';
 
 const OPEN: CashSession = {
@@ -39,6 +39,13 @@ describe('ArqueoPage (admin)', () => {
     await settle();
   }
 
+  /** Presses "Cerrar caja" and answers the pending balances the dialog warns about. */
+  async function askClose(balances: object[] = []): Promise<void> {
+    btn('[data-testid="close-cash"]').click();
+    http.expectOne(CASH_OPEN_BALANCES_URL).flush(balances);
+    await settle();
+  }
+
   async function create(current: CashSession | 'closed' | { status: number; code: string | null }): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
@@ -70,7 +77,7 @@ describe('ArqueoPage (admin)', () => {
     await create({ ...COUNTED, closeRequired: true });
     expect(text('[data-testid="close-pending"]')).toContain('La caja del 06/12/2026 no se ha cerrado.');
     expect($('[data-testid="close-pending-go"]')).toBeNull();
-    btn('[data-testid="close-cash"]').click();
+    await askClose();
     await settle();
     btn('[data-testid="close-confirm"]').click();
     http.expectOne(CASH_CLOSE_URL).flush(CLOSED);
@@ -252,7 +259,7 @@ describe('ArqueoPage (admin)', () => {
     it('the close dialog and the closed summary recap the methods apart from the cash', async () => {
       const counted: CashSession = { ...COUNTED, electronic: [{ ...NEQUI, reported: 30000, difference: 2000 }, DAVI] };
       await create(counted);
-      btn('[data-testid="close-cash"]').click();
+      await askClose();
       await settle();
       const recap = document.body.querySelector('[data-testid="electronic-recap"]')!;
       expect(recap.textContent).toContain('no son efectivo del cajón');
@@ -276,7 +283,7 @@ describe('ArqueoPage (admin)', () => {
 
   it('confirms the close showing expected, counted and difference; cancelling sends nothing', async () => {
     await create(COUNTED);
-    btn('[data-testid="close-cash"]').click();
+    await askClose();
     await settle();
     expect(text('[data-testid="close-expected"]')).toMatch(/150\.000/);
     expect(text('[data-testid="close-counted"]')).toMatch(/145\.000/);
@@ -287,9 +294,29 @@ describe('ArqueoPage (admin)', () => {
     http.expectNone(CASH_CLOSE_URL);
   });
 
-  it('closes with no body and shows the closed summary, then points to Caja to open again', async () => {
+  it('warns about the accounts with a pending balance and still lets the register close', async () => {
+    await create(COUNTED);
+    await askClose([{ accountId: 5, ticketNumber: 12, tableNumber: 4, total: 640000, paid: 300000, balance: 340000 }]);
+    const warning = document.body.querySelector('[data-testid="close-open-balances"]')!;
+    expect(warning.textContent).toContain('Mesa 4');
+    expect(warning.textContent).toMatch(/340\.000/);
+    expect(btn('[data-testid="close-confirm"]').disabled).toBe(false);
+  });
+
+  it('keeps the close blocked while the balances load and allows it, warned, when they cannot be read', async () => {
     await create(COUNTED);
     btn('[data-testid="close-cash"]').click();
+    await settle();
+    expect(btn('[data-testid="close-confirm"]').disabled).toBe(true);
+    http.expectOne(CASH_OPEN_BALANCES_URL).flush({}, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(document.body.querySelector('[data-testid="close-balances-error"]')).not.toBeNull();
+    expect(btn('[data-testid="close-confirm"]').disabled).toBe(false);
+  });
+
+  it('closes with no body and shows the closed summary, then points to Caja to open again', async () => {
+    await create(COUNTED);
+    await askClose();
     await settle();
     btn('[data-testid="close-confirm"]').click();
     const req = http.expectOne(CASH_CLOSE_URL);
@@ -310,7 +337,7 @@ describe('ArqueoPage (admin)', () => {
     ['COUNT_STALE', 'vuelve a guardarlo para cerrar'],
   ])('%s shows its Spanish message, closes the dialog and reloads the session', async (code, message) => {
     await create(COUNTED);
-    btn('[data-testid="close-cash"]').click();
+    await askClose();
     await settle();
     btn('[data-testid="close-confirm"]').click();
     http.expectOne(CASH_CLOSE_URL).flush({ status: 409, code, detail: 'x' }, { status: 409, statusText: 'Conflict' });
@@ -324,7 +351,7 @@ describe('ArqueoPage (admin)', () => {
 
   it('CASH_NOT_OPEN on close reloads into the closed register', async () => {
     await create(COUNTED);
-    btn('[data-testid="close-cash"]').click();
+    await askClose();
     await settle();
     btn('[data-testid="close-confirm"]').click();
     http.expectOne(CASH_CLOSE_URL).flush({ status: 409, code: 'CASH_NOT_OPEN', detail: 'x' }, { status: 409, statusText: 'Conflict' });
@@ -336,7 +363,7 @@ describe('ArqueoPage (admin)', () => {
 
   it('a double tap on confirm sends one request', async () => {
     await create(COUNTED);
-    btn('[data-testid="close-cash"]').click();
+    await askClose();
     await settle();
     btn('[data-testid="close-confirm"]').click();
     btn('[data-testid="close-confirm"]').click();

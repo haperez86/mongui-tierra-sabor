@@ -384,3 +384,27 @@ data: {"notificationId":77,"itemId":22,"table":4,"product":"Papas fritas","quant
 | RP-01 responsable | `403 NOT_RESPONSIBLE` |
 | RP-06 | `confirm_undelivered` |
 | RP-08 | `OUT_OF_STOCK` + movimientos `SALE` (Fase 4B; la Fase 5 solo publica el evento interno de envío) |
+
+## Cobro por partes (abonos)
+
+Interruptor `app.payments.partial-enabled` (variable `APP_PARTIAL_PAYMENTS_ENABLED`, apagado por defecto). Apagado no se crean abonos parciales; las cuentas que ya tienen abonos se pueden terminar de pagar, anular o cerrar. Saldo = platos no cancelados − abonos activos.
+
+| Método y ruta | Rol | Comportamiento |
+|---|---|---|
+| `POST /accounts/{id}/payment` | CASHIER | «Cobrar todo»: las líneas suman el saldo; cierra la cuenta. Acepta `confirmDuplicate` |
+| `POST /accounts/{id}/payments` | CASHIER | Abono `{expectedVersion, lines, confirmDuplicate?}` con `0 < suma ≤ saldo`; `Idempotency-Key` obligatoria. `201 {paymentId, accountId, accountStatus, amount, balance, version, paidAt, lines}` |
+| `GET /accounts/{id}/payments` | CASHIER, ADMIN | `{accountId, status, total, paid, balance, version, partialEnabled, payments[]}` |
+| `GET /accounts/{id}/payments/{paymentId}` | CASHIER, ADMIN | Comprobante de un abono, con `accountTotal`, `paidBefore` y `balanceAfter`; cualquier cajero puede reimprimirlo |
+| `GET /accounts/{id}/payment` | CASHIER, ADMIN | Comprobante final; con varios abonos agrega `payments[]` |
+| `POST /accounts/{id}/close-settled` | CASHIER | Cierra una cuenta que los abonos ya cubren `{expectedVersion}` |
+| `POST /corrections/payments/{paymentId}/void` | ADMIN | Anula un abono de una cuenta viva `{expectedVersion, reason}`; su caja debe estar abierta |
+| `POST /corrections/accounts/{accountId}/write-off` | ADMIN | Cierra con saldo no cobrado `{expectedVersion, reason}` |
+| `GET /cash-sessions/current/open-balances` | ADMIN | Cuentas con abonos y saldo; el cierre de caja las avisa sin bloquear |
+
+`GET /accounts` y `GET /accounts/{id}` agregan `paid` y `balance`; el detalle agrega `partialPaymentsEnabled`.
+
+**Saldo no cobrado:** monto = entregado − abonos activos. Los platos sin entregar se cancelan como al liberar la mesa. Si da 0, la cuenta se cierra como cobrada (`CLOSED`); si es negativo, `409 PAID_EXCEEDS_DELIVERED {delivered, paid, difference}` sin cambios; si es positivo, `CANCELLED` con `written_off_amount`.
+
+**Errores:** `PAYMENT_EXCEEDS_BALANCE`, `PARTIAL_PAYMENTS_DISABLED`, `BALANCE_SETTLED`, `BALANCE_PENDING`, `PAYMENT_REFERENCE_REPEATED`, `DUPLICATE_PAYMENT_SUSPECTED {previousPaidAt, amount, method}`, `BELOW_PAID_AMOUNT`, `ACCOUNT_HAS_PAYMENTS`, `NO_ACTIVE_PAYMENTS`, `PAYMENT_ALREADY_VOIDED`.
+
+**Informes:** recaudado = abonos activos; «cuentas cobradas» y ticket promedio cuentan solo cuentas cerradas; el saldo no cobrado va aparte (`writtenOffAccounts`, `writtenOffTotal`).

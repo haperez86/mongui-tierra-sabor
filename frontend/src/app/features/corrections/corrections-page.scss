@@ -43,3 +43,11 @@
   color: var(--danger);
   overflow-wrap: anywhere;
 }
+
+// Printing a receipt: only the receipt reaches the paper.
+@media print {
+  .page-head,
+  section {
+    display: none;
+  }
+}

@@ -73,6 +73,9 @@
   }
 
   <p class="grand-total">Total <b data-testid="account-total">{{ money(a.total) }}</b></p>
+  @if (a.paid) {
+    <p class="muted" data-testid="account-balance">Abonado {{ money(a.paid) }} · Saldo <b>{{ money(a.balance ?? 0) }}</b></p>
+  }
 
   @if (supervising()) {
     <!-- supervision only -->

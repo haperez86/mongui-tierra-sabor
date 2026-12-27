@@ -27,6 +27,9 @@ export interface OpenAccount {
   readonly version: number;
   readonly total: number;
   readonly items: readonly OpenAccountItem[];
+  /** Active partial payments (absent or 0 without them) and what is left, as the server computes it. */
+  readonly paid?: number;
+  readonly balance?: number;
 }
 
 export interface PaidAccount {
@@ -56,13 +59,15 @@ export interface CashSessionRow {
   readonly blockedReason: string | null;
 }
 
-export type AuditKind = 'TABLE_RELEASE' | 'ITEM_REMOVED' | 'ACCOUNT_VOIDED' | 'CASH_SESSION_VOIDED' | 'DATA_RESET';
+export type AuditKind = 'TABLE_RELEASE' | 'ITEM_REMOVED' | 'ACCOUNT_VOIDED' | 'CASH_SESSION_VOIDED' | 'PARTIAL_PAYMENT_VOIDED' | 'BALANCE_WRITTEN_OFF' | 'DATA_RESET';
 
 export const AUDIT_KIND_LABELS: Record<AuditKind, string> = {
   TABLE_RELEASE: 'Mesa liberada',
   ITEM_REMOVED: 'Producto quitado',
   ACCOUNT_VOIDED: 'Cobro anulado',
   CASH_SESSION_VOIDED: 'Caja anulada',
+  PARTIAL_PAYMENT_VOIDED: 'Abono anulado',
+  BALANCE_WRITTEN_OFF: 'Saldo no cobrado',
   DATA_RESET: 'Datos reiniciados',
 };
 
@@ -98,6 +103,12 @@ export interface VoidAccountBody {
 }
 
 export interface VoidCashBody {
+  readonly expectedVersion: number;
+  readonly reason: string;
+}
+
+/** Body of the two partial-payment corrections. */
+export interface AbonoCorrectionBody {
   readonly expectedVersion: number;
   readonly reason: string;
 }

@@ -198,10 +198,10 @@ describe('MyActivity', () => {
     await settle();
   });
 
-  it('Comprobante reads the existing receipt endpoint of that account and shows references, applied value and change', async () => {
+  it('Comprobante reads the receipt of that payment and shows references, applied value and change', async () => {
     await create();
     all('[data-testid="ma-receipt"]')[1].click();
-    http.expectOne(`${ACCOUNTS_URL}/4/payment`).flush({
+    http.expectOne(`${ACCOUNTS_URL}/4/payments/10`).flush({
       paymentId: 10, ticketNumber: 104, tableNumber: 2, total: 50_000, paidAt: '2026-12-06T19:00:00Z',
       lines: [{ method: 'NEQUI', methodName: 'Nequi', amount: 30_000, reference: 'NQ-77' }, { method: 'CASH', methodName: 'Efectivo', amount: 20_000 }],
     });
@@ -218,7 +218,7 @@ describe('MyActivity', () => {
   it('a receipt that cannot be read says so and keeps the list', async () => {
     await create();
     all('[data-testid="ma-receipt"]')[0].click();
-    http.expectOne(`${ACCOUNTS_URL}/5/payment`).flush({ detail: 'no' }, { status: 404, statusText: 'Not Found' });
+    http.expectOne(`${ACCOUNTS_URL}/5/payments/11`).flush({ detail: 'no' }, { status: 404, statusText: 'Not Found' });
     await settle();
     expect($('[data-testid="ma-receipt-error"]')).not.toBeNull();
     expect(all('[data-testid="ma-row"]')).toHaveLength(2);

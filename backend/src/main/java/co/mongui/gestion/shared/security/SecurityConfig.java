@@ -60,8 +60,13 @@ class SecurityConfig {
                                 .hasAnyRole("ADMIN", "CASHIER", "WAITER")
                         // Cobro y medios de pago: cobra solo el cajero; el cajero y el administrador ven los medios.
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts/*/payment").hasRole("CASHIER")
-                        // El comprobante (con las referencias de cada línea) lo consulta solo el cajero.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/payment").hasRole("CASHIER")
+                        // El comprobante (con las referencias de cada línea) lo consultan el cajero y el administrador.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/payment").hasAnyRole("CASHIER", "ADMIN")
+                        // Abonos y cierre de una cuenta ya cubierta: solo el cajero; el administrador los consulta.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts/*/payments", "/api/v1/accounts/*/close-settled")
+                                .hasRole("CASHIER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/payments", "/api/v1/accounts/*/payments/*")
+                                .hasAnyRole("CASHIER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payment-methods").hasAnyRole("CASHIER", "ADMIN")
                         // Mi actividad: el cajero consulta solo sus propios cobros (la identidad sale del token).
                         .requestMatchers("/api/v1/cashier", "/api/v1/cashier/**").hasRole("CASHIER")

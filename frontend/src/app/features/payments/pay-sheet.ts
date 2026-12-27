@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { problemCode } from '../../shared/forms/problem-code';
 import { AccountDetail, formatCop } from '../accounts/accounts.model';
@@ -12,11 +12,17 @@ import {
   PaymentLine,
   PaymentMethod,
   PaymentResult,
+  AbonoResult,
+  DuplicateSuspect,
+  PaymentReceipt,
   REFERENCE_MAX,
+  Statement,
   ReferenceRule,
   referenceRule,
 } from './payments.model';
+import { PaymentReceiptTicket } from './payment-receipt';
 import { PaymentsService } from './payments.service';
+import { formatWhen } from '../orders/orders.model';
 
 interface FormLine {
   /** Local id of the line. */
@@ -44,14 +50,21 @@ function parseAmount(raw: string): number | null {
 
 const AMOUNT_HINT = 'Escribe pesos enteros, por ejemplo 80500 o 80.500.';
 
+export const RECORDED_MAYBE_MESSAGE = 'La cuenta cambió: revisa los abonos antes de intentar otra vez.';
+export const NOT_RECORDED_MESSAGE = 'No se registró nada. Puedes reintentar.';
+export const RELOAD_FAILED_MESSAGE = 'No pudimos confirmar si quedó registrado. Recarga la cuenta antes de intentar otra vez.';
+
 /**
  * The payment step of "Cobrar": big method buttons, the cash handed over with quick amounts and the change in large type,
  * optional split between several methods, and the confirmation. A bottom sheet on phones and a modal on desktop.
  * The request (lines, `expectedVersion`, idempotency key) is built exactly as before: a different body is a new key.
+ *
+ * With partial payments (switch on, or an account that already has them) it also shows total, paid and balance, the
+ * registered payments and "Abonar una parte". Without them the step is the same as ever.
  */
 @Component({
   selector: 'app-pay-sheet',
-  imports: [CdkTrapFocus],
+  imports: [CdkTrapFocus, PaymentReceiptTicket],
   host: { '(document:keydown.escape)': 'close()' },
   templateUrl: './pay-sheet.html',
   styleUrl: './pay-sheet.scss',
@@ -69,6 +82,8 @@ export class PaySheet {
   readonly refreshed = output<AccountDetail>();
   /** The account is no longer payable: the page goes back to the list with this message. */
   readonly gone = output<string>();
+  /** The partial payments already covered the total and the cashier closed the account. */
+  readonly settled = output<void>();
 
   protected readonly money = formatCop;
   protected readonly referenceMax = REFERENCE_MAX;
@@ -87,21 +102,71 @@ export class PaySheet {
   /** Line that takes "total minus the others" while a payment is split; `null` once the cashier edits it. */
   readonly #autoLid = signal<number | null>(null);
 
+  protected readonly when = formatWhen;
+  protected readonly mode = signal<'full' | 'partial'>('full');
+  /** Value of the partial payment as typed; starts empty on purpose. */
+  protected readonly abono = signal('');
+  protected readonly statement = signal<Statement | null>(null);
+  protected readonly statementError = signal(false);
+  protected readonly lastAbono = signal<AbonoResult | null>(null);
+  protected readonly duplicate = signal<DuplicateSuspect | null>(null);
+  /** After a network failure, no other attempt until the account was read again. */
+  protected readonly mustReload = signal(false);
+  protected readonly receipt = signal<PaymentReceipt | null>(null);
+
+  protected readonly paidSoFar = computed(() => this.account().paid ?? 0);
+  protected readonly balance = computed(() => this.account().balance ?? this.account().total);
+  protected readonly enabled = computed(() => this.account().partialPaymentsEnabled === true);
+  /** Total, paid and balance are shown, and the partial payment rules apply. */
+  protected readonly withAbonos = computed(() => this.enabled() || this.paidSoFar() > 0);
+  protected readonly isSettled = computed(() => this.paidSoFar() > 0 && this.balance() === 0);
+  protected readonly partial = computed(() => this.mode() === 'partial');
+  protected readonly abonoAmount = computed(() => parseAmount(this.abono()));
+  /** What the lines have to add up to; `null` while the value of the partial payment is not usable. */
+  protected readonly target = computed<number | null>(() => {
+    if (!this.partial()) return this.balance();
+    const value = this.abonoAmount();
+    return value !== null && value > 0 && value <= this.balance() ? value : null;
+  });
+  protected readonly abonoError = computed(() => {
+    if (!this.partial() || this.target() !== null) return '';
+    if (this.abono().trim() === '') return 'Escribe el valor del abono.';
+    const value = this.abonoAmount();
+    if (value === null) return `Valor del abono no válido. ${AMOUNT_HINT}`;
+    if (value === 0) return 'El abono debe ser mayor que $0.';
+    return `El abono no puede superar el saldo: ${formatCop(this.balance())}.`;
+  });
+  protected readonly lastChange = computed(() => {
+    const cash = this.lastAbono()?.lines.find((l) => l.method === 'CASH');
+    return cash?.cashChange ?? null;
+  });
+
   /** Total 0: nothing to split, the account is closed with no lines. */
   protected readonly free = computed(() => this.account().total === 0);
   protected readonly split = computed(() => this.lines().length > 1);
-  /** A single line takes the whole total; the automatic line of a split takes what the others leave, never below 0. */
+  constructor() {
+    effect(() => {
+      const account = this.account();
+      const wanted = (account.paid ?? 0) > 0;
+      untracked(() => {
+        if (wanted) void this.#loadStatement(account.id);
+        else this.statement.set(null);
+      });
+    });
+  }
+
+  /** A single line takes the whole amount to pay; the automatic line of a split takes what the others leave, never below 0. */
   protected readonly amounts = computed<readonly (number | null)[]>(() => {
     const lines = this.lines();
-    const total = this.account().total;
+    const total = this.target();
     if (lines.length === 1) return [total];
     const auto = this.#autoLid();
     const typed = lines.map((l) => parseAmount(l.amount));
     const others = typed.reduce<number>((acc, a, i) => acc + (lines[i].lid === auto ? 0 : (a ?? 0)), 0);
-    return lines.map((l, i) => (l.lid === auto ? Math.max(0, total - others) : typed[i]));
+    return lines.map((l, i) => (l.lid === auto ? (total === null ? null : Math.max(0, total - others)) : typed[i]));
   });
   protected readonly sum = computed(() => this.amounts().reduce<number>((acc, a) => acc + (a ?? 0), 0));
-  protected readonly difference = computed(() => this.account().total - this.sum());
+  protected readonly difference = computed(() => (this.target() ?? 0) - this.sum());
   protected readonly cashLine = computed(() => {
     const i = this.lines().findIndex((l) => l.method === 'CASH');
     return i < 0 ? null : { applied: this.amounts()[i] };
@@ -140,8 +205,9 @@ export class PaySheet {
     }),
   );
   protected readonly canSubmit = computed(() => {
-    if (this.sending()) return false;
-    if (this.free()) return this.lines().length === 0;
+    if (this.sending() || this.mustReload()) return false;
+    if (this.free() || this.isSettled()) return this.lines().length === 0;
+    if (this.target() === null) return false;
     return this.lines().length > 0 && this.amounts().every((a) => a !== null && a > 0) && !this.repeated() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
   });
   protected readonly receivedInvalid = computed(() => !!this.cashLine() && this.received().trim() !== '' && this.receivedAmount() === null);
@@ -152,7 +218,8 @@ export class PaySheet {
    * a repeated method (`error`) or the "Faltan / Sobran" summary of a split.
    */
   protected readonly blockReason = computed(() => {
-    if (this.canSubmit() || this.sending() || this.confirming() || this.free()) return '';
+    if (this.canSubmit() || this.sending() || this.confirming() || this.free() || this.isSettled() || this.mustReload()) return '';
+    if (this.abonoError()) return this.abonoError();
     // The shortage goes first: it is shown only here, so no other reason may hide it.
     if (this.shortBy() > 0) return `El efectivo recibido no alcanza: faltan ${formatCop(this.shortBy())}.`;
     if (this.repeated()) return '';
@@ -216,8 +283,23 @@ export class PaySheet {
     this.#edit((list) => list.map((l) => (l.lid === lid ? { ...l, amount } : l)));
   }
 
+  /** The received cash is part of the body, so it renews the key like any other edit. */
   protected setReceived(value: string): void {
     this.received.set(value);
+    this.duplicate.set(null);
+    this.serverError.set('');
+    this.#key.set(newIdempotencyKey());
+  }
+
+  protected setMode(mode: 'full' | 'partial'): void {
+    this.#reset();
+    this.lastAbono.set(null);
+    this.mode.set(mode);
+  }
+
+  protected setAbono(value: string): void {
+    this.abono.set(value);
+    this.#edit((list) => list);
   }
 
   protected ruleOf(method: string): ReferenceRule {
@@ -231,7 +313,7 @@ export class PaySheet {
   /** Text of the amount input: the computed value for the automatic line, what was typed for the others. */
   protected shownAmount(index: number): string {
     const line = this.lines()[index];
-    return line.lid === this.#autoLid() ? String(this.amounts()[index]) : line.amount;
+    return line.lid === this.#autoLid() ? String(this.amounts()[index] ?? '') : line.amount;
   }
 
   protected inputOf(event: Event): string {
@@ -247,11 +329,116 @@ export class PaySheet {
     if (!this.sending()) this.confirming.set(false);
   }
 
-  protected async submit(): Promise<void> {
+  protected async submit(confirmDuplicate = false): Promise<void> {
     const account = this.account();
     if (!this.canSubmit()) return;
-    // Each line sends only its own reference, and only when its method takes one.
-    const body: PaymentLine[] = this.lines().map((l, i) => {
+    this.sending.set(true);
+    this.serverError.set('');
+    this.duplicate.set(null);
+    try {
+      if (this.isSettled()) {
+        await this.#payments.closeSettled(account.id, account.version);
+        this.settled.emit();
+      } else if (this.partial()) {
+        const result = await this.#payments.payPart(account.id, this.#key(), account.version, this.#body(), confirmDuplicate);
+        if (result.accountStatus === 'CLOSED') {
+          this.paid.emit({
+            paymentId: result.paymentId,
+            account: { id: account.id, status: 'CLOSED' },
+            table: { id: account.table.id, status: 'FREE' },
+            total: result.amount,
+            lines: result.lines,
+            paidAt: result.paidAt,
+          });
+        } else {
+          await this.#afterAbono(result);
+        }
+      } else {
+        this.paid.emit(await this.#payments.pay(account.id, this.#key(), account.version, this.#body(), confirmDuplicate));
+      }
+    } catch (e) {
+      await this.#fail(e, account.id, account.version);
+    } finally {
+      this.sending.set(false);
+      this.confirming.set(false);
+    }
+  }
+
+  /** The same payment, confirmed by the cashier as a different one from the look-alike. */
+  protected async confirmDuplicate(): Promise<void> {
+    this.#key.set(newIdempotencyKey());
+    await this.submit(true);
+  }
+
+  protected dismissDuplicate(): void {
+    this.duplicate.set(null);
+  }
+
+  protected async printAbono(paymentId: number): Promise<void> {
+    try {
+      this.receipt.set(await this.#payments.abonoReceipt(this.account().id, paymentId));
+      // Printed once the receipt is on the page.
+      setTimeout(() => window.print());
+    } catch (e) {
+      this.serverError.set(problemMessage(e, 'No se pudo cargar el comprobante.'));
+    }
+  }
+
+  /** Reads the account again after an attempt with an unknown outcome. */
+  protected async reload(sentVersion = this.account().version): Promise<void> {
+    let detail: AccountDetail;
+    try {
+      detail = await this.#payments.detail(this.account().id);
+    } catch {
+      this.mustReload.set(true);
+      this.serverError.set(RELOAD_FAILED_MESSAGE);
+      return;
+    }
+    this.mustReload.set(false);
+    if (detail.status !== 'PAYMENT_REQUESTED') {
+      this.gone.emit('La cuenta ya no está por cobrar. Revisa el historial: el cobro puede haber quedado registrado.');
+      return;
+    }
+    if (detail.version !== sentVersion) {
+      this.#reset();
+      this.serverError.set(RECORDED_MAYBE_MESSAGE);
+    } else {
+      // Same version: nothing was saved. Lines and key stay, so the retry cannot charge twice.
+      this.serverError.set(NOT_RECORDED_MESSAGE);
+    }
+    this.refreshed.emit(detail);
+  }
+
+  /** The balance is left to pay: the cashier stays on the account, ready for the next one. */
+  async #afterAbono(result: AbonoResult): Promise<void> {
+    this.#reset();
+    this.mode.set('full');
+    this.lastAbono.set(result);
+    try {
+      this.refreshed.emit(await this.#payments.detail(result.accountId));
+    } catch {
+      this.mustReload.set(true);
+      this.serverError.set('El abono quedó registrado, pero no pudimos actualizar la cuenta. Recárgala antes de seguir.');
+    }
+  }
+
+  protected retryStatement(): void {
+    void this.#loadStatement(this.account().id);
+  }
+
+  async #loadStatement(accountId: number): Promise<void> {
+    this.statementError.set(false);
+    try {
+      this.statement.set(await this.#payments.statement(accountId));
+    } catch {
+      this.statement.set(null);
+      this.statementError.set(true);
+    }
+  }
+
+  /** Each line sends only its own reference, and only when its method takes one. */
+  #body(): PaymentLine[] {
+    return this.lines().map((l, i) => {
       const reference = this.ruleOf(l.method) === 'none' ? '' : l.reference.trim();
       const cashReceivedAmount = l.method === 'CASH' ? this.receivedAmount() : null;
       return {
@@ -261,22 +448,16 @@ export class PaySheet {
         ...(cashReceivedAmount !== null ? { cashReceivedAmount } : {}),
       };
     });
-    this.sending.set(true);
-    this.serverError.set('');
-    try {
-      this.paid.emit(await this.#payments.pay(account.id, this.#key(), account.version, body));
-    } catch (e) {
-      await this.#fail(e, account.id);
-    } finally {
-      this.sending.set(false);
-      this.confirming.set(false);
-    }
   }
 
-  async #fail(e: unknown, accountId: number): Promise<void> {
+  async #fail(e: unknown, accountId: number, sentVersion: number): Promise<void> {
     const code = problemCode(e);
     const known = code ? PAYMENT_ERROR_MESSAGES[code] : undefined;
-    if (code === 'STALE_ACCOUNT') {
+    if (code === 'DUPLICATE_PAYMENT_SUSPECTED') {
+      this.duplicate.set((e as HttpErrorResponse).error as DuplicateSuspect);
+      return;
+    }
+    if (code === 'STALE_ACCOUNT' || code === 'PAYMENT_EXCEEDS_BALANCE' || code === 'BALANCE_SETTLED' || code === 'BALANCE_PENDING') {
       // The account changed under the cashier: reload it and stay on it, with a new body (new version) and key.
       try {
         this.refreshed.emit(await this.#payments.detail(accountId));
@@ -304,6 +485,8 @@ export class PaySheet {
     } else {
       // Network failure included: lines and key stay, so retrying the identical body cannot charge twice.
       this.serverError.set(problemMessage(e, PAYMENT_FAILED_MESSAGE));
+      const unknownOutcome = e instanceof HttpErrorResponse && (e.status === 0 || e.status >= 500);
+      if (unknownOutcome && this.withAbonos()) await this.reload(sentVersion);
     }
   }
 
@@ -312,6 +495,8 @@ export class PaySheet {
     this.lines.set([]);
     this.#autoLid.set(null);
     this.received.set('');
+    this.abono.set('');
+    this.duplicate.set(null);
     this.serverError.set('');
     this.#key.set(newIdempotencyKey());
   }
@@ -319,6 +504,8 @@ export class PaySheet {
   /** Any edit of the lines is a different body: new key, and the previous server error no longer applies. */
   #edit(change: (list: readonly FormLine[]) => readonly FormLine[]): void {
     this.lines.update(change);
+    // The question was about the previous body.
+    this.duplicate.set(null);
     this.serverError.set('');
     this.#key.set(newIdempotencyKey());
   }

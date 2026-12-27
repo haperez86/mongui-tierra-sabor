@@ -368,3 +368,15 @@
     display: none;
   }
 }
+
+.total small {
+  margin-right: 4px;
+  font-size: 13px;
+}
+
+.total .secondary {
+  display: block;
+  font-weight: 600;
+  color: var(--label);
+  text-align: right;
+}

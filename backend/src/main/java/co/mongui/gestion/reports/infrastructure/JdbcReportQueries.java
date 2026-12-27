@@ -20,10 +20,27 @@ class JdbcReportQueries implements ReportQueries {
     }
 
     @Override
-    public Totals paidTotals(Instant start, Instant end) {
+    public Totals closedAccounts(Instant start, Instant end) {
         return jdbc.queryForObject("""
-                select count(*), coalesce(sum(total), 0) from payment
+                select count(distinct a.id), coalesce(sum(p.total), 0)
+                from account a join payment p on p.account_id = a.id and p.status = 'ACTIVE'
+                where a.status = 'CLOSED' and a.closed_at >= ? and a.closed_at < ?
+                """, (rs, i) -> new Totals(rs.getLong(1), rs.getLong(2)), ts(start), ts(end));
+    }
+
+    @Override
+    public long collected(Instant start, Instant end) {
+        return jdbc.queryForObject("""
+                select coalesce(sum(total), 0) from payment
                 where paid_at >= ? and paid_at < ? and status = 'ACTIVE'
+                """, Long.class, ts(start), ts(end));
+    }
+
+    @Override
+    public Totals writtenOff(Instant start, Instant end) {
+        return jdbc.queryForObject("""
+                select count(*), coalesce(sum(written_off_amount), 0) from account
+                where written_off_amount is not null and closed_at >= ? and closed_at < ?
                 """, (rs, i) -> new Totals(rs.getLong(1), rs.getLong(2)), ts(start), ts(end));
     }
 
@@ -49,8 +66,11 @@ class JdbcReportQueries implements ReportQueries {
         return jdbc.query("""
                 select ci.product_id, max(ci.product_name), sum(ci.quantity), sum(ci.quantity * ci.unit_price)
                 from command_item ci
-                join payment p on p.account_id = ci.account_id
-                where p.paid_at >= ? and p.paid_at < ? and p.status = 'ACTIVE' and ci.status <> 'CANCELLED'
+                join account a on a.id = ci.account_id
+                where a.closed_at >= ? and a.closed_at < ? and ci.status <> 'CANCELLED'
+                  and (a.written_off_amount is not null
+                       or a.status = 'CLOSED'
+                          and exists (select 1 from payment p where p.account_id = a.id and p.status = 'ACTIVE'))
                 group by ci.product_id
                 order by sum(ci.quantity) desc, sum(ci.quantity * ci.unit_price) desc, ci.product_id
                 limit ?

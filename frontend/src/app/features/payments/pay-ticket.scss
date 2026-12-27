@@ -218,6 +218,19 @@
   }
 }
 
+.total small {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.with-abonos .charge {
+  grid-column: 1 / -1;
+}
+
+.with-abonos .total {
+  grid-column: 1 / -1;
+}
+
 .charge {
   min-height: 56px;
   padding-inline: 28px;

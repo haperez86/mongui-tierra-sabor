@@ -46,10 +46,25 @@
         </div>
       </dl>
       <app-electronic-recap [methods]="s.electronic" />
+      @if (balancesState() === 'loading') {
+        <p class="muted" role="status">Consultando saldos pendientes…</p>
+      } @else if (balancesState() === 'error') {
+        <p class="warning" role="alert" data-testid="close-balances-error">No pudimos consultar los saldos pendientes. Puedes cerrar la caja igualmente.</p>
+      }
+      @if (openBalances().length > 0) {
+        <div class="warning" role="alert" data-testid="close-open-balances">
+          <p>Hay cuentas con abonos y saldo pendiente. Puedes cerrar la caja; el saldo se cobrará en otro turno.</p>
+          <ul>
+            @for (b of openBalances(); track b.accountId) {
+              <li data-testid="close-open-balance">Mesa {{ b.tableNumber }} · ticket #{{ b.ticketNumber }}: saldo {{ b.balance | cop }}</li>
+            }
+          </ul>
+        </div>
+      }
       <p class="muted">Al cerrar, no se podrán registrar más cobros en efectivo hasta abrir la caja de nuevo.</p>
       <div dialogActions>
         <button type="button" class="btn" data-testid="close-cancel" [disabled]="closing()" (click)="confirming.set(false)">Cancelar</button>
-        <button type="button" class="btn primary" data-testid="close-confirm" [disabled]="closing()" (click)="confirmClose()">
+        <button type="button" class="btn primary" data-testid="close-confirm" [disabled]="closing() || balancesState() === 'loading'" (click)="confirmClose()">
           {{ closing() ? 'Cerrando…' : 'Confirmar cierre' }}
         </button>
       </div>

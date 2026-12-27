@@ -5,7 +5,7 @@ import java.util.List;
 
 /** GET /reports/sales: all amounts are whole pesos. */
 public record SalesReportView(Period period, long accounts, long collected, long averageTicket,
-        List<MethodSummary> paymentMethods, List<TopProduct> topProducts, Kitchen kitchen) {
+        List<MethodSummary> paymentMethods, List<TopProduct> topProducts, Kitchen kitchen, long writtenOffAccounts, long writtenOffTotal) {
 
     public record Period(String month, LocalDate from, LocalDate to) {
     }

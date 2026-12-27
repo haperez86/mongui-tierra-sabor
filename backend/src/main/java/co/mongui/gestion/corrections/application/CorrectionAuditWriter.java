@@ -19,7 +19,8 @@ public class CorrectionAuditWriter {
 
     /** Tipos de corrección auditados aquí (liberar mesa conserva su propia tabla). */
     public enum Kind {
-        ITEM_REMOVED, ACCOUNT_VOIDED, CASH_SESSION_VOIDED, DATA_RESET
+        ITEM_REMOVED, ACCOUNT_VOIDED, CASH_SESSION_VOIDED, DATA_RESET, PARTIAL_PAYMENT_VOIDED,
+        BALANCE_WRITTEN_OFF
     }
 
     private final JdbcTemplate jdbc;

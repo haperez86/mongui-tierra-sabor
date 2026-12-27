@@ -34,7 +34,8 @@ class SalesReportServiceTest {
 
     @Test
     void defaultsToTheCurrentMonthInTheBusinessZone() {
-        when(queries.paidTotals(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.closedAccounts(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.writtenOff(any(), any())).thenReturn(new Totals(0, 0));
         when(queries.kitchenTimes(any(), any())).thenReturn(new KitchenTimes(0, 0, 0));
 
         SalesReportView view = service.report(null, null, null);
@@ -42,13 +43,15 @@ class SalesReportServiceTest {
         assertThat(view.period().month()).isEqualTo("2026-03");
         assertThat(view.period().from()).isEqualTo(LocalDate.of(2026, 3, 1));
         assertThat(view.period().to()).isEqualTo(LocalDate.of(2026, 3, 31));
-        verify(queries).paidTotals(LocalDate.of(2026, 3, 1).atStartOfDay(BOGOTA).toInstant(),
+        verify(queries).closedAccounts(LocalDate.of(2026, 3, 1).atStartOfDay(BOGOTA).toInstant(),
                 LocalDate.of(2026, 4, 1).atStartOfDay(BOGOTA).toInstant());
     }
 
     @Test
     void buildsTotalsAverageMethodsProductsAndKitchen() {
-        when(queries.paidTotals(any(), any())).thenReturn(new Totals(3, 100_000));
+        when(queries.closedAccounts(any(), any())).thenReturn(new Totals(3, 100_000));
+        when(queries.writtenOff(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.collected(any(), any())).thenReturn(100_000L);
         when(queries.methodTotals(any(), any())).thenReturn(List.of(new MethodTotal("CASH", "Efectivo", 2, 60_000),
                 new MethodTotal("NEQUI", "Nequi", 1, 40_000)));
         when(queries.topProducts(any(), any(), eq(SalesReportService.TOP_LIMIT)))
@@ -71,7 +74,8 @@ class SalesReportServiceTest {
 
     @Test
     void emptyPeriodHasZeroAverage() {
-        when(queries.paidTotals(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.closedAccounts(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.writtenOff(any(), any())).thenReturn(new Totals(0, 0));
         when(queries.kitchenTimes(any(), any())).thenReturn(new KitchenTimes(0, 0, 0));
 
         assertThat(service.report(null, null, null).averageTicket()).isZero();
@@ -98,7 +102,8 @@ class SalesReportServiceTest {
 
     @Test
     void aRangeOfExactly366DaysIsAccepted() {
-        when(queries.paidTotals(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.closedAccounts(any(), any())).thenReturn(new Totals(0, 0));
+        when(queries.writtenOff(any(), any())).thenReturn(new Totals(0, 0));
         when(queries.kitchenTimes(any(), any())).thenReturn(new KitchenTimes(0, 0, 0));
 
         SalesReportView view = service.report(null, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31));

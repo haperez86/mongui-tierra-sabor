@@ -29,6 +29,9 @@ export interface Account {
   readonly openedAt: string;
   readonly version: number;
   readonly total: number;
+  /** Active partial payments and what is left to pay (absent in answers without them). */
+  readonly paid?: number;
+  readonly balance?: number;
 }
 
 export interface AccountItem {
@@ -59,6 +62,11 @@ export interface AccountDetail {
   readonly openedAt: string;
   readonly version: number;
   readonly total: number;
+  /** Active partial payments and what is left to pay (absent in answers without them). */
+  readonly paid?: number;
+  readonly balance?: number;
+  /** The server accepts new partial payments. */
+  readonly partialPaymentsEnabled?: boolean;
   readonly commands: readonly AccountCommand[];
 }
 

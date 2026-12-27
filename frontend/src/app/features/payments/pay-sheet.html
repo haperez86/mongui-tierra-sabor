@@ -5,16 +5,70 @@
       <p class="eyebrow">Cobrar · Pedido #{{ account().ticketNumber }}</p>
       <h2 id="pay-title">Mesa {{ account().table.number }}</h2>
     </div>
-    <p class="due"><span>Total a cobrar</span> <b data-testid="sheet-total">{{ money(account().total) }}</b></p>
+    @if (withAbonos()) {
+      <dl class="due balance-box" data-testid="sheet-balance-box">
+        <div><dt>Total</dt><dd data-testid="sheet-total">{{ money(account().total) }}</dd></div>
+        <div><dt>Abonado</dt><dd data-testid="sheet-paid">{{ money(paidSoFar()) }}</dd></div>
+        <div class="pending"><dt>Saldo</dt><dd data-testid="sheet-balance">{{ money(balance()) }}</dd></div>
+      </dl>
+    } @else {
+      <p class="due"><span>Total a cobrar</span> <b data-testid="sheet-total">{{ money(account().total) }}</b></p>
+    }
     <button type="button" class="icon-btn" data-testid="pay-close" aria-label="Cerrar sin cobrar" [disabled]="sending()" (click)="close()">
       <span aria-hidden="true">×</span>
     </button>
   </header>
 
   <div class="body">
+    @if (lastAbono(); as a) {
+      <div class="abono-done" role="status" data-testid="abono-done">
+        <p><b>Abono de {{ money(a.amount) }} registrado.</b> Saldo: <b data-testid="abono-balance">{{ money(a.balance) }}</b></p>
+        @if (lastChange(); as change) {
+          <p class="change" data-testid="abono-change"><span>Cambio a devolver</span> <b>{{ money(change) }}</b></p>
+        }
+        <button type="button" class="btn small" data-testid="abono-print" (click)="printAbono(a.paymentId)">Imprimir comprobante</button>
+      </div>
+    }
+    @if (statementError()) {
+      <p class="form-error" role="alert" data-testid="abonos-error">No se pudieron cargar los abonos.
+        <button type="button" class="btn small" data-testid="abonos-retry" (click)="retryStatement()">Reintentar</button>
+      </p>
+    }
+    @if (statement(); as st) {
+      <section class="abonos" aria-label="Abonos registrados" data-testid="abonos">
+        <h3>Abonos</h3>
+        <ul>
+          @for (p of st.payments; track p.id) {
+            <li data-testid="abono-row" [class.voided]="p.status === 'VOIDED'">
+              <span class="abono-time">{{ when(p.at) }}</span>
+              <span class="abono-methods">
+                @for (l of p.lines; track $index) {
+                  <span>{{ l.methodName }}@if (l.reference) { · {{ l.reference }} }</span>
+                }
+                @if (p.status === 'VOIDED') {
+                  <b>Anulado</b>
+                }
+              </span>
+              <b class="abono-value">{{ money(p.amount) }}</b>
+              @if (p.status === 'ACTIVE') {
+                <button type="button" class="btn small" data-testid="abono-receipt" [attr.aria-label]="'Imprimir comprobante del abono de ' + money(p.amount)" (click)="printAbono(p.id)">Imprimir</button>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
     @if (free()) {
       <p class="muted free" data-testid="free-note">La cuenta no tiene valor a cobrar: se cierra sin registrar pagos.</p>
+    } @else if (isSettled()) {
+      <p class="muted free" data-testid="settled-note">Los abonos ya cubren el total. Confirma el cierre de la cuenta: no se cobra nada más.</p>
     } @else {
+      @if (partial()) {
+        <div class="field abono-field">
+          <label for="abono-amount">Valor del abono</label>
+          <input id="abono-amount" type="text" inputmode="numeric" autocomplete="off" data-testid="abono-amount" [disabled]="sending()" [attr.aria-invalid]="abono() !== '' && target() === null" [value]="abono()" (input)="setAbono(inputOf($event))" />
+        </div>
+      }
       @if (!split()) {
         <div class="methods" role="group" aria-label="Medio de pago">
           @for (m of methods(); track m.code) {
@@ -121,7 +175,7 @@
     @if (error()) {
       <p class="form-error" role="alert" data-testid="pay-error">{{ error() }}</p>
     }
-    @if (split()) {
+    @if (split() && target() !== null) {
       <p class="sums" aria-live="polite">
         <span>Suma <b data-testid="pay-sum">{{ money(sum()) }}</b></span>
         <span data-testid="pay-remaining" [class.ok]="difference() === 0" [class.off]="difference() !== 0">
@@ -130,7 +184,7 @@
           } @else if (difference() < 0) {
             Sobran {{ money(-difference()) }}
           } @else {
-            Cuadra con el total
+            Cuadra con el {{ partial() ? 'abono' : withAbonos() ? 'saldo' : 'total' }}
           }
         </span>
       </p>
@@ -142,17 +196,49 @@
     }
     @if (confirming()) {
       <div class="confirm" role="alertdialog" aria-labelledby="confirm-title" data-testid="confirm-panel">
-        <p id="confirm-title">¿Registrar el pago de <b>{{ money(account().total) }}</b> de la mesa {{ account().table.number }} y cerrar la cuenta?</p>
+        @if (isSettled()) {
+          <p id="confirm-title">¿Cerrar la cuenta de la mesa {{ account().table.number }}? Ya está pagada con los abonos.</p>
+        } @else if (partial() && target() !== balance()) {
+          <p id="confirm-title">¿Registrar un abono de <b>{{ money(target()!) }}</b> de la mesa {{ account().table.number }}? La cuenta sigue abierta.</p>
+        } @else {
+          <p id="confirm-title">¿Registrar el pago de <b>{{ money(target() ?? 0) }}</b> de la mesa {{ account().table.number }} y cerrar la cuenta?</p>
+        }
         <div class="confirm-actions">
           <button type="button" class="btn primary" data-testid="confirm-payment" [disabled]="sending()" (click)="submit()">
-            {{ sending() ? 'Registrando…' : 'Sí, registrar pago' }}
+            {{ sending() ? 'Registrando…' : isSettled() ? 'Sí, cerrar cuenta' : 'Sí, registrar pago' }}
           </button>
           <button type="button" class="btn" data-testid="cancel-confirm" [disabled]="sending()" (click)="cancelConfirm()">Volver</button>
         </div>
       </div>
     }
-    <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit() || confirming()" (click)="askConfirm()">
-      Cobrar {{ money(account().total) }}
+    @if (duplicate(); as d) {
+      <div class="confirm" role="alertdialog" aria-labelledby="duplicate-title" data-testid="duplicate-panel">
+        <p id="duplicate-title">Ya hay un abono de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }} registrado el {{ when(d.previousPaidAt) }}. ¿Este es otro pago?</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn primary" data-testid="duplicate-confirm" [disabled]="sending()" (click)="confirmDuplicate()">Sí, es otro pago</button>
+          <button type="button" class="btn" data-testid="duplicate-cancel" [disabled]="sending()" (click)="dismissDuplicate()">No registrar</button>
+        </div>
+      </div>
+    }
+    @if (mustReload()) {
+      <button type="button" class="btn" data-testid="reload-account" (click)="reload()">Recargar la cuenta</button>
+    }
+    <button type="button" class="btn primary submit" data-testid="submit-payment" [disabled]="!canSubmit() || confirming() || duplicate() !== null" (click)="askConfirm()">
+      @if (isSettled()) {
+        Cerrar cuenta
+      } @else if (partial()) {
+        Abonar {{ target() === null ? '' : money(target()!) }}
+      } @else {
+        {{ withAbonos() ? 'Cobrar todo' : 'Cobrar' }} {{ money(balance()) }}
+      }
     </button>
+    @if (enabled() && !free() && !isSettled()) {
+      <button type="button" class="btn submit" data-testid="toggle-abono" [disabled]="sending()" (click)="setMode(partial() ? 'full' : 'partial')">
+        {{ partial() ? 'Volver a cobrar todo' : 'Abonar una parte' }}
+      </button>
+    }
   </footer>
 </section>
+@if (receipt(); as r) {
+  <app-payment-receipt [receipt]="r" />
+}

@@ -8,7 +8,7 @@ import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { CashCount } from './cash-count';
 import { CashSummary } from './cash-summary';
 import { ElectronicRecap } from './electronic-recap';
-import { CASH_ERROR_MESSAGES, CASH_RESULT_LABELS, CashSession } from './cash.model';
+import { CASH_ERROR_MESSAGES, CASH_RESULT_LABELS, CashSession, OpenBalance } from './cash.model';
 import { CashService } from './cash.service';
 import { ClosePendingNotice } from './close-pending-notice';
 
@@ -32,6 +32,9 @@ export class ArqueoPage implements OnInit {
   protected readonly resultLabels = CASH_RESULT_LABELS;
 
   protected readonly confirming = signal(false);
+  /** Warned about in the close dialog; closing is still allowed. */
+  protected readonly openBalances = signal<readonly OpenBalance[]>([]);
+  protected readonly balancesState = signal<'loading' | 'ready' | 'error'>('ready');
   protected readonly closing = signal(false);
   protected readonly closeError = signal('');
   /** Closing needs a saved count that is still valid: the server enforces the same (COUNT_REQUIRED / COUNT_STALE). */
@@ -64,6 +67,18 @@ export class ArqueoPage implements OnInit {
     if (!this.canClose()) return;
     this.closeError.set('');
     this.confirming.set(true);
+    void this.#loadOpenBalances();
+  }
+
+  async #loadOpenBalances(): Promise<void> {
+    this.balancesState.set('loading');
+    this.openBalances.set([]);
+    try {
+      this.openBalances.set((await this.#service.openBalances()) ?? []);
+      this.balancesState.set('ready');
+    } catch {
+      this.balancesState.set('error');
+    }
   }
 
   protected async confirmClose(): Promise<void> {
