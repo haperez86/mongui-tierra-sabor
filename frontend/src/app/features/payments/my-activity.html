@@ -45,7 +45,7 @@
         <h3>Comprobante · Ticket {{ r.ticketNumber }} · Mesa {{ r.tableNumber }}</h3>
         <p class="muted">{{ when(r.paidAt) }}</p>
         <ul>
-          @for (l of r.lines; track l.method) {
+          @for (l of r.lines; track $index) {
             <li>
               {{ l.methodName }} <b>{{ money(l.amount) }}</b>
               @if (l.reference) { <small class="muted">Referencia: {{ l.reference }}</small> }
@@ -85,7 +85,7 @@
                 <td class="ticket" data-label="Cuenta">Ticket {{ r.ticketNumber }}</td>
                 <td class="mesa" data-label="Mesa">Mesa {{ r.tableNumber }}</td>
                 <td class="lines" data-label="Medios">
-                  @for (l of r.lines; track l.method) {
+                  @for (l of r.lines; track $index) {
                     <span class="line" data-testid="ma-line">
                       <span class="main"><b>{{ l.methodName }}</b> {{ money(l.amount) }}</span>
                       @if (l.reference) {

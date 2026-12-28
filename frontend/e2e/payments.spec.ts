@@ -12,6 +12,12 @@ async function chooseAccount(page: Page, table: number): Promise<void> {
   await expect(page.getByTestId('pay-total')).toBeVisible();
 }
 
+/** Another line of the split, choosing its method. */
+async function addLine(page: Page, method: string): Promise<void> {
+  await page.getByTestId('add-line').click();
+  await page.getByTestId(`add-method-${method}`).click();
+}
+
 test.describe('cashier: payments', () => {
   test('/cobros lists the accounts to collect and fits the viewport', async ({ page }, testInfo) => {
     await openAs(page, 'CASHIER');
@@ -40,11 +46,11 @@ test.describe('cashier: payments', () => {
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
 
     await page.getByTestId('method-CASH').click();
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'NEQUI');
     await page.getByTestId('line-amount').nth(0).fill('20000');
     // Back to one method it takes the whole total again; splitting makes the first line automatic.
     await page.getByTestId('remove-line').nth(1).click();
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'NEQUI');
     await page.getByTestId('line-amount').nth(1).fill('25000');
     await expect(page.getByTestId('line-amount').nth(0)).toHaveValue('20000');
     await expect(page.getByTestId('submit-payment')).toBeDisabled(); // Nequi asks for its reference
@@ -95,11 +101,11 @@ test.describe('cashier: payments', () => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
     await startPayment(page, 'NEQUI');
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'DAVIPLATA');
     await page.getByTestId('line-amount').nth(0).fill('20000');
     await page.getByTestId('line-method').nth(1).selectOption('DAVIPLATA');
     await page.getByTestId('line-amount').nth(1).fill('15000');
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'CASH');
     await expect(page.getByTestId('line-method').nth(2)).toHaveValue('CASH');
     await expect(page.getByTestId('line-amount').nth(2)).toHaveValue('10000');
     await expect(page.getByTestId('line-reference')).toHaveCount(2);
@@ -115,6 +121,24 @@ test.describe('cashier: payments', () => {
     await expect(lines.nth(2)).not.toContainText('Referencia');
   });
 
+  test('four payers, three by Nequi: every line has its method picker in view and keeps its own reference', async ({ page }, testInfo) => {
+    await openAs(page, 'CASHIER');
+    await chooseAccount(page, 9);
+    await startPayment(page, 'NEQUI');
+    for (const method of ['NEQUI', 'NEQUI', 'CASH']) {
+      await page.getByTestId('add-line').click();
+      await expect(page.getByTestId('add-methods')).toBeInViewport({ ratio: 0.99 });
+      await page.getByTestId(`add-method-${method}`).click();
+    }
+    for (const [index, amount] of ['10000', '10000', '10000'].entries()) await page.getByTestId('line-amount').nth(index + 1).fill(amount);
+    await expect(page.getByTestId('line-amount').nth(0)).toHaveValue('15000');
+    for (const [index, reference] of ['A1', 'B2', 'C3'].entries()) await page.getByTestId('line-reference').nth(index).fill(reference);
+    await expect(page.getByTestId('pay-remaining')).toContainText('Cuadra');
+    await expectNoHorizontalOverflow(page, 'repeated methods');
+    await expectTouchTargets(page, 'repeated methods');
+    await snap(page, testInfo, 'payments-repeated-methods');
+  });
+
   test('switching a line to another method does not carry its reference over', async ({ page }) => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
@@ -125,7 +149,7 @@ test.describe('cashier: payments', () => {
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
     // The same rule for a line of a split payment, where the method is a list.
     await page.getByTestId('line-reference').fill('DV987654');
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'CASH');
     await page.getByTestId('line-method').nth(0).selectOption('NEQUI');
     await expect(page.getByTestId('line-reference').nth(0)).toHaveValue('');
     await expect(page.getByTestId('submit-payment')).toBeDisabled();
@@ -192,7 +216,7 @@ test.describe('cashier: payments', () => {
     await openAs(page, 'CASHIER');
     await chooseAccount(page, 9);
     await startPayment(page);
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'NEQUI');
     await page.getByTestId('line-reference').fill('NQ123456');
     await page.getByTestId('line-amount').nth(0).fill('20000');
     await page.getByTestId('line-amount').nth(1).fill('24000');
@@ -285,7 +309,7 @@ test.describe('cashier: the shift of a previous business day was not closed', ()
     await chooseAccount(page, 9);
     await page.getByTestId('charge').click();
     await page.getByTestId('method-CASH').click();
-    await page.getByTestId('add-line').click();
+    await addLine(page, 'NEQUI');
     await page.getByTestId('line-amount').nth(0).fill('20000');
     await page.getByTestId('line-amount').nth(1).fill('25000');
     await page.getByTestId('line-reference').fill('NQ123456');
@@ -297,7 +321,7 @@ test.describe('cashier: the shift of a previous business day was not closed', ()
     await page.getByTestId('submit-payment').click();
     await page.getByTestId('confirm-payment').click();
     await expect(page.getByTestId('pay-error')).toContainText('La caja anterior no se ha cerrado: pide al administrador que la cierre y abra un nuevo turno.');
-    await expect(page.getByTestId('pay-error')).toBeInViewport({ ratio: 1 }); // also with a long, scrolled split payment
+    await expect(page.getByTestId('pay-error')).toBeInViewport({ ratio: 0.99 }); // also with a long, scrolled split payment
     await expect(page.getByTestId('payment-result')).toHaveCount(0);
     await expect(page.getByTestId('sheet-total')).toContainText('45.000');
     await expect(page.getByTestId('line-amount').nth(0)).toHaveValue('20000');

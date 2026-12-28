@@ -84,9 +84,22 @@ describe('PaymentsPage', () => {
     }
   }
 
-  /** The first line is made with a big method button (cash); the next ones with "Dividir / Agregar otro medio". */
-  async function addLine(): Promise<void> {
-    ($('[data-testid="add-line"]') ?? $('[data-testid="method-CASH"]'))?.click();
+  /**
+   * The first line is made with a big method button (cash); the next ones with "Dividir / Agregar otra línea", which asks
+   * for the method: without one, the first method not used yet.
+   */
+  async function addLine(code?: string): Promise<void> {
+    const split = $('[data-testid="add-line"]');
+    if (!split) {
+      await choose(code ?? 'CASH');
+      return;
+    }
+    split.click();
+    await settle();
+    const used = all('[data-testid="pay-line"] select').map((e) => (e as HTMLSelectElement).value);
+    if (used.length === 0) used.push(all('[data-testid^="method-"][aria-pressed="true"]')[0]?.dataset['testid']?.slice(7) ?? '');
+    const pick = code ?? METHODS.map((m) => m.code).find((c) => !used.includes(c));
+    $(`[data-testid="add-method-${pick}"]`)?.click();
     await settle();
   }
 
@@ -318,13 +331,13 @@ describe('PaymentsPage', () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it('rejects a repeated method and lets a line be removed', async () => {
+  it('rejects a second cash line and lets a line be removed', async () => {
     await create();
     await openDetail();
     await fillTwoLines();
     expect(submit().disabled).toBe(false);
     await type('line-method', 1, 'CASH');
-    expect(text('[data-testid="pay-error"]')).toContain('no puede repetirse');
+    expect(text('[data-testid="pay-error"]')).toContain('El efectivo va en una sola línea');
     expect(submit().disabled).toBe(true);
     await type('line-method', 1, 'NEQUI');
     expect($('[data-testid="pay-error"]')).toBeNull();
@@ -1249,6 +1262,136 @@ describe('PaymentsPage', () => {
       http.expectOne(PAY_URL).flush({ paymentId: 71, ticketNumber: 12, tableNumber: 4, total: 640000, paidAt: '2026-12-06T15:00:00Z', lines: [] });
       await settle();
       expect($('[data-testid="print-final"]')).not.toBeNull();
+    });
+  });
+
+  describe('repeated methods in one payment (account of $45.000)', () => {
+    const referencesOf = async (...refs: string[]) => {
+      for (const [i, ref] of refs.entries()) await type('line-reference', i, ref);
+    };
+
+    async function twoNequi(): Promise<void> {
+      await create();
+      await openDetail();
+      await choose('NEQUI');
+      await addLine('NEQUI');
+    }
+
+    it('adds another line of a method already used; the first line keeps taking what is missing', async () => {
+      await twoNequi();
+      await type('line-amount', 1, '15000');
+      await referencesOf('A1', 'B2');
+
+      pay();
+
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body.lines).toEqual([
+        { method: 'NEQUI', amount: 30000, reference: 'A1' },
+        { method: 'NEQUI', amount: 15000, reference: 'B2' },
+      ]);
+      req.flush(RESULT, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('allows cash in one line only', async () => {
+      await create();
+      await openDetail();
+      await choose('CASH');
+      $('[data-testid="add-line"]')?.click();
+      await settle();
+
+      expect(($('[data-testid="add-method-CASH"]') as HTMLButtonElement).disabled).toBe(true);
+      $('[data-testid="add-method-NEQUI"]')?.click();
+      await settle();
+      const cashOption = all('[data-testid="line-method"]')[1].querySelector('option[value="CASH"]') as HTMLOptionElement;
+      expect(cashOption.disabled).toBe(true);
+    });
+
+    it('stops at ten lines', async () => {
+      await twoNequi();
+      for (let i = 2; i < 10; i++) await addLine('NEQUI');
+
+      expect(all('[data-testid="pay-line"]')).toHaveLength(10);
+      expect(($('[data-testid="add-line"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('asks to confirm two lines of this payment with the same method and value', async () => {
+      await twoNequi();
+      await type('line-amount', 0, '22500');
+      await type('line-amount', 1, '22500');
+      await referencesOf('A1', 'B2');
+      pay();
+      http.expectOne(PAY_URL).flush({ code: 'DUPLICATE_PAYMENT_SUSPECTED', amount: 22500, method: 'NEQUI' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+
+      expect(text('[data-testid="duplicate-panel"]')).toContain('Hay dos líneas de $ 22.500 en Nequi');
+      $('[data-testid="duplicate-confirm"]')?.click();
+      await settle();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body.confirmDuplicate).toBe(true);
+      req.flush(RESULT, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('lists every suspected duplicate before accepting them all', async () => {
+      await twoNequi();
+      await type('line-amount', 0, '22500');
+      await type('line-amount', 1, '22500');
+      await referencesOf('A1', 'B2');
+      pay();
+      http.expectOne(PAY_URL).flush(
+        {
+          code: 'DUPLICATE_PAYMENT_SUSPECTED', amount: 22500, method: 'NEQUI', previousPaidAt: '2026-12-28T15:00:00Z',
+          duplicates: [
+            { method: 'NEQUI', amount: 22500, previousPaidAt: '2026-12-28T15:00:00Z' },
+            { method: 'NEQUI', amount: 22500, lines: 2 },
+          ],
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+
+      const items = all('[data-testid="duplicate-item"]').map((e) => e.textContent?.replace(/\s+/g, ' ').trim());
+      expect(items).toHaveLength(2);
+      expect(items[0]).toContain('Ya hay un abono de $ 22.500 en Nequi');
+      expect(items[1]).toContain('Hay 2 líneas de $ 22.500 en Nequi');
+      $('[data-testid="duplicate-confirm"]')?.click();
+      await settle();
+      const req = http.expectOne(PAY_URL);
+      expect(req.request.body.confirmDuplicate).toBe(true);
+      req.flush(RESULT, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('takes the focus to the amount of the line just added', async () => {
+      await twoNequi();
+
+      expect(document.activeElement).toBe(all('[data-testid="line-amount"]')[1]);
+    });
+
+    it('marks the lines of a repeated reference and goes to the last one', async () => {
+      await twoNequi();
+      await type('line-amount', 1, '15000');
+      await referencesOf('A1', 'a1');
+      pay();
+      http.expectOne(PAY_URL).flush({ code: 'PAYMENT_REFERENCE_REPEATED', method: 'NEQUI', reference: 'a1' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+
+      expect(all('[data-testid="pay-line"].bad')).toHaveLength(2);
+      expect(document.activeElement).toBe(all('[data-testid="line-reference"]')[1]);
+      await type('line-reference', 1, 'B2');
+      expect(all('[data-testid="pay-line"].bad')).toHaveLength(0);
+    });
+
+    it('marks the line that blocks the payment and offers to go there', async () => {
+      await twoNequi();
+      await type('line-amount', 1, '15000');
+      await type('line-reference', 1, 'B2');
+
+      expect(all('[data-testid="pay-line"]').map((e) => e.classList.contains('bad'))).toEqual([true, false]);
+      $('[data-testid="go-to-line"]')?.click();
+      await settle();
+      expect(document.activeElement).toBe(all('[data-testid="line-reference"]')[0]);
     });
   });
 });

@@ -47,7 +47,7 @@
     </ul>
   } @else {
   <ul>
-    @for (l of receipt().lines; track l.method) {
+    @for (l of receipt().lines; track $index) {
       <li data-testid="receipt-line">
         <span class="method">{{ l.methodName.toUpperCase() }}</span>
         <span class="row">Valor: {{ money(l.amount) }}</span>

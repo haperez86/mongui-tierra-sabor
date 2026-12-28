@@ -129,7 +129,7 @@
 .pay-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 4px 10px;
+  gap: 6px 8px;
   align-items: end;
   margin-top: 12px;
   padding: 12px;
@@ -141,8 +141,18 @@
     margin: 0;
   }
 
+  &.split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  &.bad {
+    border: 2px solid var(--danger);
+  }
+
+  // "Quitar" sits beside the fields it removes, not in a row of its own.
   .btn {
-    justify-self: end;
+    grid-area: 1 / 3;
+    padding-inline: 10px;
   }
 
   .reference-field {
@@ -150,8 +160,37 @@
   }
 }
 
+.suspects {
+  max-height: 22dvh;
+  overflow-y: auto;
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.go-to-line {
+  margin-left: 8px;
+  // A full touch target that does not make the message taller.
+  display: inline-block;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .split-btn {
   margin-top: 12px;
+}
+
+.pick-title {
+  margin: 10px 0 6px;
+  font-weight: 700;
 }
 
 .cash {
@@ -272,10 +311,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .pay-line {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-
   .submit {
     width: 100%;
   }
@@ -388,6 +423,91 @@
 
   input {
     font-size: 22px;
+  }
+}
+
+// Wide or short: total, paid and balance share one row.
+@media (min-width: 768px), (max-height: 600px) {
+  .balance-box {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    .pending {
+      grid-column: auto;
+      display: block;
+    }
+
+    dd,
+    .pending dd {
+      font-size: 20px;
+      white-space: nowrap;
+    }
+
+    .pending dd {
+      font-weight: 700;
+    }
+  }
+}
+
+// Short screens (small laptops, a phone with the keyboard open): the header and the actions give the height to the lines.
+@media (max-height: 600px) {
+  .sheet {
+    max-height: calc(100dvh - 8px);
+  }
+
+  .head {
+    padding-block: 6px;
+    row-gap: 2px;
+
+    h2 {
+      font-size: 20px;
+    }
+  }
+
+  .due b {
+    font-size: 24px;
+  }
+
+  .body {
+    padding-block: 8px;
+  }
+
+  .pay-line {
+    margin-top: 6px;
+    padding: 8px;
+
+    .field label {
+      margin-bottom: 0;
+      font-size: 13px;
+    }
+  }
+
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding-block: 6px calc(6px + var(--safe-bottom));
+
+    > * {
+      flex: 1 1 100%;
+      margin: 0;
+    }
+
+    > .submit {
+      flex: 1 1 160px;
+      min-height: 48px;
+    }
+  }
+}
+
+@media (min-width: 768px) and (max-height: 600px) {
+  .head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'title due close';
+  }
+
+  // Only the single figure: on the three-column box it would shrink the columns and break the amounts.
+  .due:not(.balance-box) {
+    justify-content: flex-end;
   }
 }
 

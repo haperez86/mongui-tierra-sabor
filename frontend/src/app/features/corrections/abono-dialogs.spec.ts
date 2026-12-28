@@ -1,3 +1,4 @@
+import { methodsWithReference } from './void-abono-dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Type } from '@angular/core';
@@ -105,5 +106,15 @@ describe('partial payment corrections', () => {
     );
     await settle();
     expect($('[data-testid="write-off-error"]')?.textContent).toMatch(/diferencia \$\s*10\.000/);
+  });
+});
+
+describe('methodsWithReference', () => {
+  it('shows the value of each line when a payment has several', () => {
+    const text = methodsWithReference([
+      { methodName: 'Nequi', amount: 50000, reference: 'A1' },
+      { methodName: 'Nequi', amount: 60000, reference: 'B2' },
+    ]);
+    expect(text.replace(/\s/g, ' ')).toBe('Nequi $ 50.000 · A1 + Nequi $ 60.000 · B2');
   });
 });

@@ -13,7 +13,7 @@
       <p class="paid-total">Total cobrado <b data-testid="result-total">{{ money(p.result.total) }}</b></p>
     }
     <ul class="result-lines">
-      @for (l of p.result.lines; track l.method) {
+      @for (l of p.result.lines; track $index) {
         <li data-testid="result-line">
           <span>{{ methodName(l.method) }}</span> <b>{{ money(l.amount) }}</b>
           @if (l.reference) {

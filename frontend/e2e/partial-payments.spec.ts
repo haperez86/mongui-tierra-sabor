@@ -40,6 +40,21 @@ async function mockPartials(page: Page): Promise<void> {
 }
 
 test.describe('cashier: partial payments', () => {
+  test('on a short screen total, paid and balance share one row', async ({ page }) => {
+    await page.setViewportSize({ width: 1272, height: 541 });
+    await mockApi(page, 'CASHIER');
+    await mockPartials(page);
+    await signInAs(page, 'CASHIER');
+    await page.goto('/cobros');
+    await page.getByTestId('pending-row').filter({ hasText: 'Mesa 9' }).click();
+    await page.getByTestId('charge').click();
+    const tops = await Promise.all(['sheet-total', 'sheet-paid', 'sheet-balance'].map(async (id) => (await page.getByTestId(id).boundingBox())!.y));
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
+    await expect(page.getByTestId('sheet-balance')).toBeInViewport({ ratio: 0.99 });
+    // Each amount stays on one line.
+    for (const id of ['sheet-total', 'sheet-paid', 'sheet-balance']) expect((await page.getByTestId(id).boundingBox())!.height).toBeLessThan(40);
+  });
+
   test('registers a partial payment, stays on the account and shows the balance and the change', async ({ page }, testInfo) => {
     await mockApi(page, 'CASHIER');
     await mockPartials(page);
