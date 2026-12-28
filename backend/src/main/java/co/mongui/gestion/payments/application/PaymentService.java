@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -57,7 +58,7 @@ public class PaymentService {
     public static final String UNDELIVERED_ITEMS = "Hay platos sin entregar: entrégalos antes de cobrar.";
     public static final String PAYMENT_MISMATCH = "La suma de los pagos no coincide con el total de la cuenta.";
     public static final String METHOD_INVALID = "Un medio de pago no existe o está inactivo.";
-    public static final String METHOD_REPEATED = "Un medio de pago no puede repetirse en el mismo pago.";
+    public static final String CASH_REPEATED = "El efectivo va en una sola línea por cobro.";
     public static final String AMOUNT_INVALID = "Cada monto debe ser un entero de 1 en adelante.";
     public static final String REFERENCE_REQUIRED_MESSAGE = "Falta la referencia de la transacción de %s.";
     public static final String REFERENCE_NOT_ALLOWED_MESSAGE = "El efectivo no lleva referencia de transacción.";
@@ -68,8 +69,8 @@ public class PaymentService {
     public static final String PARTIAL_DISABLED = "Los abonos están desactivados: cobra el saldo completo.";
     public static final String BALANCE_SETTLED = "Los abonos ya cubren el total: usa «Cerrar cuenta».";
     public static final String BALANCE_PENDING = "La cuenta aún tiene saldo por cobrar.";
-    public static final String REFERENCE_REPEATED = "Esa referencia ya está registrada en un abono de esta cuenta.";
-    public static final String DUPLICATE_SUSPECTED = "Ya hay un abono con el mismo medio y valor: confirma que no es el mismo.";
+    public static final String REFERENCE_REPEATED = "Esa referencia ya está registrada en esta cuenta.";
+    public static final String DUPLICATE_SUSPECTED = "Hay otro pago con el mismo medio y valor: confirma que no es el mismo.";
     public static final int REFERENCE_MAX = 60;
 
     /** Medios digitales cuya referencia de transacción es obligatoria (docs/14 §5). La tarjeta la admite opcional. */
@@ -130,7 +131,7 @@ public class PaymentService {
      * @throws BusinessException 404 cuenta; 403 {@code CASH_CLOSED}; 409 {@code ACCOUNT_NOT_OPEN} (cerrada), {@code CLOSE_NOT_REQUESTED}
      *         (abierta), {@code CASH_CLOSE_REQUIRED} (turno de una jornada anterior), {@code STALE_ACCOUNT}, {@code UNDELIVERED_ITEMS},
      *         {@code PAYMENT_MISMATCH}, {@code BALANCE_SETTLED}, {@code PAYMENT_REFERENCE_REPEATED},
-     *         {@code DUPLICATE_PAYMENT_SUSPECTED}; 400 monto o medio repetido; 422 {@code PAYMENT_METHOD_INVALID}
+     *         {@code DUPLICATE_PAYMENT_SUSPECTED}; 400 monto o efectivo en más de una línea; 422 {@code PAYMENT_METHOD_INVALID}
      */
     @Transactional
     public Receipt pay(long accountId, long cashierId, String idempotencyKey, long expectedVersion, List<Line> lines,
@@ -302,6 +303,13 @@ public class PaymentService {
                 }
             }
         }
+        Set<String> references = new HashSet<>();
+        for (PaymentLine line : lines) {
+            if (line.getReference() != null
+                    && !references.add(line.getMethodCode() + '|' + line.getReference().toLowerCase(Locale.ROOT))) {
+                throw BusinessException.coded(HttpStatus.CONFLICT, "PAYMENT_REFERENCE_REPEATED", REFERENCE_REPEATED);
+            }
+        }
         if (confirmDuplicate) {
             return;
         }
@@ -315,6 +323,15 @@ public class PaymentService {
                                         paid.getMethodCode()));
                     }
                 }
+            }
+        }
+        Set<String> amounts = new HashSet<>();
+        for (PaymentLine line : lines) {
+            if (!amounts.add(line.getMethodCode() + '|' + line.getAmount())) {
+                // Two lines of this same request: there is no earlier payment to show.
+                throw new BusinessException(HttpStatus.CONFLICT, DUPLICATE_SUSPECTED,
+                        Map.of("code", "DUPLICATE_PAYMENT_SUSPECTED", "amount", line.getAmount(), "method",
+                                line.getMethodCode()));
             }
         }
     }
@@ -343,9 +360,7 @@ public class PaymentService {
             if (line.amount() < 1) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, AMOUNT_INVALID);
             }
-            if (!seen.add(line.method())) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, METHOD_REPEATED);
-            }
+            seen.add(line.method());
         }
         if (seen.isEmpty()) {
             return List.of();
@@ -357,6 +372,9 @@ public class PaymentService {
             if (method == null || !method.isActive()) {
                 throw BusinessException.coded(HttpStatus.UNPROCESSABLE_CONTENT, "PAYMENT_METHOD_INVALID", METHOD_INVALID);
             }
+        }
+        if (lines.stream().filter(l -> found.get(l.method()).isCash()).count() > 1) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, CASH_REPEATED);
         }
         return lines.stream().map(l -> {
             PaymentMethod method = found.get(l.method());

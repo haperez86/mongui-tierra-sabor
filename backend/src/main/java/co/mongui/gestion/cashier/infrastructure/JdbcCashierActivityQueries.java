@@ -34,7 +34,7 @@ class JdbcCashierActivityQueries implements CashierActivityQueries {
     @Override
     public List<MethodTotal> methodTotals(long cashierId, Instant start, Instant end) {
         return jdbc.query("""
-                select m.code, m.name, count(distinct pl.payment_id), coalesce(sum(pl.amount), 0)
+                select m.code, m.name, count(*), coalesce(sum(pl.amount), 0)
                 from payment_line pl
                 join payment p on p.id = pl.payment_id
                 join payment_method m on m.code = pl.method_code

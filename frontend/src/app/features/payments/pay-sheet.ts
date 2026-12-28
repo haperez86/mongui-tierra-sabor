@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { problemCode } from '../../shared/forms/problem-code';
 import { AccountDetail, formatCop } from '../accounts/accounts.model';
@@ -37,6 +37,9 @@ interface FormLine {
 /** Quick cash buttons besides "Exacto": common notes, shown only when they cover the cash line. */
 export const QUICK_CASH = [50_000, 100_000, 200_000] as const;
 
+/** Most lines of one charge or partial payment; the server applies the same limit. */
+export const MAX_PAY_LINES = 10;
+
 /**
  * Whole pesos, written plain or with "." every three digits, with an optional "$": 80500, 80.500, $ 80.500.
  * Anything else (decimals, commas, letters, negatives, misplaced separators) is `null`: it is never converted silently.
@@ -56,7 +59,7 @@ export const RELOAD_FAILED_MESSAGE = 'No pudimos confirmar si quedó registrado.
 
 /**
  * The payment step of "Cobrar": big method buttons, the cash handed over with quick amounts and the change in large type,
- * optional split between several methods, and the confirmation. A bottom sheet on phones and a modal on desktop.
+ * optional split in several lines (electronic methods may repeat, cash may not), and the confirmation. A bottom sheet on phones and a modal on desktop.
  * The request (lines, `expectedVersion`, idempotency key) is built exactly as before: a different body is a new key.
  *
  * With partial payments (switch on, or an account that already has them) it also shows total, paid and balance, the
@@ -71,6 +74,7 @@ export const RELOAD_FAILED_MESSAGE = 'No pudimos confirmar si quedó registrado.
 })
 export class PaySheet {
   readonly #payments = inject(PaymentsService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly account = input.required<AccountDetail>();
   readonly methods = input.required<readonly PaymentMethod[]>();
@@ -89,6 +93,8 @@ export class PaySheet {
   protected readonly referenceMax = REFERENCE_MAX;
   protected readonly quick = QUICK_CASH;
   protected readonly lines = signal<readonly FormLine[]>([]);
+  /** The cashier asked for another line and is choosing its method. */
+  protected readonly picking = signal(false);
   protected readonly sending = signal(false);
   protected readonly serverError = signal('');
   /** The cashier pressed "Cobrar" and has to confirm. */
@@ -191,12 +197,10 @@ export class PaySheet {
     const change = this.changeDue();
     return change !== null && change >= 0;
   });
-  protected readonly repeated = computed(() => {
-    const codes = this.lines().map((l) => l.method);
-    return new Set(codes).size !== codes.length;
-  });
-  protected readonly canAddLine = computed(() => !this.sending() && this.lines().length < this.methods().length);
-  protected readonly validation = computed(() => (this.repeated() ? 'Un medio de pago no puede repetirse. Elige medios distintos.' : ''));
+  /** Cash goes in one line: it is one drawer and one "received" amount. */
+  protected readonly repeatedCash = computed(() => this.lines().filter((l) => this.isCash(l.method)).length > 1);
+  protected readonly canAddLine = computed(() => !this.sending() && this.lines().length < MAX_PAY_LINES);
+  protected readonly validation = computed(() => (this.repeatedCash() ? 'El efectivo va en una sola línea.' : ''));
   /** A line is incomplete when its method requires a reference and it is empty, or when the reference is too long. */
   protected readonly referencesOk = computed(() =>
     this.lines().every((l) => {
@@ -208,21 +212,21 @@ export class PaySheet {
     if (this.sending() || this.mustReload()) return false;
     if (this.free() || this.isSettled()) return this.lines().length === 0;
     if (this.target() === null) return false;
-    return this.lines().length > 0 && this.amounts().every((a) => a !== null && a > 0) && !this.repeated() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
+    return this.lines().length > 0 && this.amounts().every((a) => a !== null && a > 0) && !this.repeatedCash() && this.referencesOk() && this.receivedOk() && this.difference() === 0;
   });
   protected readonly receivedInvalid = computed(() => !!this.cashLine() && this.received().trim() !== '' && this.receivedAmount() === null);
   /** Cash still missing from what was received; 0 when it covers the cash part or there is nothing to compare. */
   protected readonly shortBy = computed(() => Math.max(0, -(this.changeDue() ?? 0)));
   /**
    * Why "Cobrar" is disabled, shown next to it. Empty when another visible element already says it: the confirmation,
-   * a repeated method (`error`) or the "Faltan / Sobran" summary of a split.
+   * a second cash line (`error`) or the "Faltan / Sobran" summary of a split.
    */
   protected readonly blockReason = computed(() => {
     if (this.canSubmit() || this.sending() || this.confirming() || this.free() || this.isSettled() || this.mustReload()) return '';
     if (this.abonoError()) return this.abonoError();
     // The shortage goes first: it is shown only here, so no other reason may hide it.
     if (this.shortBy() > 0) return `El efectivo recibido no alcanza: faltan ${formatCop(this.shortBy())}.`;
-    if (this.repeated()) return '';
+    if (this.repeatedCash()) return '';
     const lines = this.lines();
     if (lines.length === 0) return 'Elige un medio de pago.';
     const amounts = this.amounts();
@@ -251,17 +255,29 @@ export class PaySheet {
     else if (current.length === 1) this.setMethod(current[0].lid, code);
   }
 
-  protected addLine(code?: string): void {
-    if (!this.canAddLine()) return;
-    const used = new Set(this.lines().map((l) => l.method));
-    const method = code ?? this.methods().find((m) => !used.has(m.code))?.code;
-    if (!method) return;
+  protected addLine(method: string): void {
+    if (!this.canAddLine() || (this.isCash(method) && this.cashTaken())) return;
     const current = this.lines();
     // Splitting: the first line becomes automatic.
     if (current.length === 1) this.#autoLid.set(current[0].lid);
     const automatic = current.some((l) => l.lid === this.#autoLid());
     const remaining = automatic ? 0 : this.difference();
     this.#edit((list) => [...list, { lid: this.#nextLid++, method, amount: remaining > 0 ? String(remaining) : '', reference: '' }]);
+  }
+
+  protected togglePicker(): void {
+    this.picking.update((open) => !open);
+    // The choices open under the button, often below the fold of a phone: bring them into view.
+    if (this.picking()) setTimeout(() => this.#host.nativeElement.querySelector('.add-line-methods')?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  protected isCash(method: string): boolean {
+    return this.methods().some((m) => m.code === method && m.isCash);
+  }
+
+  /** Whether another line, other than `lid`, already takes the cash. */
+  protected cashTaken(lid?: number): boolean {
+    return this.lines().some((l) => l.lid !== lid && this.isCash(l.method));
   }
 
   protected removeLine(lid: number): void {
@@ -491,6 +507,7 @@ export class PaySheet {
   }
 
   #reset(): void {
+    this.picking.set(false);
     this.confirming.set(false);
     this.lines.set([]);
     this.#autoLid.set(null);
@@ -504,6 +521,7 @@ export class PaySheet {
   /** Any edit of the lines is a different body: new key, and the previous server error no longer applies. */
   #edit(change: (list: readonly FormLine[]) => readonly FormLine[]): void {
     this.lines.update(change);
+    this.picking.set(false);
     // The question was about the previous body.
     this.duplicate.set(null);
     this.serverError.set('');

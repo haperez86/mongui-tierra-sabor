@@ -110,7 +110,8 @@ export interface AbonoResult {
 
 /** The earlier partial payment that looks like the one being registered. */
 export interface DuplicateSuspect {
-  readonly previousPaidAt: string;
+  /** Absent when the two look-alike lines belong to the payment being registered. */
+  readonly previousPaidAt?: string;
   readonly amount: number;
   readonly method: string;
 }
@@ -147,7 +148,7 @@ export const PAYMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PAYMENT_CASH_RECEIVED_NOT_ALLOWED: 'Solo el efectivo admite efectivo recibido y cambio. Quítalo e inténtalo de nuevo.',
   PAYMENT_EXCEEDS_BALANCE: 'El abono supera el saldo de la cuenta. Revisa el valor.',
   PARTIAL_PAYMENTS_DISABLED: 'Los abonos están desactivados: cobra el saldo completo.',
-  PAYMENT_REFERENCE_REPEATED: 'Esa referencia ya está registrada en un abono de esta cuenta. Verifica el comprobante del cliente.',
+  PAYMENT_REFERENCE_REPEATED: 'Esa referencia ya está usada en otra línea o en un abono de esta cuenta. Verifica el comprobante del cliente.',
   BALANCE_SETTLED: 'Los abonos ya cubren el total: usa «Cerrar cuenta».',
   BALANCE_PENDING: 'La cuenta aún tiene saldo por cobrar.',
 };

@@ -177,7 +177,7 @@ Método: con la sesión del rol, pegar la ruta Angular (debe redirigir) **y** ll
 | CJ-06 | Cambio | CASHIER | Idem | Efectivo recibido > total | Muestra y guarda el cambio correcto; recibido < total se rechaza | | PENDIENTE | |
 | CJ-07 | Pago mixto | CASHIER | Idem | Efectivo + Nequi | Suma = total; se cierra; recibo con una línea por medio | | PENDIENTE | |
 | CJ-08 | Referencia | CASHIER | Idem | Nequi/Daviplata/transferencia sin referencia | Rechazado; con referencia, aceptado | | PENDIENTE | |
-| CJ-09 | Suma distinta | CASHIER | Idem | Σ pagos ≠ total; mismo medio repetido | Rechazado con mensaje comprensible | | PENDIENTE | |
+| CJ-09 | Suma distinta | CASHIER | Idem | Σ pagos ≠ total; dos líneas de efectivo; referencia repetida en el mismo medio | Rechazado con mensaje comprensible | | PENDIENTE | |
 | CJ-10 | Plato sin entregar | CASHIER | Cuenta con plato sin entregar | Cobrar | Advertencia/`UNDELIVERED_ITEMS`; requiere confirmación explícita según diseño | | PENDIENTE | |
 | CJ-11 | Cuenta cambió | CASHIER | Dos pestañas, cuenta modificada en una | Cobrar desde la vieja | `409 STALE_ACCOUNT`; recargar detalle | | PENDIENTE | |
 | CJ-12 | Reintento de pago | CASHIER | Cuenta ya cobrada | Reenviar el cobro (doble clic / reintento) | Un solo pago; el segundo es rechazado o idempotente, sin doble cobro | | PENDIENTE | |

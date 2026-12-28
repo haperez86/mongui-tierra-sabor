@@ -43,7 +43,7 @@
               <span class="abono-time">{{ when(p.at) }}</span>
               <span class="abono-methods">
                 @for (l of p.lines; track $index) {
-                  <span>{{ l.methodName }}@if (l.reference) { · {{ l.reference }} }</span>
+                  <span>{{ l.methodName }}@if (p.lines.length > 1) { {{ money(l.amount) }} }@if (l.reference) { · {{ l.reference }} }</span>
                 }
                 @if (p.status === 'VOIDED') {
                   <b>Anulado</b>
@@ -94,7 +94,7 @@
                   <label [for]="'method-' + l.lid">Medio de pago</label>
                   <select [id]="'method-' + l.lid" data-testid="line-method" [disabled]="sending()" (change)="setMethod(l.lid, inputOf($event))">
                     @for (m of methods(); track m.code) {
-                      <option [value]="m.code" [selected]="m.code === l.method">{{ m.name }}</option>
+                      <option [value]="m.code" [selected]="m.code === l.method" [disabled]="m.isCash && cashTaken(l.lid)">{{ m.name }}</option>
                     }
                   </select>
                 </div>
@@ -134,7 +134,7 @@
                 </div>
               }
               @if (split()) {
-                <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar el medio ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
+                <button type="button" class="btn small danger" data-testid="remove-line" [disabled]="sending()" [attr.aria-label]="'Quitar la línea ' + (n + 1) + ', ' + methodName(l.method)" (click)="removeLine(l.lid)">Quitar</button>
               }
             </li>
           }
@@ -142,9 +142,19 @@
       </ul>
 
       @if (lines().length > 0) {
-        <button type="button" class="btn small split-btn" data-testid="add-line" [disabled]="!canAddLine()" (click)="addLine()">
-          {{ split() ? 'Agregar otro medio' : 'Dividir el pago en varios medios' }}
+        <button type="button" class="btn small split-btn" data-testid="add-line" [disabled]="!canAddLine()" [attr.aria-expanded]="picking()" (click)="togglePicker()">
+          {{ split() ? 'Agregar otra línea' : 'Dividir el pago' }}
         </button>
+        @if (picking()) {
+          <div class="add-line-methods" data-testid="add-methods">
+            <p class="pick-title">¿Con qué medio?</p>
+            <div class="methods" role="group" aria-label="Medio de la nueva línea">
+              @for (m of methods(); track m.code) {
+                <button type="button" class="method" [attr.data-testid]="'add-method-' + m.code" [disabled]="sending() || (m.isCash && cashTaken())" (click)="addLine(m.code)">{{ m.name }}</button>
+              }
+            </div>
+          </div>
+        }
       }
 
       @if (cashLine()) {
@@ -213,9 +223,13 @@
     }
     @if (duplicate(); as d) {
       <div class="confirm" role="alertdialog" aria-labelledby="duplicate-title" data-testid="duplicate-panel">
-        <p id="duplicate-title">Ya hay un abono de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }} registrado el {{ when(d.previousPaidAt) }}. ¿Este es otro pago?</p>
+        @if (d.previousPaidAt) {
+          <p id="duplicate-title">Ya hay un abono de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }} registrado el {{ when(d.previousPaidAt) }}. ¿Este es otro pago?</p>
+        } @else {
+          <p id="duplicate-title">Hay dos líneas de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }}. ¿Son pagos distintos?</p>
+        }
         <div class="confirm-actions">
-          <button type="button" class="btn primary" data-testid="duplicate-confirm" [disabled]="sending()" (click)="confirmDuplicate()">Sí, es otro pago</button>
+          <button type="button" class="btn primary" data-testid="duplicate-confirm" [disabled]="sending()" (click)="confirmDuplicate()">{{ d.previousPaidAt ? 'Sí, es otro pago' : 'Sí, son distintos' }}</button>
           <button type="button" class="btn" data-testid="duplicate-cancel" [disabled]="sending()" (click)="dismissDuplicate()">No registrar</button>
         </div>
       </div>

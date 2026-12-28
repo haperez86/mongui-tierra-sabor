@@ -10,9 +10,11 @@ import { CorrectionsService } from './corrections.service';
 import { InitialFocus } from './initial-focus';
 import { ReasonField } from './reason-field';
 
-/** "Nequi · NQ-1 + Efectivo": the reference is what tells two equal payments apart. */
-export function methodsWithReference(lines: readonly { readonly methodName: string; readonly reference?: string }[]): string {
-  return lines.map((l) => (l.reference ? `${l.methodName} · ${l.reference}` : l.methodName)).join(' + ');
+/** "Nequi · NQ-1 + Efectivo": the reference is what tells two equal payments apart. With several lines, each shows its value. */
+export function methodsWithReference(lines: readonly { readonly methodName: string; readonly amount: number; readonly reference?: string }[]): string {
+  return lines
+    .map((l) => [lines.length > 1 ? `${l.methodName} ${formatCop(l.amount)}` : l.methodName, l.reference].filter(Boolean).join(' · '))
+    .join(' + ');
 }
 
 /** "Anular abono": one partial payment of a live account stops counting and the balance goes back up. */
