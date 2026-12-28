@@ -3,6 +3,9 @@ package co.mongui.gestion.payments.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -297,8 +300,7 @@ public class PaymentService {
                 for (PaymentLine paid : previous.getLines()) {
                     if (line.getReference() != null && line.getMethodCode().equals(paid.getMethodCode())
                             && line.getReference().equalsIgnoreCase(paid.getReference())) {
-                        throw BusinessException.coded(HttpStatus.CONFLICT, "PAYMENT_REFERENCE_REPEATED",
-                                REFERENCE_REPEATED);
+                        throw referenceRepeated(line);
                     }
                 }
             }
@@ -307,33 +309,46 @@ public class PaymentService {
         for (PaymentLine line : lines) {
             if (line.getReference() != null
                     && !references.add(line.getMethodCode() + '|' + line.getReference().toLowerCase(Locale.ROOT))) {
-                throw BusinessException.coded(HttpStatus.CONFLICT, "PAYMENT_REFERENCE_REPEATED", REFERENCE_REPEATED);
+                throw referenceRepeated(line);
             }
         }
         if (confirmDuplicate) {
             return;
         }
+        // One confirmation accepts them all, so the cashier has to see them all.
+        Set<Map<String, Object>> suspects = new LinkedHashSet<>();
         for (PaymentLine line : lines) {
             for (Payment previous : active) {
                 for (PaymentLine paid : previous.getLines()) {
                     if (line.getMethodCode().equals(paid.getMethodCode()) && line.getAmount() == paid.getAmount()) {
-                        throw new BusinessException(HttpStatus.CONFLICT, DUPLICATE_SUSPECTED,
-                                Map.of("code", "DUPLICATE_PAYMENT_SUSPECTED", "previousPaidAt",
-                                        previous.getPaidAt().toString(), "amount", paid.getAmount(), "method",
-                                        paid.getMethodCode()));
+                        suspects.add(Map.of("previousPaidAt", previous.getPaidAt().toString(), "amount",
+                                paid.getAmount(), "method", paid.getMethodCode()));
                     }
                 }
             }
         }
-        Set<String> amounts = new HashSet<>();
-        for (PaymentLine line : lines) {
-            if (!amounts.add(line.getMethodCode() + '|' + line.getAmount())) {
-                // Two lines of this same request: there is no earlier payment to show.
-                throw new BusinessException(HttpStatus.CONFLICT, DUPLICATE_SUSPECTED,
-                        Map.of("code", "DUPLICATE_PAYMENT_SUSPECTED", "amount", line.getAmount(), "method",
-                                line.getMethodCode()));
+        Map<List<Object>, Long> alike = lines.stream().collect(Collectors.groupingBy(
+                l -> List.<Object>of(l.getMethodCode(), l.getAmount()), LinkedHashMap::new, Collectors.counting()));
+        alike.forEach((key, times) -> {
+            if (times > 1) {
+                // Lines of this same request: there is no earlier payment to show.
+                suspects.add(Map.of("method", key.get(0), "amount", key.get(1), "lines", times));
             }
+        });
+        if (suspects.isEmpty()) {
+            return;
         }
+        // The first one also goes at the top level, as before.
+        Map<String, Object> properties = new HashMap<>(suspects.iterator().next());
+        properties.remove("lines");
+        properties.put("code", "DUPLICATE_PAYMENT_SUSPECTED");
+        properties.put("duplicates", List.copyOf(suspects));
+        throw new BusinessException(HttpStatus.CONFLICT, DUPLICATE_SUSPECTED, properties);
+    }
+
+    private static BusinessException referenceRepeated(PaymentLine line) {
+        return new BusinessException(HttpStatus.CONFLICT, REFERENCE_REPEATED, Map.of("code",
+                "PAYMENT_REFERENCE_REPEATED", "method", line.getMethodCode(), "reference", line.getReference()));
     }
 
     private Payment save(Payment payment) {

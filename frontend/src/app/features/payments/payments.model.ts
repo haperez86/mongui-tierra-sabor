@@ -114,6 +114,10 @@ export interface DuplicateSuspect {
   readonly previousPaidAt?: string;
   readonly amount: number;
   readonly method: string;
+  /** How many lines of this payment are alike; only without `previousPaidAt`. */
+  readonly lines?: number;
+  /** Every suspected duplicate; the fields above repeat the first one. */
+  readonly duplicates?: readonly DuplicateSuspect[];
 }
 
 /** Body of `POST /accounts/{id}/payment`. For an account with total 0 the lines are empty. */

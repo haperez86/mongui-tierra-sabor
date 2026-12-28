@@ -161,6 +161,9 @@ class RepeatedMethodIntegrationTest extends RoleApiIntegrationTest {
 
         assertThat(paid.status()).isEqualTo(409);
         assertThat(paid.code()).isEqualTo("PAYMENT_REFERENCE_REPEATED");
+        // Which line: the screen marks it.
+        assertThat(paid.body().get("method").asString()).isEqualTo(method);
+        assertThat(paid.body().get("reference").asString()).isEqualToIgnoringCase("a1");
         assertThat(count("SELECT count(*) FROM payment")).isZero();
     }
 
@@ -179,6 +182,31 @@ class RepeatedMethodIntegrationTest extends RoleApiIntegrationTest {
 
         assertThat(payAll(true, lines).status()).isEqualTo(201);
         assertThat(count("SELECT count(*) FROM payment_line")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("the confirmation lists every suspected duplicate, earlier partial payments and lines of this charge")
+    void everySuspectedDuplicateIsListed() throws Exception {
+        Object target = AopTestUtils.getTargetObject(paymentService);
+        Object previous = ReflectionTestUtils.getField(target, "partialEnabled");
+        ReflectionTestUtils.setField(target, "partialEnabled", true);
+        try {
+            assertThat(submit("/payments", false, List.of(line("NEQUI", 30_000, "A1"))).status()).isEqualTo(201);
+            var lines = List.of(line("NEQUI", 30_000, "B2"), line("NEQUI", 70_000, "C3"), line("NEQUI", 70_000, "D4"));
+
+            Answer first = payAll(false, lines);
+
+            assertThat(first.code()).isEqualTo("DUPLICATE_PAYMENT_SUSPECTED");
+            JsonNode duplicates = first.body().get("duplicates");
+            assertThat(duplicates).hasSize(2);
+            assertThat(duplicates.get(0).get("amount").asLong()).isEqualTo(30_000);
+            assertThat(duplicates.get(0).has("previousPaidAt")).isTrue();
+            assertThat(duplicates.get(1).get("amount").asLong()).isEqualTo(70_000);
+            assertThat(duplicates.get(1).get("lines").asInt()).isEqualTo(2);
+            assertThat(payAll(true, lines).status()).isEqualTo(201);
+        } finally {
+            ReflectionTestUtils.setField(target, "partialEnabled", previous);
+        }
     }
 
     @Test

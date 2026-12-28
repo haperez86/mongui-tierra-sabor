@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { problemCode } from '../../shared/forms/problem-code';
 import { AccountDetail, formatCop } from '../accounts/accounts.model';
@@ -75,6 +75,7 @@ export const RELOAD_FAILED_MESSAGE = 'No pudimos confirmar si quedó registrado.
 export class PaySheet {
   readonly #payments = inject(PaymentsService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
 
   readonly account = input.required<AccountDetail>();
   readonly methods = input.required<readonly PaymentMethod[]>();
@@ -116,6 +117,13 @@ export class PaySheet {
   protected readonly statementError = signal(false);
   protected readonly lastAbono = signal<AbonoResult | null>(null);
   protected readonly duplicate = signal<DuplicateSuspect | null>(null);
+  /** Every payment or group of lines the confirmation would accept. */
+  protected readonly suspects = computed<readonly DuplicateSuspect[]>(() => {
+    const first = this.duplicate();
+    return first ? (first.duplicates ?? [first]) : [];
+  });
+  /** Lines the server rejected, marked until they are edited. */
+  readonly #rejected = signal<readonly number[]>([]);
   /** After a network failure, no other attempt until the account was read again. */
   protected readonly mustReload = signal(false);
   protected readonly receipt = signal<PaymentReceipt | null>(null);
@@ -221,26 +229,35 @@ export class PaySheet {
    * Why "Cobrar" is disabled, shown next to it. Empty when another visible element already says it: the confirmation,
    * a second cash line (`error`) or the "Faltan / Sobran" summary of a split.
    */
-  protected readonly blockReason = computed(() => {
-    if (this.canSubmit() || this.sending() || this.confirming() || this.free() || this.isSettled() || this.mustReload()) return '';
-    if (this.abonoError()) return this.abonoError();
+  readonly #block = computed<{ readonly text: string; readonly lid?: number }>(() => {
+    const none = { text: '' };
+    if (this.canSubmit() || this.sending() || this.confirming() || this.free() || this.isSettled() || this.mustReload()) return none;
+    if (this.abonoError()) return { text: this.abonoError() };
     // The shortage goes first: it is shown only here, so no other reason may hide it.
-    if (this.shortBy() > 0) return `El efectivo recibido no alcanza: faltan ${formatCop(this.shortBy())}.`;
-    if (this.repeatedCash()) return '';
+    if (this.shortBy() > 0) return { text: `El efectivo recibido no alcanza: faltan ${formatCop(this.shortBy())}.` };
+    if (this.repeatedCash()) return none;
     const lines = this.lines();
-    if (lines.length === 0) return 'Elige un medio de pago.';
+    if (lines.length === 0) return { text: 'Elige un medio de pago.' };
     const amounts = this.amounts();
     const name = (i: number) => this.methodName(lines[i].method);
+    const of = (i: number, text: string) => ({ text, lid: lines[i].lid });
     const invalid = amounts.findIndex((a, i) => a === null && lines[i].amount.trim() !== '');
-    if (invalid >= 0) return `Monto de ${name(invalid)} no válido. ${AMOUNT_HINT}`;
+    if (invalid >= 0) return of(invalid, `Monto de ${name(invalid)} no válido. ${AMOUNT_HINT}`);
     const empty = amounts.findIndex((a) => a === null);
-    if (empty >= 0) return `Escribe el monto de ${name(empty)}.`;
-    if (this.receivedInvalid()) return `Efectivo recibido no válido. ${AMOUNT_HINT}`;
+    if (empty >= 0) return of(empty, `Escribe el monto de ${name(empty)}.`);
+    if (this.receivedInvalid()) return { text: `Efectivo recibido no válido. ${AMOUNT_HINT}` };
     const zero = amounts.indexOf(0);
-    if (zero >= 0 && this.difference() === 0) return `${name(zero)} queda en ${formatCop(0)}: quítalo o ajusta los otros montos.`;
-    const unreferenced = lines.find((l) => this.ruleOf(l.method) === 'required' && l.reference.trim() === '');
-    if (unreferenced) return `Falta la referencia de ${this.methodName(unreferenced.method)}.`;
-    return '';
+    if (zero >= 0 && this.difference() === 0) return of(zero, `${name(zero)} queda en ${formatCop(0)}: quítalo o ajusta los otros montos.`);
+    const unreferenced = lines.findIndex((l) => this.ruleOf(l.method) === 'required' && l.reference.trim() === '');
+    if (unreferenced >= 0) return of(unreferenced, `Falta la referencia de ${name(unreferenced)}.`);
+    return none;
+  });
+  protected readonly blockReason = computed(() => this.#block().text);
+  /** Line the block reason is about; `null` when it is about the payment as a whole. */
+  protected readonly blockedLine = computed(() => this.#block().lid ?? null);
+  protected readonly badLines = computed<ReadonlySet<number>>(() => {
+    const blocked = this.blockedLine();
+    return new Set(blocked === null ? this.#rejected() : [...this.#rejected(), blocked]);
   });
   protected readonly error = computed(() => this.serverError() || this.validation());
 
@@ -262,7 +279,23 @@ export class PaySheet {
     if (current.length === 1) this.#autoLid.set(current[0].lid);
     const automatic = current.some((l) => l.lid === this.#autoLid());
     const remaining = automatic ? 0 : this.difference();
-    this.#edit((list) => [...list, { lid: this.#nextLid++, method, amount: remaining > 0 ? String(remaining) : '', reference: '' }]);
+    const lid = this.#nextLid++;
+    this.#edit((list) => [...list, { lid, method, amount: remaining > 0 ? String(remaining) : '', reference: '' }]);
+    // In a split the cashier goes on with the amount of the new line.
+    if (current.length > 0) this.goToLine(lid, '[data-testid="line-amount"]');
+  }
+
+  /** Brings a line into view and focuses the field that needs attention. */
+  protected goToLine(lid: number, field = '[aria-invalid="true"]'): void {
+    afterNextRender(
+      () => {
+        const line = this.#host.nativeElement.querySelector<HTMLElement>(`[data-lid="${lid}"]`);
+        const target = line?.querySelector<HTMLElement>(field) ?? line?.querySelector<HTMLElement>('input');
+        line?.scrollIntoView?.({ block: 'nearest' });
+        target?.focus({ preventScroll: true });
+      },
+      { injector: this.#injector },
+    );
   }
 
   protected togglePicker(): void {
@@ -304,6 +337,7 @@ export class PaySheet {
     this.received.set(value);
     this.duplicate.set(null);
     this.serverError.set('');
+    this.#rejected.set([]);
     this.#key.set(newIdempotencyKey());
   }
 
@@ -350,6 +384,7 @@ export class PaySheet {
     if (!this.canSubmit()) return;
     this.sending.set(true);
     this.serverError.set('');
+    this.#rejected.set([]);
     this.duplicate.set(null);
     try {
       if (this.isSettled()) {
@@ -496,6 +531,7 @@ export class PaySheet {
     }
     if (known) {
       this.serverError.set(known);
+      if (code === 'PAYMENT_REFERENCE_REPEATED') this.#markReference((e as HttpErrorResponse).error as { method?: string; reference?: string });
     } else if (e instanceof HttpErrorResponse && e.status === 403) {
       this.serverError.set(PAYMENT_FORBIDDEN_MESSAGE);
     } else {
@@ -506,7 +542,18 @@ export class PaySheet {
     }
   }
 
+  /** Marks every line with the rejected reference and goes to the last one, the one added later. */
+  #markReference({ method, reference }: { method?: string; reference?: string }): void {
+    const wanted = reference?.trim().toLowerCase();
+    const found = this.lines().filter((l) => l.method === method && l.reference.trim().toLowerCase() === wanted);
+    this.#rejected.set(found.map((l) => l.lid));
+    const last = found.at(-1);
+    // Rendered once the request is over and the inputs are enabled again.
+    if (last) setTimeout(() => this.goToLine(last.lid, '[data-testid="line-reference"]'));
+  }
+
   #reset(): void {
+    this.#rejected.set([]);
     this.picking.set(false);
     this.confirming.set(false);
     this.lines.set([]);
@@ -525,6 +572,7 @@ export class PaySheet {
     // The question was about the previous body.
     this.duplicate.set(null);
     this.serverError.set('');
+    this.#rejected.set([]);
     this.#key.set(newIdempotencyKey());
   }
 }

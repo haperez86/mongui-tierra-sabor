@@ -27,11 +27,21 @@ Citas textuales del dueño.
 7. "Un cobro con un solo medio sigue igual que hoy."
 8. "Los abonos siguen funcionando, encendidos y apagados."
 
+### Ajuste de la ventana de cobro
+
+11. **S11** "A 1272 x 541 [...] se ven completas al menos una línea y parte de la siguiente. Compacta el encabezado (Total, Abonado y Saldo en una fila), aprovecha mejor el alto y pon «Quitar» junto a los campos en vez de en su propia fila."
+12. **S12** "Saldo, Suma/Falta/Sobra y el botón principal siguen siempre visibles."
+13. **S13** "Al agregar una línea, llevar el foco y el desplazamiento a su monto. Si hay un error en una línea, llevar a esa línea y marcarla."
+14. **S14** "Revisa 1366 x 768, 1272 x 541 y 390 x 844, con 1, 4 y 10 líneas."
+15. **S15** Aviso de duplicados: lista todos los posibles duplicados antes de aceptarlos.
+
 ## Tasks
 
 - [x] **T1** (S1-S4, casos 1-5, 7, 8; inline; commit de la rama) Backend y `V25` con su reversa.
 - [x] **T2** (S1, S4-S6, S8; inline; commit de la rama) Pantalla de cobro, comprobante, historial y detalle.
 - [x] **T3** (S7, S9, S10; inline + verificador independiente; commit de la rama) Compatibilidad con `main`, suites, revisión visual y app local.
+
+- [x] **T4** (S11-S15; inline; commit de la rama) Lista de duplicados, foco y marca de línea, ventana en poca altura.
 
 ## Risk
 
@@ -47,3 +57,6 @@ Citas textuales del dueño.
 - L6 (2026-12-28) «has las pruebas»: los 8 casos ejecutados en pantalla sobre una segunda instancia local (base `mongui_qa`), todos pasan (una primera pasada tuvo 2 FAIL del propio script; corregido y repetidos todos). Playwright completo sobre el código final: 858 pasan, 10 omitidos.
 - L7 (2026-12-28) Textual: "Autorizo commit, push de la rama y PR contra main. No autorizo el merge." La validación en pantalla del dueño (copia del 4203) es requisito para el merge; el resumen de ventas no empieza todavía.
 - L8 (2026-12-28) Reversa: una sola transacción (la del script; sin `psql -1`). Con `psql` sobre datos con 3 pagos repetidos aborta y el volcado queda idéntico, con y sin `ON_ERROR_STOP`; sin repetidos vuelve a V24; `V25MigrationTest` 2/0. El comprobante de una cuenta anulada no indica «ANULADO», igual que en `main`: issue #18, fuera de este cambio.
+- L9 (2026-12-28) Textual: "Validé en pantalla los medios repetidos en el 4203: PASSED. Agrega este ajuste al PR #19, junto con el aviso de duplicados". S11-S14 citan el ajuste; "Crea además un issue, sin implementarlo" (issue #20); "Repite unitarias, build y Playwright de cobros. Commit y push a la misma rama. Sin merge. Actualiza el 4203 y avísame."
+- L10 (2026-12-28) Interpretación de S13: ante un rechazo del servidor (referencia repetida) se marca la línea y se lleva a ella; mientras el cajero escribe, la línea incompleta se marca y el mensaje ofrece «Ir a la línea», sin saltar solo. S11: la fila única de Total/Abonado/Saldo aplica con alto <= 600 px o ancho >= 768 px; en un teléfono alto se mantiene como estaba.
+- L11 (2026-12-28) RED: 4 unitarias, 5 de integración y los e2e de ventana. Final: `verify` 918/0; `ng test` 903/0; build OK (`pay-sheet.scss` 6,06 kB, aviso de presupuesto); Playwright de cobros 116/0. A 1272 x 541 con 4 líneas el área de edición mide 336 px (antes unos 70). Las capturas mostraron montos partidos en dos renglones; corregido con su prueba. El Playwright completo no se repitió.

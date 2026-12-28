@@ -88,7 +88,7 @@
       <ul class="pay-lines">
         @for (l of lines(); track l.lid; let n = $index) {
           @if (split() || ruleOf(l.method) !== 'none') {
-            <li class="pay-line" data-testid="pay-line">
+            <li class="pay-line" data-testid="pay-line" [attr.data-lid]="l.lid" [class.split]="split()" [class.bad]="badLines().has(l.lid)">
               @if (split()) {
                 <div class="field">
                   <label [for]="'method-' + l.lid">Medio de pago</label>
@@ -202,6 +202,9 @@
     @if (blockReason()) {
       <p class="form-error blocked" id="pay-blocked" role="status" data-testid="pay-blocked">
         <span [attr.data-testid]="shortBy() > 0 ? 'pay-change-short' : null">{{ blockReason() }}</span>
+        @if (blockedLine() !== null) {
+          <button type="button" class="go-to-line" data-testid="go-to-line" (click)="goToLine(blockedLine()!)">Ir a la línea</button>
+        }
       </p>
     }
     @if (confirming()) {
@@ -223,13 +226,26 @@
     }
     @if (duplicate(); as d) {
       <div class="confirm" role="alertdialog" aria-labelledby="duplicate-title" data-testid="duplicate-panel">
-        @if (d.previousPaidAt) {
+        @if (suspects().length > 1) {
+          <p id="duplicate-title">Hay {{ suspects().length }} posibles pagos repetidos. ¿Son pagos distintos?</p>
+          <ul class="suspects">
+            @for (s of suspects(); track $index) {
+              <li data-testid="duplicate-item">
+                @if (s.previousPaidAt) {
+                  Ya hay un abono de <b>{{ money(s.amount) }}</b> en {{ methodName(s.method) }} registrado el {{ when(s.previousPaidAt) }}.
+                } @else {
+                  Hay {{ s.lines ?? 2 }} líneas de <b>{{ money(s.amount) }}</b> en {{ methodName(s.method) }}.
+                }
+              </li>
+            }
+          </ul>
+        } @else if (d.previousPaidAt) {
           <p id="duplicate-title">Ya hay un abono de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }} registrado el {{ when(d.previousPaidAt) }}. ¿Este es otro pago?</p>
         } @else {
-          <p id="duplicate-title">Hay dos líneas de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }}. ¿Son pagos distintos?</p>
+          <p id="duplicate-title">Hay {{ (suspects()[0].lines ?? 2) === 2 ? 'dos' : suspects()[0].lines }} líneas de <b>{{ money(d.amount) }}</b> en {{ methodName(d.method) }}. ¿Son pagos distintos?</p>
         }
         <div class="confirm-actions">
-          <button type="button" class="btn primary" data-testid="duplicate-confirm" [disabled]="sending()" (click)="confirmDuplicate()">{{ d.previousPaidAt ? 'Sí, es otro pago' : 'Sí, son distintos' }}</button>
+          <button type="button" class="btn primary" data-testid="duplicate-confirm" [disabled]="sending()" (click)="confirmDuplicate()">{{ d.previousPaidAt && suspects().length === 1 ? 'Sí, es otro pago' : 'Sí, son distintos' }}</button>
           <button type="button" class="btn" data-testid="duplicate-cancel" [disabled]="sending()" (click)="dismissDuplicate()">No registrar</button>
         </div>
       </div>
